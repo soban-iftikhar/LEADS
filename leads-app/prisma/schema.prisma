@@ -130,6 +130,7 @@ model LeadCriteria {
 model PackagePlan {
   id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name         String
+  tagline      String? // one line under the name, e.g. "For a single home"
   leadCount    Int       @map("lead_count")
   pricePkr     BigInt    @map("price_pkr")
   deliveryDays Int       @default(60) @map("delivery_days")

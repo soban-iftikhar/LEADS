@@ -15,6 +15,8 @@ import { leadsConfig } from "@/features/admin/leads/config";
 import { getLeads } from "@/features/admin/leads/queries";
 import { ordersConfig } from "@/features/admin/orders/config";
 import { getOrders } from "@/features/admin/orders/queries";
+import { packagesConfig } from "@/features/admin/packages/config";
+import { getPackages } from "@/features/admin/packages/queries";
 import { paymentsConfig } from "@/features/admin/payments/config";
 import { getPayments } from "@/features/admin/payments/queries";
 import { reportsConfig } from "@/features/admin/reports/config";
@@ -48,6 +50,7 @@ const EXPORTS: Record<string, { config: ResourceConfig; list: ListFn }> = {
   payments: { config: paymentsConfig, list: getPayments },
   sources: { config: sourcesConfig, list: getSources },
   schedules: { config: schedulesConfig, list: getSchedules },
+  packages: { config: packagesConfig, list: getPackages },
 };
 
 // GET /api/admin/export/<resource>?<same params as the screen> -> CSV, streamed page by page

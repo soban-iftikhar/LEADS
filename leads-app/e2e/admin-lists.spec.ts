@@ -266,4 +266,23 @@ test.describe("admin lists: crawlers and settings", () => {
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByRole("status").getByText("Settings saved")).toBeVisible();
   });
+
+  test("packages: add a hidden package with a lakh price, per lead computed, archive with undo", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/settings/packages");
+    await page.getByRole("button", { name: "New package" }).click();
+    const drawer = page.getByRole("dialog", { name: "New package" });
+    const name = `Trial ${String(Date.now()).slice(-6)}`;
+    await drawer.getByLabel("Name").fill(name);
+    await drawer.getByLabel("Leads").fill("10");
+    await drawer.getByLabel("Price (PKR)").fill("1.2 Lac");
+    await drawer.getByLabel("Status").selectOption("hidden");
+    await drawer.getByRole("button", { name: "New package" }).click();
+    await expect(page.getByRole("status").getByText("Package added")).toBeVisible();
+    await page.getByRole("searchbox", { name: "Search Packages" }).fill(name);
+    const row = page.locator("tbody tr").first();
+    await expect(row).toContainText("1.2 Lac");
+    await expect(row).toContainText("PKR 12,000");
+    await expect(row).toContainText("Hidden");
+    await archiveAndUndo(page);
+  });
 });
