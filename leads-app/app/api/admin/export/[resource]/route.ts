@@ -5,6 +5,8 @@ import { EXPORT_BATCH } from "@/lib/admin/constants";
 import { parseListParams, type ListFn, type ResourceConfig } from "@/lib/admin/resource";
 import { accountsConfig } from "@/features/admin/accounts/config";
 import { getAccounts } from "@/features/admin/accounts/queries";
+import { activityConfig } from "@/features/admin/activity/config";
+import { getActivity } from "@/features/admin/activity/queries";
 import { apiKeysConfig } from "@/features/admin/api-keys/config";
 import { getApiKeys } from "@/features/admin/api-keys/queries";
 import { areasConfig } from "@/features/admin/areas/config";
@@ -57,6 +59,7 @@ const EXPORTS: Record<string, { config: ResourceConfig; list: ListFn }> = {
   packages: { config: packagesConfig, list: getPackages },
   keys: { config: apiKeysConfig, list: getApiKeys },
   team: { config: teamConfig, list: (p, take) => getTeam(p, "", take) },
+  activity: { config: activityConfig, list: getActivity },
 };
 
 // GET /api/admin/export/<resource>?<same params as the screen> -> CSV, streamed page by page

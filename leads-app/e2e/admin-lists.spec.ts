@@ -349,4 +349,14 @@ test.describe("admin lists: crawlers and settings", () => {
     const bad = await request.post("/api/telemetry/vitals", { data: { vitals: [{ name: "XYZ", value: 1, path: "/", device: "mobile" }] }, headers: { Origin: "http://localhost:3000" } });
     expect(bad.status()).toBe(422);
   });
+
+  test("activity log: read only, numbered, filters by section and sorts by time", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/settings/activity");
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: "Actions" })).toHaveCount(0);
+    await expect(page.locator("tbody tr .sr").first()).toHaveText("1");
+    await page.getByLabel("Filter by Where").selectOption("crawlers");
+    await expect(page).toHaveURL(/filter=crawlers/);
+    await sortCycles(page, "When", "when");
+  });
 });
