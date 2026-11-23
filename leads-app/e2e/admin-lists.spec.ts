@@ -213,3 +213,19 @@ test.describe("admin lists: leads and customers", () => {
     await expect(page.getByRole("status").getByText("Payment confirmed · package started")).toBeVisible();
   });
 });
+
+test.describe("admin lists: crawlers and settings", () => {
+  test("sources: run now queues a crawl; editing the rate saves", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/crawlers/sources");
+    await page.locator("tbody tr").first().getByRole("button", { name: "Run now" }).click();
+    await expect(page.getByRole("status").getByText("Crawl started")).toBeVisible();
+    await page.locator("tbody tr").first().getByRole("button", { name: "Edit" }).click();
+    const drawer = page.getByRole("dialog", { name: "Edit source" });
+    await drawer.getByLabel("Requests per minute").fill("500");
+    await drawer.getByRole("button", { name: "Save" }).click();
+    await expect(drawer.getByText("At most 120 a minute")).toBeVisible();
+    await drawer.getByLabel("Requests per minute").fill("20");
+    await drawer.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status").getByText("Source saved")).toBeVisible();
+  });
+});
