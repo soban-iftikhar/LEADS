@@ -8,6 +8,7 @@ import "dotenv/config";
 import { createContext } from "./admin/context";
 import { seedCustomers } from "./admin/customers";
 import { seedMarket } from "./admin/market";
+import { seedOutreach } from "./admin/outreach";
 import { seedSelection } from "./admin/selection";
 import { seedSettings } from "./admin/settings";
 import { seedTeam } from "./admin/team";
@@ -23,6 +24,7 @@ const steps = [
   ["market", seedMarket],
   ["selection", seedSelection],
   ["customers", seedCustomers],
+  ["outreach", seedOutreach],
 ] as const;
 
 async function main() {

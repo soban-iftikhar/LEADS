@@ -94,4 +94,20 @@ test.describe("admin lists: outreach", () => {
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(page.getByRole("status").getByText("Campaign resumed")).toBeVisible();
   });
+
+  test("replies: the button follows the meaning, deciding clears it, undo brings it back", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/outreach/replies");
+    const inbox = page.getByRole("navigation", { name: "Replies to check" });
+    const before = await inbox.getByRole("link").count();
+    expect(before).toBeGreaterThan(0);
+    const meaning = page.getByRole("radiogroup", { name: "What the reply means" });
+    await meaning.getByRole("radio", { name: "Not interested" }).click();
+    await expect(meaning.getByRole("radio", { name: "Not interested" })).toHaveAttribute("aria-checked", "true");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("status").getByText("Saved")).toBeVisible();
+    await expect(inbox.getByRole("link")).toHaveCount(before - 1);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByRole("status").getByText("Back in the inbox")).toBeVisible();
+    await expect(inbox.getByRole("link")).toHaveCount(before);
+  });
 });
