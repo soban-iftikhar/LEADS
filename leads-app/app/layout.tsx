@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Telemetry } from "@/components/telemetry/Telemetry";
 import { themeScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -26,7 +27,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {/* Sets data-theme before paint so there is no flash of the wrong theme. */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <Telemetry />
+      </body>
     </html>
   );
 }

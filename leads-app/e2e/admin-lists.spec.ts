@@ -330,4 +330,23 @@ test.describe("admin lists: crawlers and settings", () => {
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(row).toContainText("Active");
   });
+
+  test("site health: vitals by device, open an error, mark it fixed", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/settings/health");
+    await expect(page.getByRole("region", { name: /LCP/ })).toContainText(/Good|Needs work|Poor/);
+    await page.getByRole("group", { name: "Device" }).getByRole("button", { name: "Desktop" }).click();
+    await expect(page).toHaveURL(/device=desktop/);
+    const open = page.locator(".err", { hasText: "Open" }).first();
+    await open.getByRole("button").first().click();
+    await expect(open.locator("pre")).toBeVisible();
+    await open.getByRole("button", { name: "Mark fixed" }).click();
+    await expect(page.getByRole("status").getByText("Marked fixed")).toBeVisible();
+  });
+
+  test("telemetry: a browser error reaches the server", async ({ request }) => {
+    const res = await request.post("/api/telemetry/errors", { data: { errors: [{ message: `e2e probe ${Date.now()}`, path: "/probe" }] }, headers: { Origin: "http://localhost:3000" } });
+    expect(res.status()).toBe(204);
+    const bad = await request.post("/api/telemetry/vitals", { data: { vitals: [{ name: "XYZ", value: 1, path: "/", device: "mobile" }] }, headers: { Origin: "http://localhost:3000" } });
+    expect(bad.status()).toBe(422);
+  });
 });

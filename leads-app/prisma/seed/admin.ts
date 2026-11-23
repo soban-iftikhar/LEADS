@@ -8,6 +8,7 @@ import "dotenv/config";
 import { seedApiKeys } from "./admin/api-keys";
 import { createContext } from "./admin/context";
 import { seedCustomers } from "./admin/customers";
+import { seedHealth } from "./admin/health";
 import { seedMarket } from "./admin/market";
 import { seedOutreach } from "./admin/outreach";
 import { seedPackages } from "./admin/packages";
@@ -37,6 +38,7 @@ const steps = [
   ["schedules", seedSchedules],
   ["packages", seedPackages],
   ["api keys", seedApiKeys],
+  ["health", seedHealth],
 ] as const;
 
 async function main() {

@@ -1171,6 +1171,37 @@ model Notification {
   @@schema("ops")
 }
 
+// Core Web Vitals from real visitors (useReportWebVitals -> /api/telemetry/vitals).
+model WebVital {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String // LCP | INP | CLS | FCP | TTFB
+  value     Float
+  path      String
+  device    String // mobile | desktop
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([name, device, createdAt])
+  @@map("web_vitals")
+  @@schema("ops")
+}
+
+// Browser errors grouped by fingerprint (message + first stack frame).
+model ClientError {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fingerprint String   @unique
+  message     String
+  where       String // page path where it last happened
+  stack       String?
+  count       Int      @default(1)
+  status      String   @default("OPEN") // OPEN | FIXED (FIXED reopens if it happens again)
+  firstSeenAt DateTime @default(now()) @map("first_seen_at") @db.Timestamptz(6)
+  lastSeenAt  DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+
+  @@index([status, lastSeenAt])
+  @@map("client_errors")
+  @@schema("ops")
+}
+
 model AuditLog {
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   actorUserId String?  @map("actor_user_id") @db.Uuid

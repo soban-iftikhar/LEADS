@@ -42,7 +42,8 @@ export type AuditAction =
   | "team.invited"
   | "team.updated"
   | "team.deactivated"
-  | "team.reactivated";
+  | "team.reactivated"
+  | "error.fixed";
 
 export async function audit(
   db: Prisma.TransactionClient,

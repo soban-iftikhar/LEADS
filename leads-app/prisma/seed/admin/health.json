@@ -1,0 +1,17 @@
+{
+  "note": "Field data for Site health: per vital and device, a typical value and spread (samples are spread over the last 7 days).",
+  "vitals": [
+    { "name": "LCP", "device": "mobile", "typical": 2300, "spread": 900, "samples": 120 },
+    { "name": "INP", "device": "mobile", "typical": 180, "spread": 140, "samples": 120 },
+    { "name": "CLS", "device": "mobile", "typical": 0.04, "spread": 0.08, "samples": 120 },
+    { "name": "LCP", "device": "desktop", "typical": 1400, "spread": 500, "samples": 80 },
+    { "name": "INP", "device": "desktop", "typical": 90, "spread": 60, "samples": 80 },
+    { "name": "CLS", "device": "desktop", "typical": 0.02, "spread": 0.03, "samples": 80 }
+  ],
+  "paths": ["/", "/dashboard", "/leads", "/listings", "/packages"],
+  "errors": [
+    { "message": "Cannot read properties of undefined (reading 'map')", "where": "/leads", "count": 14, "stack": "TypeError: Cannot read properties of undefined (reading 'map')\n    at LeadsTable (LeadsTable.tsx:42:18)\n    at renderWithHooks (react-dom.js:1:1)", "status": "OPEN" },
+    { "message": "Failed to fetch", "where": "/listings/:id/edit", "count": 6, "stack": "TypeError: Failed to fetch\n    at request (api.ts:51:21)", "status": "OPEN" },
+    { "message": "ResizeObserver loop completed with undelivered notifications.", "where": "/admin/market", "count": 3, "stack": null, "status": "FIXED" }
+  ]
+}
