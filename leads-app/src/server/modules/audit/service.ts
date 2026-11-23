@@ -32,7 +32,8 @@ export type AuditAction =
   | "crawl.requested"
   | "source.updated"
   | "schedule.created"
-  | "schedule.updated";
+  | "schedule.updated"
+  | "settings.updated";
 
 export async function audit(
   db: Prisma.TransactionClient,

@@ -247,4 +247,23 @@ test.describe("admin lists: crawlers and settings", () => {
     await expect(page.locator("tbody tr").first()).toContainText("Every 6 h");
     await archiveAndUndo(page);
   });
+
+  test("general settings: a bad value is refused, a good one is saved and kept", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/settings");
+    const threshold = page.getByLabel("AI must be this sure");
+    await threshold.fill("20");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Threshold: at least 50")).toBeVisible();
+    const value = String(70 + (Date.now() % 20));
+    await threshold.fill(value);
+    await page.getByRole("radio", { name: /WhatsApp link/ }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByRole("status").getByText("Settings saved")).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel("AI must be this sure")).toHaveValue(value);
+    await expect(page.getByRole("radio", { name: /WhatsApp link/ })).toHaveAttribute("aria-checked", "true");
+    await page.getByRole("radio", { name: /Cloud API/ }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByRole("status").getByText("Settings saved")).toBeVisible();
+  });
 });

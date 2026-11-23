@@ -1,0 +1,18 @@
+/* general settings: channel cards, rule rows, square switch */
+.adm .choice{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:20px}
+.adm .chc{display:flex;flex-direction:column;gap:6px;padding:18px;border-radius:6px;border:1.5px solid var(--line-2);background:var(--surface);text-align:left;font:inherit;color:inherit;cursor:pointer;transition:border-color .2s,box-shadow .2s}
+.adm .chc.on{border-color:var(--ink);box-shadow:0 0 0 3px var(--m-soft)}
+.adm .chc b{font-size:15px}
+.adm .chc span{font-size:13px;color:var(--ink-2)}
+.adm .set{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:24px;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
+.adm .set:last-of-type{border-bottom:0}
+.adm .set b{display:block;font-size:14px;font-weight:600}
+.adm .set small{display:block;font-size:12.5px;color:var(--ink-3)}
+.adm .set>:last-child{justify-self:end}
+.adm .inp.short{width:150px}
+.adm .inp .unit{font-size:13px;white-space:nowrap}
+.adm .sw2{position:relative;width:44px;height:26px;border-radius:4px;border:0;background:var(--line-2);cursor:pointer;padding:0;transition:background-color .2s}
+.adm .sw2::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:3px;background:#fff;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
+.adm .sw2[aria-checked="true"]{background:var(--m-mid)}
+.adm .sw2[aria-checked="true"]::after{transform:translateX(18px)}
+@media (max-width:860px){.adm .set{grid-template-columns:1fr}.adm .set>:last-child{justify-self:start}.adm .choice{grid-template-columns:1fr}}

@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/server/db";
 import { DEFAULT_QUALITY, type QualityRules } from "@/server/modules/listings/rules";
@@ -18,13 +19,24 @@ const SETTINGS = {
     fallback: null as { bank: string; accountTitle: string; iban: string } | null,
   },
   "leads.report_window_days": { schema: z.number().int().min(1).max(60), fallback: 7 },
-  // admin overview: leads the team aims to deliver per day, across both cities
   // CLAUDE.md rule 9: most different properties one buyer is sent per month
   "outreach.buyer_monthly_cap": { schema: z.number().int().min(1).max(20), fallback: 3 },
+  // CLAUDE.md rule 9: one MessageChannel, picked here
+  "whatsapp.channel": { schema: z.enum(["WA_API", "WA_LINK"]), fallback: "WA_API" as "WA_API" | "WA_LINK" },
+  // below this confidence a person checks the reply (Replies inbox)
+  "outreach.ai_threshold_pct": { schema: z.number().int().min(50).max(99), fallback: 75 },
+  // no messages 10 pm – 9 am Karachi time
+  "outreach.quiet_hours": { schema: z.boolean(), fallback: true },
+  // missed leads are paid back after this many days
+  "orders.delivery_days": { schema: z.number().int().min(7).max(180), fallback: 60 },
+  // archived admin records are kept at least this long
+  "admin.keep_archived_days": { schema: z.number().int().min(30).max(3650), fallback: 365 },
+  // admin overview: leads the team aims to deliver per day, across both cities
   "admin.daily_lead_target": { schema: z.number().int().min(1).max(100_000), fallback: 20 },
 } as const;
 
-type Key = keyof typeof SETTINGS;
+export type SettingKey = keyof typeof SETTINGS;
+type Key = SettingKey;
 type Value<K extends Key> = (typeof SETTINGS)[K]["fallback"];
 
 export async function setting<K extends Key>(key: K): Promise<Value<K>> {
@@ -36,4 +48,16 @@ export async function setting<K extends Key>(key: K): Promise<Value<K>> {
     return SETTINGS[key].fallback;
   }
   return parsed.data as Value<K>;
+}
+
+/** Write settings (validated by the same schemas as the reads). Returns the old values. */
+export async function writeSettings(db: Prisma.TransactionClient, values: Partial<{ [K in Key]: Value<K> }>, actorId: string): Promise<Partial<Record<Key, unknown>>> {
+  const before: Partial<Record<Key, unknown>> = {};
+  for (const [key, value] of Object.entries(values) as [Key, unknown][]) {
+    const parsed = SETTINGS[key].schema.parse(value) as Prisma.InputJsonValue;
+    const row = await db.appSetting.findUnique({ where: { key } });
+    before[key] = row?.value ?? SETTINGS[key].fallback;
+    await db.appSetting.upsert({ where: { key }, create: { key, value: parsed, updatedById: actorId }, update: { value: parsed, updatedById: actorId } });
+  }
+  return before;
 }
