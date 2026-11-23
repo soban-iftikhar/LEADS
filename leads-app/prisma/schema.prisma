@@ -133,6 +133,7 @@ model MessageTemplate {
   language       TemplateLanguage
   body           String // {{placeholders}}
   waTemplateName String?          @map("wa_template_name") // approved Cloud API template name
+  metaStatus     String           @default("PENDING") @map("meta_status") // PENDING | APPROVED | REJECTED (Meta's review of the Cloud API template)
   active         Boolean          @default(true)
   archivedAt     DateTime?        @map("archived_at") @db.Timestamptz(6) // soft delete: hidden from admin lists, restorable
 

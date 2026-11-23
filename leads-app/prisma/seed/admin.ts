@@ -12,6 +12,7 @@ import { seedOutreach } from "./admin/outreach";
 import { seedSelection } from "./admin/selection";
 import { seedSettings } from "./admin/settings";
 import { seedTeam } from "./admin/team";
+import { seedTemplates } from "./admin/templates";
 
 if (process.env.NODE_ENV === "production") {
   console.error("Refusing to seed admin demo data in production.");
@@ -25,6 +26,7 @@ const steps = [
   ["selection", seedSelection],
   ["customers", seedCustomers],
   ["outreach", seedOutreach],
+  ["templates", seedTemplates],
 ] as const;
 
 async function main() {

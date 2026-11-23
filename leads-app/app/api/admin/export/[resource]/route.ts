@@ -11,6 +11,8 @@ import { listingsConfig } from "@/features/admin/listings/config";
 import { getListings } from "@/features/admin/listings/queries";
 import { reviewConfig } from "@/features/admin/review-queue/config";
 import { getReviewQueue } from "@/features/admin/review-queue/queries";
+import { templatesConfig } from "@/features/admin/templates/config";
+import { getTemplates } from "@/features/admin/templates/queries";
 import { selectionConfig } from "@/features/admin/selection/config";
 import { getSelection } from "@/features/admin/selection/queries";
 
@@ -21,6 +23,7 @@ const EXPORTS: Record<string, { config: ResourceConfig; list: ListFn }> = {
   review: { config: reviewConfig, list: getReviewQueue },
   listings: { config: listingsConfig, list: getListings },
   campaigns: { config: campaignsConfig, list: getCampaigns },
+  templates: { config: templatesConfig, list: getTemplates },
 };
 
 // GET /api/admin/export/<resource>?<same params as the screen> -> CSV, streamed page by page

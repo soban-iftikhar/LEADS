@@ -110,4 +110,17 @@ test.describe("admin lists: outreach", () => {
     await expect(page.getByRole("status").getByText("Back in the inbox")).toBeVisible();
     await expect(inbox.getByRole("link")).toHaveCount(before);
   });
+
+  test("templates: meta tabs, edit in the drawer, archive with undo", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/outreach/templates");
+    await page.getByRole("tab", { name: /^Approved/ }).click();
+    await expect(page).toHaveURL(/tab=approved/);
+    await page.locator("tbody tr").first().getByRole("button", { name: "Edit" }).click();
+    const drawer = page.getByRole("dialog", { name: "Edit template" });
+    await drawer.getByLabel("Message").fill("short");
+    await drawer.getByRole("button", { name: "Save" }).click();
+    await expect(drawer.getByText("Message is needed")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await archiveAndUndo(page);
+  });
 });
