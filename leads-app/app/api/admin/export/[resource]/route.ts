@@ -7,6 +7,8 @@ import { areasConfig } from "@/features/admin/areas/config";
 import { getAreas } from "@/features/admin/areas/queries";
 import { campaignsConfig } from "@/features/admin/campaigns/config";
 import { getCampaigns } from "@/features/admin/campaigns/queries";
+import { contactsConfig } from "@/features/admin/contacts/config";
+import { getContacts } from "@/features/admin/contacts/queries";
 import { listingsConfig } from "@/features/admin/listings/config";
 import { getListings } from "@/features/admin/listings/queries";
 import { reviewConfig } from "@/features/admin/review-queue/config";
@@ -24,6 +26,7 @@ const EXPORTS: Record<string, { config: ResourceConfig; list: ListFn }> = {
   listings: { config: listingsConfig, list: getListings },
   campaigns: { config: campaignsConfig, list: getCampaigns },
   templates: { config: templatesConfig, list: getTemplates },
+  contacts: { config: contactsConfig, list: getContacts },
 };
 
 // GET /api/admin/export/<resource>?<same params as the screen> -> CSV, streamed page by page

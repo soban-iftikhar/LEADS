@@ -123,4 +123,23 @@ test.describe("admin lists: outreach", () => {
     await page.keyboard.press("Escape");
     await archiveAndUndo(page);
   });
+
+  test("contacts: find by phone number, add one, mark do not contact", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/outreach/contacts");
+    await page.getByRole("button", { name: "Add contact" }).click();
+    const drawer = page.getByRole("dialog", { name: "Add contact" });
+    const n = String(Date.now()).slice(-7);
+    await drawer.getByLabel("Name").fill(`Test Buyer ${n}`);
+    await drawer.getByLabel("WhatsApp").fill(`0399${n}`);
+    await drawer.getByRole("button", { name: "Add contact" }).click();
+    await expect(page.getByRole("status").getByText("Contact added")).toBeVisible();
+    await page.getByRole("searchbox", { name: "Search Contacts" }).fill(`0399 ${n}`);
+    const row = page.locator("tbody tr");
+    await expect(row).toHaveCount(1);
+    await expect(row.first()).toContainText(`•••${n.slice(-4)}`);
+    await row.first().getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("dialog", { name: "Edit contact" }).getByLabel("Messages").selectOption("dnc");
+    await page.getByRole("dialog", { name: "Edit contact" }).getByRole("button", { name: "Save" }).click();
+    await expect(row.first()).toContainText("Do not contact");
+  });
 });

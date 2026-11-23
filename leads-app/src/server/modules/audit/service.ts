@@ -25,7 +25,9 @@ export type AuditAction =
   | "reply.decided"
   | "reply.undone"
   | "template.created"
-  | "template.updated";
+  | "template.updated"
+  | "contact.created"
+  | "contact.updated";
 
 export async function audit(
   db: Prisma.TransactionClient,
