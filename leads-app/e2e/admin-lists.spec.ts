@@ -143,3 +143,17 @@ test.describe("admin lists: outreach", () => {
     await expect(row.first()).toContainText("Do not contact");
   });
 });
+
+test.describe("admin lists: leads and customers", () => {
+  test("all leads: stage tabs, source filter, sort and archive with undo", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/leads");
+    await page.getByRole("tab", { name: /^New/ }).click();
+    await expect(page).toHaveURL(/tab=new/);
+    await page.getByLabel("Filter by Source").selectOption("reply");
+    await expect(page).toHaveURL(/filter=reply/);
+    await page.getByRole("tab", { name: /^All/ }).click();
+    await page.getByLabel("Filter by Source").selectOption("all");
+    await sortCycles(page, "Buyer", "buyer");
+    await archiveAndUndo(page);
+  });
+});
