@@ -228,6 +228,7 @@ model User {
   suspendedReason   String?             @map("suspended_reason") // admins only
   deletedAt         DateTime?           @map("deleted_at") @db.Timestamptz(6) // PII anonymised on delete
   deactivatedAt     DateTime?           @map("deactivated_at") @db.Timestamptz(6) // admin team member switched off (never deleted)
+  adminRole         String?             @map("admin_role") // SUPER_ADMIN | REVIEWER | OPERATOR (role = ADMIN only)
   totpSecretEnc     String?             @map("totp_secret_enc") // AES-256-GCM with TOTP_ENC_KEY
   totpEnabledAt     DateTime?           @map("totp_enabled_at") @db.Timestamptz(6)
   createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)

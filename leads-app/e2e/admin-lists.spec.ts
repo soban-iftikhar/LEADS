@@ -306,4 +306,28 @@ test.describe("admin lists: crawlers and settings", () => {
     await row.getByRole("button", { name: "Test" }).click();
     await expect(page.getByRole("status").getByText("We can't test this service from here yet.")).toBeVisible();
   });
+
+  test("team: you can't deactivate yourself; invite shows the sign-in once; deactivate with undo", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/settings/team");
+    await expect(page.locator(".rme small")).toHaveText("Super admin");
+    const me = page.locator("tbody tr", { hasText: "(you)" });
+    await expect(me.getByRole("button", { name: "Deactivate" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Invite person" }).click();
+    const drawer = page.getByRole("dialog", { name: "Invite person" });
+    const email = `ops${Date.now()}@example.test`;
+    await drawer.getByLabel("Name").fill("Test Operator");
+    await drawer.getByLabel("Email").fill(email);
+    await drawer.getByRole("button", { name: "Invite person" }).click();
+    const reveal = page.getByRole("dialog", { name: `Sign-in details for ${email}` });
+    await expect(reveal).toContainText("otpauth://totp/");
+    await reveal.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("searchbox", { name: "Search Team" }).fill(email);
+    await expect(page.locator("tbody tr")).toHaveCount(1);
+    const row = page.locator("tbody tr").first();
+    await row.getByRole("button", { name: "Deactivate" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate" }).click();
+    await expect(row).toContainText("Deactivated");
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(row).toContainText("Active");
+  });
 });

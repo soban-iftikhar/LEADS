@@ -1,6 +1,33 @@
 {
   "password": "password1",
   "people": [
-    { "email": "admin@leads.pk", "name": "Soban Iftikhar", "totpSecret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP" }
+    {
+      "email": "admin@leads.pk",
+      "name": "Soban Iftikhar",
+      "role": "SUPER_ADMIN",
+      "totpSecret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+      "active": true
+    },
+    {
+      "email": "mamoon@leads.pk",
+      "name": "Mamoon Tariq",
+      "role": "OPERATOR",
+      "totpSecret": "KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU",
+      "active": true
+    },
+    {
+      "email": "areeba@leads.pk",
+      "name": "Areeba Rashid",
+      "role": "REVIEWER",
+      "totpSecret": "MFRGGZDFMZTWQ2LKMFRGGZDFMZTWQ2LK",
+      "active": true
+    },
+    {
+      "email": "kamran@leads.pk",
+      "name": "Kamran Aziz",
+      "role": "OPERATOR",
+      "totpSecret": "NBSWY3DPNBSWY3DPNBSWY3DPNBSWY3DP",
+      "active": false
+    }
   ]
 }

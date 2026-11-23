@@ -27,6 +27,8 @@ import { listingsConfig } from "@/features/admin/listings/config";
 import { getListings } from "@/features/admin/listings/queries";
 import { reviewConfig } from "@/features/admin/review-queue/config";
 import { getReviewQueue } from "@/features/admin/review-queue/queries";
+import { teamConfig } from "@/features/admin/team/config";
+import { getTeam } from "@/features/admin/team/queries";
 import { templatesConfig } from "@/features/admin/templates/config";
 import { getTemplates } from "@/features/admin/templates/queries";
 import { sourcesConfig } from "@/features/admin/sources/config";
@@ -54,6 +56,7 @@ const EXPORTS: Record<string, { config: ResourceConfig; list: ListFn }> = {
   schedules: { config: schedulesConfig, list: getSchedules },
   packages: { config: packagesConfig, list: getPackages },
   keys: { config: apiKeysConfig, list: getApiKeys },
+  team: { config: teamConfig, list: (p, take) => getTeam(p, "", take) },
 };
 
 // GET /api/admin/export/<resource>?<same params as the screen> -> CSV, streamed page by page
