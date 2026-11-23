@@ -1,5 +1,6 @@
 import "server-only";
 import type { LeadSource, Prisma } from "@prisma/client";
+import { isBehind } from "@/lib/admin/orders";
 import { prisma } from "@/server/db";
 import { notArchived } from "@/server/db/soft-delete";
 import { setting } from "@/server/modules/settings/service";
@@ -7,8 +8,6 @@ import { adminBadges } from "./badges";
 import { portalHealth } from "./crawlers";
 import { buckets, currentBucket, daysIn, periodBounds, startOfToday, type Range } from "./periods";
 
-// an order is "behind" when its share of delivered leads trails its share of elapsed days by this much
-const BEHIND_MARGIN = 0.15;
 // a worker that hasn't checked in for this long is a system problem
 const HEARTBEAT_STALE_MS = 5 * 60_000;
 
@@ -89,11 +88,7 @@ async function needsYou(regionId: string | null, now: Date) {
     }),
     prisma.heartbeat.findMany({ select: { service: true, beatAt: true } }),
   ]);
-  const behind = active.filter((o) => {
-    const span = (o.windowEndsAt as Date).getTime() - (o.windowStartsAt as Date).getTime();
-    const elapsed = span > 0 ? Math.min(1, (now.getTime() - (o.windowStartsAt as Date).getTime()) / span) : 1;
-    return o.deliveredCount / Math.max(1, o.leadCount) < elapsed - BEHIND_MARGIN;
-  });
+  const behind = active.filter((o) => isBehind({ delivered: o.deliveredCount, bought: o.leadCount, start: o.windowStartsAt, end: o.windowEndsAt }, now));
   const stale = beats.filter((b) => now.getTime() - b.beatAt.getTime() > HEARTBEAT_STALE_MS).map((b) => `${b.service} not reporting`);
   return {
     replies: badges.replies,

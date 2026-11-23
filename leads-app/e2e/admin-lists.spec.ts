@@ -188,4 +188,18 @@ test.describe("admin lists: leads and customers", () => {
     await expect(page.getByRole("status").getByText("Account reactivated")).toBeVisible();
     await expect(row).toContainText("Active");
   });
+
+  test("orders: behind tab, plan filter, delivered bars and archive with undo", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/customers/orders");
+    await expect(page.locator("tbody tr").first().getByRole("progressbar")).toBeVisible();
+    await page.getByRole("tab", { name: /^Behind/ }).click();
+    await expect(page).toHaveURL(/tab=behind/);
+    await page.getByRole("tab", { name: /^All/ }).click();
+    const plan = page.getByLabel("Filter by Plan");
+    await plan.selectOption({ index: 1 });
+    await expect(page).toHaveURL(/filter=[0-9a-f-]{36}/);
+    await plan.selectOption("all");
+    await sortCycles(page, "Delivered", "delivered");
+    await archiveAndUndo(page);
+  });
 });
