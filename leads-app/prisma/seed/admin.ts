@@ -11,6 +11,7 @@ import { seedMarket } from "./admin/market";
 import { seedOutreach } from "./admin/outreach";
 import { seedPayments } from "./admin/payments";
 import { seedReports } from "./admin/reports";
+import { seedSchedules } from "./admin/schedules";
 import { seedSelection } from "./admin/selection";
 import { seedSettings } from "./admin/settings";
 import { seedTeam } from "./admin/team";
@@ -31,6 +32,7 @@ const steps = [
   ["templates", seedTemplates],
   ["reports", seedReports],
   ["payments", seedPayments],
+  ["schedules", seedSchedules],
 ] as const;
 
 async function main() {

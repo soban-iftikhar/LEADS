@@ -83,6 +83,22 @@ model PortalRegionMap {
   @@schema("config")
 }
 
+// Admin-set crawl schedules (ADMIN_BUILD 6.8). next_run_at is kept by the web app on every save.
+model CrawlSchedule {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name       String
+  portals    String[] // portal slugs; empty = every active portal
+  target     String // what it covers, e.g. "Islamabad · all" or "G-13, B-17"
+  repeat     String // EVERY_2H | EVERY_3H | EVERY_6H | DAILY_3AM
+  active     Boolean   @default(true)
+  nextRunAt  DateTime? @map("next_run_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(6) // soft delete: hidden from admin lists, restorable
+
+  @@map("crawl_schedules")
+  @@schema("config")
+}
+
 model CrawlSegment {
   id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   portalId  String    @map("portal_id") @db.Uuid

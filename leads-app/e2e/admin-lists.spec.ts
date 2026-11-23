@@ -228,4 +228,23 @@ test.describe("admin lists: crawlers and settings", () => {
     await drawer.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("status").getByText("Source saved")).toBeVisible();
   });
+
+  test("schedules: repeats filter, add one with a next run, archive with undo", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/crawlers/schedules");
+    await page.getByLabel("Filter by Repeats").selectOption("every_2h");
+    await expect(page).toHaveURL(/filter=every_2h/);
+    await page.getByLabel("Filter by Repeats").selectOption("all");
+    await page.getByRole("button", { name: "New schedule" }).click();
+    const drawer = page.getByRole("dialog", { name: "New schedule" });
+    const name = `Test sweep ${Date.now()}`;
+    await drawer.getByLabel("Name").fill(name);
+    await drawer.getByLabel("What").fill("Rawalpindi · plots");
+    await drawer.getByLabel("Repeats").selectOption("EVERY_6H");
+    await drawer.getByRole("button", { name: "New schedule" }).click();
+    await expect(page.getByRole("status").getByText("Schedule added")).toBeVisible();
+    await page.getByRole("searchbox", { name: "Search Schedules" }).fill(name);
+    await expect(page.locator("tbody tr")).toHaveCount(1);
+    await expect(page.locator("tbody tr").first()).toContainText("Every 6 h");
+    await archiveAndUndo(page);
+  });
 });

@@ -27,6 +27,8 @@ import { templatesConfig } from "@/features/admin/templates/config";
 import { getTemplates } from "@/features/admin/templates/queries";
 import { sourcesConfig } from "@/features/admin/sources/config";
 import { getSources } from "@/features/admin/sources/queries";
+import { schedulesConfig } from "@/features/admin/schedules/config";
+import { getSchedules } from "@/features/admin/schedules/queries";
 import { selectionConfig } from "@/features/admin/selection/config";
 import { getSelection } from "@/features/admin/selection/queries";
 
@@ -45,6 +47,7 @@ const EXPORTS: Record<string, { config: ResourceConfig; list: ListFn }> = {
   orders: { config: ordersConfig, list: getOrders },
   payments: { config: paymentsConfig, list: getPayments },
   sources: { config: sourcesConfig, list: getSources },
+  schedules: { config: schedulesConfig, list: getSchedules },
 };
 
 // GET /api/admin/export/<resource>?<same params as the screen> -> CSV, streamed page by page

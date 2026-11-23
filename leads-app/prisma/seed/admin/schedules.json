@@ -1,0 +1,6 @@
+[
+  { "name": "Islamabad sweep", "portals": ["olx", "graana", "ilaan"], "target": "Islamabad · all", "repeat": "EVERY_2H", "active": true },
+  { "name": "Rawalpindi sweep", "portals": ["olx", "graana"], "target": "Rawalpindi · all", "repeat": "EVERY_3H", "active": true },
+  { "name": "Hot sectors", "portals": [], "target": "G-13, G-14, B-17", "repeat": "EVERY_6H", "active": true },
+  { "name": "Zameen retry", "portals": ["zameen"], "target": "Islamabad · all", "repeat": "DAILY_3AM", "active": false }
+]
