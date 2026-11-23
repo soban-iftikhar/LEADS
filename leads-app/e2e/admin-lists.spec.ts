@@ -163,4 +163,29 @@ test.describe("admin lists: leads and customers", () => {
     await page.locator("tbody tr").first().getByRole("button", { name: "Uphold" }).click();
     await expect(page.getByRole("status").getByText("Lead returned to the package")).toBeVisible();
   });
+
+  test("accounts: suspend asks first, suspended can't sign in, undo reactivates", async ({ page, browser, baseURL }) => {
+    test.setTimeout(90_000);
+    await loginAsAdmin(page, "/admin/customers/accounts?q=naveed.owner");
+    const row = page.locator("tbody tr").first();
+    await expect(row.getByRole("button", { name: "Archive" })).toHaveCount(0);
+    await row.getByRole("button", { name: "Suspend" }).click();
+    const confirm = page.getByRole("alertdialog", { name: /Suspend Naveed Butt/ });
+    await expect(confirm).toContainText("Nothing is deleted");
+    await confirm.getByRole("button", { name: "Suspend" }).click();
+    await expect(page.getByRole("status").getByText("Account suspended")).toBeVisible();
+    await expect(row).toContainText("Suspended");
+
+    const other = await browser.newPage({ baseURL });
+    await other.goto("/login");
+    await other.fill("#l-email", "naveed.owner@example.test");
+    await other.fill("#l-pw", "password1");
+    await other.getByRole("button", { name: "Log in", exact: true }).click();
+    await expect(other).toHaveURL(/\/login/);
+    await other.close();
+
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByRole("status").getByText("Account reactivated")).toBeVisible();
+    await expect(row).toContainText("Active");
+  });
 });

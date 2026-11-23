@@ -3,6 +3,8 @@ import { route } from "@/server/http/route";
 import { cellText, csvLine } from "@/lib/admin/csv";
 import { EXPORT_BATCH } from "@/lib/admin/constants";
 import { parseListParams, type ListFn, type ResourceConfig } from "@/lib/admin/resource";
+import { accountsConfig } from "@/features/admin/accounts/config";
+import { getAccounts } from "@/features/admin/accounts/queries";
 import { areasConfig } from "@/features/admin/areas/config";
 import { getAreas } from "@/features/admin/areas/queries";
 import { campaignsConfig } from "@/features/admin/campaigns/config";
@@ -33,6 +35,7 @@ const EXPORTS: Record<string, { config: ResourceConfig; list: ListFn }> = {
   contacts: { config: contactsConfig, list: getContacts },
   leads: { config: leadsConfig, list: getLeads },
   reports: { config: reportsConfig, list: getReports },
+  accounts: { config: accountsConfig, list: getAccounts },
 };
 
 // GET /api/admin/export/<resource>?<same params as the screen> -> CSV, streamed page by page
