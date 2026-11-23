@@ -9,6 +9,7 @@ import { createContext } from "./admin/context";
 import { seedCustomers } from "./admin/customers";
 import { seedMarket } from "./admin/market";
 import { seedOutreach } from "./admin/outreach";
+import { seedReports } from "./admin/reports";
 import { seedSelection } from "./admin/selection";
 import { seedSettings } from "./admin/settings";
 import { seedTeam } from "./admin/team";
@@ -27,6 +28,7 @@ const steps = [
   ["customers", seedCustomers],
   ["outreach", seedOutreach],
   ["templates", seedTemplates],
+  ["reports", seedReports],
 ] as const;
 
 async function main() {

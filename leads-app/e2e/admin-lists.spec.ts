@@ -156,4 +156,11 @@ test.describe("admin lists: leads and customers", () => {
     await sortCycles(page, "Buyer", "buyer");
     await archiveAndUndo(page);
   });
+
+  test("reports: uphold an open report", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/leads/reports");
+    await page.getByRole("tab", { name: /^Open/ }).click();
+    await page.locator("tbody tr").first().getByRole("button", { name: "Uphold" }).click();
+    await expect(page.getByRole("status").getByText("Lead returned to the package")).toBeVisible();
+  });
 });
