@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { ToastProvider } from "@/components/ui/Toast";
+import { GharChat } from "@/features/admin/assistant/GharChat";
 import { AdminShell } from "@/features/admin/shell/AdminShell";
 import { getAdminBadges } from "@/features/admin/shell/queries";
 import { adminRoleLabel } from "@/lib/admin/team";
@@ -19,6 +20,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <AdminShell admin={{ name: admin.name, initials: admin.initials, role: adminRoleLabel(auth.user.adminRole) }} badges={badges}>
           {children}
         </AdminShell>
+        <GharChat />
       </ToastProvider>
     </div>
   );

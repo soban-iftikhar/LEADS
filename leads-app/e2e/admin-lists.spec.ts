@@ -1,6 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
 import { loginAsAdmin } from "./helpers";
 
+// each test opens a few admin pages the dev server compiles on first visit; on a small machine a
+// full run needs more than the default 30 s per test
+test.describe.configure({ timeout: 90_000 });
+
 // shared checks of the list engine on any screen: sort cycles, archive asks, Undo restores
 async function sortCycles(page: Page, header: string, key: string) {
   const th = page.getByRole("columnheader", { name: header });

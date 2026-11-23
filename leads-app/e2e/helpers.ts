@@ -46,9 +46,10 @@ const ADMIN = { email: "admin@leads.pk", password: "password1", totpSecret: "JBS
 
 /** Signs in on /admin/login with the password and a fresh authenticator code. */
 export async function loginAsAdmin(page: Page, next = "/admin") {
-  // a code is accepted once per 30 s step; forget the last one so back-to-back tests can sign in
+  // a code is accepted once per 30 s step, and admin sign-in allows 10 tries per 15 min per IP:
+  // forget both so a full run (dozens of admin sign-ins from one machine) isn't locked out
   const redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: 2 });
-  const keys = await redis.keys("totp:last:*");
+  const keys = [...(await redis.keys("totp:last:*")), ...(await redis.keys("rl:admin-*"))];
   if (keys.length) await redis.del(...keys);
   await redis.quit();
   await page.goto(`/admin/login?next=${encodeURIComponent(next)}`);

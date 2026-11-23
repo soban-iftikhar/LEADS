@@ -1,0 +1,91 @@
+/* Ghar in the admin: the customer app's rules under .adm (same keyframes), squared to the admin design */
+.adm .ghar{display:block;width:100%;height:100%;overflow:visible;--bot-face:#FFF3C4;--bot-eye:#17150F}
+:root[data-theme="dark"] .adm .ghar{--bot-face:#FFE58A}
+.adm .ghar .eye{transform-box:fill-box;transform-origin:center;animation:ap-blink 4.6s infinite}
+@keyframes ap-blink{0%,45%,49%,100%{transform:scaleY(1)}47%{transform:scaleY(.1)}}
+.adm .ghar .look{transition:transform 180ms ease-out}
+.adm .ghar .eh,.adm .ghar .ec,.adm .ghar .m-o,.adm .ghar .zz,.adm .ghar .smk{opacity:0}
+.adm .ghar .eo,.adm .ghar .m-smile,.adm .ghar .ec,.adm .ghar .eh{transition:opacity 160ms}
+.adm .ghar .fl{animation:ap-gFloat 3.2s ease-in-out infinite}
+.adm .ghar .shd{transform-box:fill-box;transform-origin:center;animation:ap-gShd 3.2s ease-in-out infinite}
+@keyframes ap-gFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes ap-gShd{0%,100%{transform:scaleX(1);opacity:.18}50%{transform:scaleX(.78);opacity:.1}}
+.adm .ghar .pin{transform-box:fill-box;transform-origin:50% 100%;animation:ap-pinW 2.8s ease-in-out infinite}
+@keyframes ap-pinW{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
+.adm .ghar .ping{transform-box:fill-box;transform-origin:center;opacity:0}
+.adm .unread .ghar .ping{animation:ap-gPing 1.6s cubic-bezier(.2,.7,.2,1) infinite}
+@keyframes ap-gPing{0%{opacity:.9;transform:scale(.4)}100%{opacity:0;transform:scale(2.4)}}
+.adm .ghar .cup{transform-box:fill-box;transform-origin:center}
+.adm .ghar .mic{fill:var(--m)}
+:root[data-theme="dark"] .adm .ghar .pin-h{fill:#FFE58A}
+.adm .g-happy .eo,.adm .bot-btn:hover .eo{opacity:0}
+.adm .g-happy .eh,.adm .bot-btn:hover .eh{opacity:1}
+.adm .bot-btn:hover .cup{animation:ap-cupW 500ms ease-in-out 2}
+@keyframes ap-cupW{50%{transform:scale(1.15) rotate(-8deg)}}
+.adm .g-talk .m-smile{transform-box:fill-box;transform-origin:center;animation:ap-talk 240ms ease-in-out infinite alternate}
+@keyframes ap-talk{from{transform:scaleY(1)}to{transform:scaleY(2.6) scaleX(.8)}}
+.adm .g-talk .smk{animation:ap-smoke 1.4s ease-out infinite}
+.adm .g-talk .smk:nth-child(2){animation-delay:.45s}
+.adm .g-talk .smk:nth-child(3){animation-delay:.9s}
+@keyframes ap-smoke{0%{opacity:0;transform:translate(0,4px) scale(.4)}25%{opacity:.7}100%{opacity:0;transform:translate(-6px,-16px) scale(1.3)}}
+.adm .g-talk .mic{animation:ap-micB 480ms ease-in-out infinite alternate}
+@keyframes ap-micB{to{fill:#FFE58A}}
+.adm .g-shy .eo,.adm .g-sleep .eo{opacity:0}
+.adm .g-shy .ec,.adm .g-sleep .ec{opacity:1}
+.adm .g-shy .look{transform:none!important}
+.adm .g-sleep .zz{opacity:1}
+.adm .g-sleep .fl{animation-duration:6s}
+.adm .g-sleep .m-smile,.adm .g-shock .m-smile{opacity:0}
+.adm .g-sleep .m-o{opacity:1;transform:scale(.6);transform-box:fill-box;transform-origin:center}
+.adm .g-shock .m-o{opacity:1}
+.adm .g-shock .eye{animation:none;transform:scale(1.4)}
+.adm .g-shock .fl{animation:ap-gJolt 500ms cubic-bezier(.3,1.8,.5,1)}
+@keyframes ap-gJolt{40%{transform:translateY(-16px)}}
+.adm .zz text{animation:ap-zz 2.4s ease-out infinite;opacity:0}
+.adm .zz text:nth-child(2){animation-delay:1.2s}
+@keyframes ap-zz{0%{opacity:0;transform:translate(0,0)}20%{opacity:1}100%{opacity:0;transform:translate(10px,-22px)}}
+.adm .bot{position:fixed;right:clamp(12px,2vw,26px);bottom:clamp(10px,2vw,22px);z-index:90;display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none}
+.adm .bot>*{pointer-events:auto}
+.adm .bot-btn{position:relative;width:92px;height:92px;border:0;padding:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;animation:ap-botIn 900ms cubic-bezier(.34,1.56,.64,1) 1s both;transition:transform 400ms cubic-bezier(.34,1.56,.64,1)}
+.adm .bot-btn:hover{transform:rotate(-6deg) scale(1.06)}
+.adm .bot-btn:active{transform:scale(.92)}
+.adm .bot-btn:focus-visible{outline:2.5px solid var(--m);outline-offset:2px;border-radius:24px}
+@keyframes ap-botIn{from{opacity:0;transform:translateY(120px) rotate(20deg)}to{opacity:1;transform:none}}
+.adm .bot-say{max-width:240px;margin-right:8px;padding:12px 15px;border-radius:18px 18px 6px 18px;background:var(--ink);color:var(--bg);font-size:14.5px;font-weight:600;line-height:1.4;box-shadow:var(--shadow-2);transform-origin:100% 100%;animation:ap-sayIn 500ms cubic-bezier(.34,1.56,.64,1) both}
+@keyframes ap-sayIn{from{opacity:0;transform:scale(.4) translateY(10px)}to{opacity:1;transform:none}}
+.adm .chat{width:min(370px,calc(100vw - 24px));height:min(540px,calc(100vh - 150px));display:flex;flex-direction:column;border-radius:26px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-2);overflow:hidden;transform-origin:100% 100%;animation:ap-chatIn 520ms cubic-bezier(.34,1.4,.5,1) both}
+@keyframes ap-chatIn{from{opacity:0;transform:translateY(30px) scale(.7)}to{opacity:1;transform:none}}
+.adm .chat-h{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 10px;background:var(--m);color:var(--on-m)}
+.adm .chat-h .mini{width:50px;height:50px;flex:none}
+.adm .chat-h .mini .ghar{--bot-line:#17150F;--bot-body:#FFFFFF}
+.adm .chat-h .x{margin-left:auto;width:36px;height:36px;border-radius:50%;border:0;background:rgba(23,21,15,.1);color:var(--on-m);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.adm .chat-b{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
+.adm .msg{max-width:84%;padding:10px 13px;font-size:14.5px;line-height:1.45;animation:ap-msgIn 380ms cubic-bezier(.34,1.56,.64,1) both}
+.adm .msg.bot-m{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:4px 16px 16px 16px}
+.adm .msg.me-m{align-self:flex-end;background:var(--m);color:var(--on-m);font-weight:600;border-radius:16px 4px 16px 16px}
+@keyframes ap-msgIn{from{opacity:0;transform:translateY(10px) scale(.9)}to{opacity:1;transform:none}}
+.adm .typing{align-self:flex-start;display:flex;gap:4px;padding:13px 14px;border-radius:4px 16px 16px 16px;background:var(--surface);border:1px solid var(--line)}
+.adm .typing i{width:7px;height:7px;border-radius:50%;background:var(--ink-3);animation:ap-tdot 900ms ease-in-out infinite}
+.adm .typing i:nth-child(2){animation-delay:150ms}
+.adm .typing i:nth-child(3){animation-delay:300ms}
+@keyframes ap-tdot{0%,100%{transform:translateY(0);opacity:.4}50%{transform:translateY(-5px);opacity:1}}
+.adm .chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 0;background:var(--surface)}
+.adm .qc{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);font:600 13px var(--font-sans),sans-serif;cursor:pointer;transition:background-color 150ms,border-color 150ms,transform 250ms cubic-bezier(.34,1.56,.64,1)}
+.adm .qc:hover{background:var(--m-soft);border-color:var(--m-str);transform:translateY(-2px)}
+.adm .chat-f{display:flex;gap:8px;padding:10px 12px 12px;background:var(--surface)}
+.adm .chat-f input{flex:1;min-width:0;height:46px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line-2);background:var(--bg);color:var(--ink);font:500 15px var(--font-sans),sans-serif}
+.adm .chat-f input:focus{outline:none;border-color:var(--ink)}
+.adm .chat-f button{width:46px;height:46px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform 300ms cubic-bezier(.34,1.56,.64,1)}
+.adm .chat-f button:hover{transform:rotate(-20deg) scale(1.06)}
+.adm .chat{border-radius:8px;width:min(380px,calc(100vw - 24px))}
+.adm .chat-h{background:var(--m);color:#17150F}
+.adm .chat-h .x{border-radius:4px;background:rgba(23,21,15,.1);color:#17150F}
+.adm .msg{border-radius:10px;white-space:pre-line}
+.adm .msg.me-m{background:var(--ink);color:var(--bg);font-weight:500}
+.adm .msg .go{display:block;margin-top:8px;color:var(--m-ink);font-size:13px;font-weight:700}
+.adm .qc{border-radius:4px;min-height:30px;font-size:12.5px}
+.adm .chat-f input{border-radius:4px;height:40px}
+.adm .chat-f button{border-radius:4px;width:40px;height:40px}
+@media (max-width:860px){.adm .bot-btn{width:68px;height:68px}}
+/* under drawers (60), dialogs and toasts (70), as in the design */
+.adm .bot{z-index:55}
