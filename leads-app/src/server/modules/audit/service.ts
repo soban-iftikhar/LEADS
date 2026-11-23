@@ -19,7 +19,9 @@ export type AuditAction =
   | "record.restored"
   | "prospect.invited"
   | "area.created"
-  | "area.updated";
+  | "area.updated"
+  | "campaign.paused"
+  | "campaign.resumed";
 
 export async function audit(
   db: Prisma.TransactionClient,

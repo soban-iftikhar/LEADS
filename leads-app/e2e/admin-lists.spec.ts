@@ -83,3 +83,15 @@ test.describe("admin lists: all listings", () => {
     await archiveAndUndo(page);
   });
 });
+
+test.describe("admin lists: outreach", () => {
+  test("campaigns pause and resume with undo", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/outreach/campaigns");
+    await page.getByRole("tab", { name: /^Running/ }).click();
+    const row = page.locator("tbody tr").first();
+    await row.getByRole("button", { name: "Pause" }).click();
+    await expect(page.getByRole("status").getByText("Campaign paused")).toBeVisible();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByRole("status").getByText("Campaign resumed")).toBeVisible();
+  });
+});
