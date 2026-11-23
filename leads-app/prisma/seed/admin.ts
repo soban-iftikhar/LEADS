@@ -5,6 +5,7 @@
 //
 // App code never imports this folder. It refuses to run in production.
 import "dotenv/config";
+import { seedApiKeys } from "./admin/api-keys";
 import { createContext } from "./admin/context";
 import { seedCustomers } from "./admin/customers";
 import { seedMarket } from "./admin/market";
@@ -35,6 +36,7 @@ const steps = [
   ["payments", seedPayments],
   ["schedules", seedSchedules],
   ["packages", seedPackages],
+  ["api keys", seedApiKeys],
 ] as const;
 
 async function main() {

@@ -158,6 +158,24 @@ model MessageTemplate {
   @@schema("config")
 }
 
+// Third-party API keys managed from the admin (ADMIN_BUILD 6.9). The key is AES-256-GCM sealed with
+// SECRETS_ENC_KEY; only its last 4 characters are ever shown. DB, session and encryption keys stay in env.
+model ApiCredential {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  service      String    @unique // gemini | whatsapp | resend | cloudinary | safepay | crawler_proxy | google_maps
+  label        String
+  purpose      String
+  keyEnc       String?   @map("key_enc")
+  last4        String?
+  status       String    @default("NOT_SET") // CONNECTED | EXPIRED | NOT_SET
+  changedAt    DateTime? @map("changed_at") @db.Timestamptz(6)
+  lastTestedAt DateTime? @map("last_tested_at") @db.Timestamptz(6)
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz(6) // soft delete: hidden from admin lists, restorable
+
+  @@map("api_credentials")
+  @@schema("config")
+}
+
 model AppSetting {
   key         String   @id
   value       Json     @db.JsonB

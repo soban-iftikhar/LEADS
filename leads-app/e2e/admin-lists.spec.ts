@@ -279,10 +279,31 @@ test.describe("admin lists: crawlers and settings", () => {
     await drawer.getByRole("button", { name: "New package" }).click();
     await expect(page.getByRole("status").getByText("Package added")).toBeVisible();
     await page.getByRole("searchbox", { name: "Search Packages" }).fill(name);
+    await expect(page.locator("tbody tr")).toHaveCount(1);
     const row = page.locator("tbody tr").first();
     await expect(row).toContainText("1.2 Lac");
     await expect(row).toContainText("PKR 12,000");
     await expect(row).toContainText("Hidden");
     await archiveAndUndo(page);
+  });
+
+  test("api keys: only the last four are shown; replacing a key updates them", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/settings/keys");
+    await page.getByRole("searchbox", { name: "Search API keys" }).fill("Crawler proxy");
+    await expect(page.locator("tbody tr")).toHaveCount(1);
+    const row = page.locator("tbody tr").first();
+    await expect(row).toContainText("Crawler proxy");
+    await expect(row).toContainText("••••");
+    await expect(page.locator("body")).not.toContainText("dev-proxy-key");
+    await row.getByRole("button", { name: "Edit" }).click();
+    const drawer = page.getByRole("dialog", { name: "Edit key" });
+    await expect(drawer.getByLabel("Key")).toHaveValue("");
+    const tail = String(Date.now()).slice(-4);
+    await drawer.getByLabel("Key").fill(`new-proxy-secret-${tail}`);
+    await drawer.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status").getByText("Key replaced")).toBeVisible();
+    await expect(row).toContainText(`••••${tail}`);
+    await row.getByRole("button", { name: "Test" }).click();
+    await expect(page.getByRole("status").getByText("We can't test this service from here yet.")).toBeVisible();
   });
 });
