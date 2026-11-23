@@ -202,4 +202,14 @@ test.describe("admin lists: leads and customers", () => {
     await sortCycles(page, "Delivered", "delivered");
     await archiveAndUndo(page);
   });
+
+  test("payments: method filter and confirming a bank transfer", async ({ page }) => {
+    await loginAsAdmin(page, "/admin/customers/payments");
+    await page.getByLabel("Filter by Method").selectOption("bank_transfer");
+    await expect(page).toHaveURL(/filter=bank_transfer/);
+    await page.getByRole("tab", { name: /^Pending/ }).click();
+    await page.locator("tbody tr").first().getByRole("button", { name: "Confirm" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
+    await expect(page.getByRole("status").getByText("Payment confirmed · package started")).toBeVisible();
+  });
 });

@@ -13,6 +13,7 @@ const ARCHIVABLE: Record<string, { model: ArchivableModel; noun: string }> = {
   leads: { model: "lead", noun: "lead" },
   reports: { model: "leadReport", noun: "report" },
   orders: { model: "order", noun: "order" },
+  payments: { model: "payment", noun: "payment" },
 };
 
 export function archivableResource(resource: string): { model: ArchivableModel; noun: string } {

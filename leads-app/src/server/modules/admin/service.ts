@@ -94,7 +94,7 @@ export async function pendingPayments() {
 
 export async function confirmPaymentAsAdmin(actor: Actor, paymentId: string) {
   const order = await confirmPayment(paymentId);
-  await audit(prisma, { actorId: actor.id, action: "payment.confirmed", entity: "payment", entityId: paymentId, after: { orderId: order.id, status: order.status }, ip: actor.ip });
+  await audit(prisma, { actorId: actor.id, action: "payment.confirmed", entity: "payment", entityId: paymentId, after: { orderId: order.id, status: order.status }, summary: "Confirmed a payment · package started", ip: actor.ip });
   return { orderId: order.id, status: order.status };
 }
 

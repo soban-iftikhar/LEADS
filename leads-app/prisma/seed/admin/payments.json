@@ -1,0 +1,7 @@
+{
+  "note": "Orders still waiting for money, added after outreach.json rebuilt the listings' orders.",
+  "pending": [
+    { "listing": "twin-gulraiz-5", "plan": 1, "daysAgo": 1, "provider": "BANK_TRANSFER", "status": "PENDING", "reference": "HBL-20261122-4471" },
+    { "listing": "cap-g14-plot", "plan": 0, "daysAgo": 3, "provider": "CARD", "status": "FAILED", "reference": null }
+  ]
+}
