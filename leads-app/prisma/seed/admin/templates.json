@@ -1,0 +1,8 @@
+[
+  { "key": "buyer_first_touch", "purpose": "BUYER_CAMPAIGN", "language": "ROMAN_UR", "metaStatus": "APPROVED", "waTemplateName": "buyer_first_touch_ur", "body": "Assalam o alaikum {{buyer_name}}! {{listing_title}} sale par hai, {{price}}. Dilchaspi hai?" },
+  { "key": "buyer_first_touch_en", "purpose": "BUYER_CAMPAIGN", "language": "EN", "metaStatus": "APPROVED", "waTemplateName": "buyer_first_touch_en", "body": "Hello {{buyer_name}}, a {{listing_title}} is for sale at {{price}}. Interested?" },
+  { "key": "seller_invite", "purpose": "PROSPECT_SELLER", "language": "ROMAN_UR", "metaStatus": "APPROVED", "waTemplateName": "seller_invite_ur", "body": "Assalam o alaikum! Aap ki property {{listing_title}} ke liye hum buyers dhoond sakte hain. Detail ke liye reply karein." },
+  { "key": "follow_up_30d", "purpose": "FOLLOW_UP", "language": "ROMAN_UR", "metaStatus": "PENDING", "waTemplateName": "follow_up_30d", "body": "{{buyer_name}}, aap ne kaha tha 2 mahine baad. {{listing_title}} abhi bhi available hai. Dekhna chahenge?" },
+  { "key": "form_link", "purpose": "FORM_LINK", "language": "EN", "metaStatus": "PENDING", "body": "Thanks {{buyer_name}}! Tell us your budget and timing here: {{form_url}}" },
+  { "key": "lead_delivered", "purpose": "LEAD_DELIVERED", "language": "EN", "metaStatus": "REJECTED", "waTemplateName": "lead_delivered_v1", "body": "New lead for {{listing_title}}: {{buyer_name}}. Open LEADS to call them." }
+]

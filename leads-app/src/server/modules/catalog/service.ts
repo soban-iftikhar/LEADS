@@ -55,7 +55,7 @@ export async function areaPages(): Promise<{ city: string; cityName: string; are
 }
 
 export async function activePlans(): Promise<PackagePlan[]> {
-  const rows = await prisma.packagePlan.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { leadCount: "asc" }] });
+  const rows = await prisma.packagePlan.findMany({ where: { active: true, archivedAt: null }, orderBy: [{ sortOrder: "asc" }, { leadCount: "asc" }] });
   return rows.map((p) => ({
     id: p.id,
     name: p.name,
@@ -67,5 +67,5 @@ export async function activePlans(): Promise<PackagePlan[]> {
 }
 
 export function activePlanById(id: string) {
-  return prisma.packagePlan.findFirst({ where: { id, active: true } });
+  return prisma.packagePlan.findFirst({ where: { id, active: true, archivedAt: null } });
 }

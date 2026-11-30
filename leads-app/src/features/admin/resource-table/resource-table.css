@@ -55,3 +55,7 @@
 .adm .fmsg{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12.5px;color:var(--warn);font-weight:500}
 .adm .fhint{margin-top:6px;font-size:12.5px;color:var(--ink-3)}
 @media (max-width:860px){.adm .fsearch{width:100%;margin-left:0}}
+.adm .reveal{display:flex;flex-direction:column;gap:10px;margin:0}
+.adm .reveal dt{font-size:12.5px;color:var(--ink-3);margin-bottom:4px}
+.adm .reveal dd{display:flex;gap:8px;align-items:center;margin:0}
+.adm .reveal code{flex:1;min-width:0;padding:8px 10px;border-radius:4px;background:var(--surface-2);font:12.5px/1.4 var(--font-mono);word-break:break-all}

@@ -94,7 +94,7 @@ export async function pendingPayments() {
 
 export async function confirmPaymentAsAdmin(actor: Actor, paymentId: string) {
   const order = await confirmPayment(paymentId);
-  await audit(prisma, { actorId: actor.id, action: "payment.confirmed", entity: "payment", entityId: paymentId, after: { orderId: order.id, status: order.status }, ip: actor.ip });
+  await audit(prisma, { actorId: actor.id, action: "payment.confirmed", entity: "payment", entityId: paymentId, after: { orderId: order.id, status: order.status }, summary: "Confirmed a payment · package started", ip: actor.ip });
   return { orderId: order.id, status: order.status };
 }
 
@@ -122,12 +122,12 @@ export async function listUsers(q: { q?: string; role?: Role; status?: UserStatu
 
 export async function setSuspended(actor: Actor, userId: string, suspend: boolean, reason?: string) {
   if (userId === actor.id) throw forbidden("You can't suspend your own account.");
-  const u = await prisma.user.findUnique({ where: { id: userId } });
+  const u = await prisma.user.findUnique({ where: { id: userId }, include: { customer: { select: { displayName: true } } } });
   if (!u || u.status === "DELETED") throw notFound("We couldn't find that user.");
   if (suspend === (u.status === "SUSPENDED")) throw conflict(suspend ? "This account is already suspended." : "This account isn't suspended.");
   await prisma.$transaction(async (tx) => {
     await tx.user.update({ where: { id: u.id }, data: suspend ? { status: "SUSPENDED", suspendedAt: new Date(), suspendedReason: reason ?? null } : { status: "ACTIVE", suspendedAt: null, suspendedReason: null } });
-    await audit(tx, { actorId: actor.id, action: suspend ? "user.suspended" : "user.unsuspended", entity: "user", entityId: u.id, before: { status: u.status }, after: { status: suspend ? "SUSPENDED" : "ACTIVE" }, ip: actor.ip });
+    await audit(tx, { actorId: actor.id, action: suspend ? "user.suspended" : "user.unsuspended", entity: "user", entityId: u.id, before: { status: u.status }, after: { status: suspend ? "SUSPENDED" : "ACTIVE" }, summary: `${suspend ? "Suspended" : "Reactivated"} ${u.customer?.displayName ?? u.fullName}`, ip: actor.ip });
   });
   if (suspend) await revokeAllSessions(u.id, "suspended");
   return { status: suspend ? "SUSPENDED" : "ACTIVE" };

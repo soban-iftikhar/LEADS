@@ -19,7 +19,31 @@ export type AuditAction =
   | "record.restored"
   | "prospect.invited"
   | "area.created"
-  | "area.updated";
+  | "area.updated"
+  | "campaign.paused"
+  | "campaign.resumed"
+  | "reply.decided"
+  | "reply.undone"
+  | "template.created"
+  | "template.updated"
+  | "contact.created"
+  | "contact.updated"
+  | "report.upheld"
+  | "crawl.requested"
+  | "source.updated"
+  | "schedule.created"
+  | "schedule.updated"
+  | "settings.updated"
+  | "package.created"
+  | "package.updated"
+  | "apikey.replaced"
+  | "apikey.updated"
+  | "apikey.tested"
+  | "team.invited"
+  | "team.updated"
+  | "team.deactivated"
+  | "team.reactivated"
+  | "error.fixed";
 
 export async function audit(
   db: Prisma.TransactionClient,

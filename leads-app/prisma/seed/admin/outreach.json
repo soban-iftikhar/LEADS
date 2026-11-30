@@ -1,0 +1,47 @@
+{
+  "note": "Orders, payments and campaigns for the seeded customers' live listings: messages sent, leads delivered, and replies the AI wasn't sure about. Rebuilt on every run.",
+  "orders": [
+    {
+      "listing": "cap-g14-plot",
+      "plan": 1,
+      "startDaysAgo": 20,
+      "method": "JAZZCASH",
+      "campaign": "RUNNING",
+      "sent": 46,
+      "leads": [
+        ["Bilal Ahmed", "Ji, interested. Corner hai?"],
+        ["Sana Khan", "Kab dekh sakte hain? Weekend ok?"],
+        ["Usman Farooq", null],
+        ["Ayesha Malik", "Price negotiable hai?"]
+      ],
+      "replies": [
+        { "name": "Imtiaz Gondal", "said": "Abhi nahi, 2 mahine baad", "guess": "OTHER", "confidence": 0.55, "hoursAgo": 4 },
+        { "name": "Rizwan Shah", "said": "Plot ka size exact kitna hai?", "guess": "QUESTION", "confidence": 0.62, "hoursAgo": 2 },
+        { "name": "Tahira Bano", "said": "Haan dekhna hai, kal call karein", "guess": "INTERESTED", "confidence": 0.68, "hoursAgo": 1 }
+      ]
+    },
+    {
+      "listing": "twin-gulraiz-5",
+      "plan": 0,
+      "startDaysAgo": 50,
+      "method": "BANK_TRANSFER",
+      "campaign": "RUNNING",
+      "sent": 31,
+      "leads": [["Hamza Qureshi", "Interested. Send more pictures"]],
+      "replies": [
+        { "name": "Naeem Akhtar", "said": "Mujhe mat bhejo ye messages", "guess": "STOP", "confidence": 0.71, "hoursAgo": 6 },
+        { "name": "Kiran Javed", "said": "Hmm theek hai", "guess": "OTHER", "confidence": 0.41, "hoursAgo": 9 }
+      ]
+    },
+    {
+      "listing": "cap-e11-1k",
+      "plan": 2,
+      "startDaysAgo": 10,
+      "method": "CARD",
+      "campaign": "PAUSED",
+      "sent": 12,
+      "leads": [],
+      "replies": []
+    }
+  ]
+}

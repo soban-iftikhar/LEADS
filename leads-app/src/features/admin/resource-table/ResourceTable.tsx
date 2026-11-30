@@ -8,7 +8,7 @@ import { Empty } from "@/components/ui/Empty";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { useToast } from "@/components/ui/Toast";
-import type { ActionResult } from "@/lib/admin/action-result";
+import type { ActionResult, Reveal } from "@/lib/admin/action-result";
 import { PAGE_SIZE } from "@/lib/admin/constants";
 import { listQuery, type ListParams, type ListResult, type Option, type ResourceConfig, type Row } from "@/lib/admin/resource";
 import { useOnline } from "@/lib/hooks/useOnline";
@@ -17,6 +17,7 @@ import { BulkBar } from "./BulkBar";
 import { Cell } from "./Cell";
 import { Pager } from "./Pager";
 import { ResourceDrawer, type SaveAction } from "./ResourceDrawer";
+import { RevealDialog } from "./RevealDialog";
 import { SortHeader } from "./SortHeader";
 import { Toolbar } from "./Toolbar";
 import { useTableParams } from "./useTableParams";
@@ -50,6 +51,7 @@ export function ResourceTable({ config, result, params, kpis, options = {}, rowA
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [drawer, setDrawer] = useState<{ row: Row | null } | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [reveal, setReveal] = useState<Reveal | null>(null);
   const [gone, hide] = useOptimistic<Set<string>, string[]>(new Set(), (s, ids) => new Set([...s, ...ids]));
 
   const archivedTab = params.tab === "archived";
@@ -217,7 +219,10 @@ export function ResourceTable({ config, result, params, kpis, options = {}, rowA
           row={drawer.row}
           options={options}
           onSave={save}
-          onSaved={(m) => toast(m)}
+          onSaved={(m, r) => {
+            toast(m);
+            if (r) setReveal(r);
+          }}
           onError={(m) => toast(m)}
           onArchive={
             drawer.row
@@ -232,6 +237,7 @@ export function ResourceTable({ config, result, params, kpis, options = {}, rowA
           onClose={() => setDrawer(null)}
         />
       )}
+      {reveal && <RevealDialog reveal={reveal} onClose={() => setReveal(null)} />}
       {confirm && (
         <ConfirmDialog
           title={confirm.title}

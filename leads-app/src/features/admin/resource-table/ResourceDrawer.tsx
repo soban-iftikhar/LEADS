@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Drawer";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
-import type { ActionResult } from "@/lib/admin/action-result";
+import type { ActionResult, Reveal } from "@/lib/admin/action-result";
 import type { Field, Option, ResourceConfig, Row } from "@/lib/admin/resource";
 import { parseSortableNumber } from "@/lib/format";
 
@@ -16,7 +16,7 @@ type Props = {
   row: Row | null;
   options: Record<string, Option[]>;
   onSave: SaveAction;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, reveal?: Reveal) => void;
   onError: (message: string) => void;
   onArchive?: () => void;
   disabled?: string;
@@ -52,7 +52,7 @@ export function ResourceDrawer({ config, row, options, onSave, onSaved, onError,
     start(async () => {
       const r = await onSave(row ? { ...input, id: row.id } : input);
       if (r.ok) {
-        onSaved(r.message);
+        onSaved(r.message, r.reveal);
         onClose();
         return;
       }

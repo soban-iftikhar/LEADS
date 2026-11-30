@@ -33,6 +33,8 @@ const schema = z.object({
 
   // Encrypts admin TOTP secrets at rest (DR-38). Required to create or sign in an admin.
   TOTP_ENC_KEY: base64Key.optional(),
+  // admin API keys page: provider keys stored encrypted (base64, 32 bytes)
+  SECRETS_ENC_KEY: base64Key.optional(),
 
   // Google sign-in. Both empty = the Google button is hidden.
   GOOGLE_CLIENT_ID: z.string().optional(),
