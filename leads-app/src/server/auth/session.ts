@@ -23,7 +23,7 @@ const ROTATION_GRACE_MS = 30_000;
 /** The allowed values of `sessions.revoked_reason` (a CHECK constraint in the database). */
 export type RevokeReason = "logout" | "logout_all" | "password_changed" | "password_reset" | "suspended" | "deleted" | "admin" | "refresh_reuse";
 
-export type SessionWithUser = Prisma.SessionGetPayload<{ include: { user: { include: { customer: true } } } }>;
+export type SessionWithUser = Prisma.SessionGetPayload<{ include: { user: { include: { customer: true, adminRole: true } } } }>;
 export type Auth = { session: SessionWithUser; user: SessionWithUser["user"] };
 
 function usable(s: SessionWithUser | null, now = Date.now()): s is SessionWithUser {
@@ -70,7 +70,7 @@ export async function refreshSession(refreshToken: string | undefined | null): P
   const hash = sha256(refreshToken);
   const now = Date.now();
 
-  const s = await prisma.session.findUnique({ where: { tokenHash: hash }, include: { user: { include: { customer: true } } } });
+  const s = await prisma.session.findUnique({ where: { tokenHash: hash }, include: { user: { include: { customer: true, adminRole: true } } } });
   if (s) {
     if (!usable(s, now)) return { ok: false };
     const next = newRefreshToken();
@@ -90,7 +90,7 @@ export async function refreshSession(refreshToken: string | undefined | null): P
   }
 
   // not the current token: a just-replaced one (parallel tab) or a stolen copy being replayed
-  const prev = await prisma.session.findUnique({ where: { previousTokenHash: hash }, include: { user: { include: { customer: true } } } });
+  const prev = await prisma.session.findUnique({ where: { previousTokenHash: hash }, include: { user: { include: { customer: true, adminRole: true } } } });
   if (!prev) return { ok: false };
   if (usable(prev, now) && prev.rotatedAt && now - prev.rotatedAt.getTime() <= ROTATION_GRACE_MS) {
     // the other response already set the new refresh cookie; only a new access token is needed
@@ -104,7 +104,7 @@ export async function refreshSession(refreshToken: string | undefined | null): P
 export async function authFromAccessToken(token: string | undefined | null): Promise<Auth | null> {
   const claims = verifyAccessToken(token);
   if (!claims) return null;
-  const s = await prisma.session.findUnique({ where: { id: claims.sid }, include: { user: { include: { customer: true } } } });
+  const s = await prisma.session.findUnique({ where: { id: claims.sid }, include: { user: { include: { customer: true, adminRole: true } } } });
   if (!usable(s) || s.userId !== claims.sub) return null;
   return { session: s, user: s.user };
 }

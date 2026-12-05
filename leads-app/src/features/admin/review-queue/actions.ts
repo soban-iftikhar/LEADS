@@ -13,4 +13,4 @@ export const approveListingsAction = adminAction(z.object({ ids: z.array(z.uuid(
   refreshAdminViews();
   if (!n) return failed("That listing isn't waiting for review any more.");
   return done(n === 1 ? "Listing approved" : `${n} listings approved`);
-});
+}, "listings:edit");

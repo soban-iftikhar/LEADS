@@ -10,4 +10,4 @@ export const saveAreaAction = adminAction(areaSchema, async (input, actor) => {
   const r = await saveArea(actor, input);
   refreshAdminViews();
   return done(r.created ? "Area added" : "Area saved");
-});
+}, (input) => (input.id ? "properties:edit" : "properties:create"));

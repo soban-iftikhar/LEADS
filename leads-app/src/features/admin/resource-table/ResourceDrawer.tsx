@@ -16,7 +16,7 @@ type Props = {
   row: Row | null;
   options: Record<string, Option[]>;
   onSave: SaveAction;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, data?: unknown) => void;
   onError: (message: string) => void;
   onArchive?: () => void;
   disabled?: string;
@@ -52,7 +52,7 @@ export function ResourceDrawer({ config, row, options, onSave, onSaved, onError,
     start(async () => {
       const r = await onSave(row ? { ...input, id: row.id } : input);
       if (r.ok) {
-        onSaved(r.message);
+        onSaved(r.message, r.data);
         onClose();
         return;
       }
