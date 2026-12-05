@@ -14,4 +14,4 @@ export const inviteProperties = adminAction(z.object({ ids: z.array(z.uuid()).mi
   if (!r.invited) return failed(r.noNumber ? "We don't have the seller's number for that property yet." : "Already invited.");
   const skipped = r.noNumber ? ` · ${r.noNumber} without a number skipped` : "";
   return done(r.invited === 1 ? `Invite sent to the seller${skipped}` : `${r.invited} invites sent${skipped}`);
-});
+}, "properties:edit");

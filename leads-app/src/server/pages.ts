@@ -4,7 +4,9 @@ import { notFound, redirect } from "next/navigation";
 import { currentAuth } from "@/server/auth/current";
 import type { Auth } from "@/server/auth/session";
 import { AppError } from "@/server/http/errors";
+import type { Grants } from "@/lib/admin/access";
 import { isUuid } from "@/lib/ids";
+import { adminGrants } from "@/server/modules/admin/access";
 import { getMe, ownerOf } from "@/server/modules/account/service";
 import type { Owner } from "@/server/modules/listings/service";
 import type { Me } from "@/types/api";
@@ -49,7 +51,7 @@ export async function requireSignedIn(path: string): Promise<Viewer> {
   return v;
 }
 
-export type AdminViewer = { auth: Auth; admin: { id: string; name: string; firstName: string; initials: string } };
+export type AdminViewer = { auth: Auth; grants: Grants; admin: { id: string; name: string; firstName: string; initials: string; roleName: string } };
 
 const initialsOf = (name: string) =>
   name
@@ -67,8 +69,10 @@ export async function requireAdmin(path = "/admin"): Promise<AdminViewer> {
   const auth = await currentAuth();
   if (!auth || (auth.user.role === "ADMIN" && !auth.session.twoFactorPassed)) redirect(`/admin/login?next=${encodeURIComponent(path)}`);
   if (auth.user.role !== "ADMIN") redirect("/dashboard");
+  if (auth.user.deactivatedAt) redirect("/admin/login");
   const name = auth.user.fullName.trim() || auth.user.email;
-  return { auth, admin: { id: auth.user.id, name, firstName: name.split(/\s+/)[0] ?? name, initials: initialsOf(name) } };
+  const roleName = auth.user.adminRole && !auth.user.adminRole.archivedAt ? auth.user.adminRole.name : "No role";
+  return { auth, grants: adminGrants(auth.user), admin: { id: auth.user.id, name, firstName: name.split(/\s+/)[0] ?? name, initials: initialsOf(name), roleName } };
 }
 
 /** An id from the URL: anything that can't be a database id is simply not found. */

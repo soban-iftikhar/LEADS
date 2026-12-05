@@ -34,6 +34,8 @@ type Props = {
   options?: Record<string, Option[]>;
   rowAction?: RowActionFn;
   save?: SaveAction;
+  /** Called after a successful save with what the action returned (e.g. one-time credentials). */
+  onSaved?: (data: unknown) => void;
 };
 
 type Confirm = { title: string; text: string; label: string; run: () => void };
@@ -42,7 +44,7 @@ const ARCHIVE_TEXT = "It's hidden from lists but kept in the database. You can r
 const OFFLINE = "You're offline. Changes are paused until you're back.";
 
 /** The list engine: every admin list screen is this component with a config and a query. */
-export function ResourceTable({ config, result, params, kpis, options = {}, rowAction, save }: Props) {
+export function ResourceTable({ config, result, params, kpis, options = {}, rowAction, save, onSaved }: Props) {
   const toast = useToast();
   const online = useOnline();
   const { pending, set, hrefFor } = useTableParams(params);
@@ -217,7 +219,10 @@ export function ResourceTable({ config, result, params, kpis, options = {}, rowA
           row={drawer.row}
           options={options}
           onSave={save}
-          onSaved={(m) => toast(m)}
+          onSaved={(m, data) => {
+            toast(m);
+            onSaved?.(data);
+          }}
           onError={(m) => toast(m)}
           onArchive={
             drawer.row

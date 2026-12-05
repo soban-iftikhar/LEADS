@@ -2,7 +2,9 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import type { z } from "zod";
 import { authFromRequest } from "@/server/auth/current";
+import { allows, API_PERMISSION_MODULES } from "@/lib/admin/access";
 import { can, needsVerifiedEmail, type Permission } from "@/server/auth/permissions";
+import { adminGrants } from "@/server/modules/admin/access";
 import type { Auth } from "@/server/auth/session";
 import { env } from "@/server/env";
 import { clientIp } from "./client-ip";
@@ -79,6 +81,12 @@ function authorize(auth: Auth | null, mode: Exclude<AuthMode, "public">): assert
   if (auth.user.role === "ADMIN" && !auth.session.twoFactorPassed) throw new AppError(401, "Finish two-step sign-in first.");
   if (mode === "session") return;
   if (!can(auth.user.role, mode)) throw forbidden();
+  if (auth.user.role === "ADMIN") {
+    // admin endpoints also need the member's admin role to grant the matching screen right
+    if (auth.user.deactivatedAt) throw forbidden();
+    const needed = API_PERMISSION_MODULES[mode];
+    if (needed && !allows(adminGrants(auth.user), needed)) throw forbidden("Your role doesn't allow this. Ask a Super Admin for access.");
+  }
   if (needsVerifiedEmail(mode) && !auth.user.emailVerifiedAt) throw new AppError(403, "Confirm your email first.", { requiresEmailVerification: "true" });
 }
 

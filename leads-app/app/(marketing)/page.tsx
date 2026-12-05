@@ -10,23 +10,23 @@ import { MarketingHeader } from "@/components/marketing/MarketingHeader";
 import { PhoneMock } from "@/components/marketing/PhoneMock";
 import { PromiseSlider } from "@/components/marketing/PromiseSlider";
 import { Reveals } from "@/components/marketing/Reveals";
-import { faqJsonLd, faqs, orgJsonLd, serviceJsonLd } from "@/components/marketing/content";
+import { faqJsonLd, orgJsonLd, serviceJsonLd } from "@/components/marketing/content";
+import { faqsFor } from "@/lib/site/content";
+import { siteContent } from "@/server/modules/site/service";
 import { groupPk } from "@/lib/format";
 import { activePlans, activeRegions } from "@/server/modules/catalog/service";
 import { getViewer } from "@/server/pages";
 import type { PackagePlan } from "@/types/api";
 
-export const metadata: Metadata = {
-  title: { absolute: "Sell your property in Islamabad and Rawalpindi | LEADS" },
-  description:
-    "List your house or plot in Islamabad or Rawalpindi. LEADS messages people who might buy it and sends you the ones who reply yes. Pay for real buyers, not ads.",
-  alternates: { canonical: "/" },
-  openGraph: {
-    title: "Sell your property in Islamabad and Rawalpindi | LEADS",
-    description: "We find the buyers. You close the deal. Pay only for people who said yes.",
-    type: "website",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { homepage: h } = await siteContent();
+  return {
+    title: { absolute: h.seoTitle },
+    description: h.seoDescription,
+    alternates: { canonical: "/" },
+    openGraph: { title: h.seoTitle, description: h.seoDescription, type: "website" },
+  };
+}
 
 const Check = ({ dark }: { dark?: boolean }) => (
   <span style={{ width: dark ? 20 : 26, height: dark ? 20 : 26, borderRadius: dark ? 6 : 8, background: "var(--m)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
@@ -44,8 +44,6 @@ const Arrow = () => (
   </span>
 );
 
-const HEADLINE = ["We", "find", "the", "buyers.", "You", "close", "the", "deal."];
-
 const CALLS = [
   { text: "Is it still available?", time: "09:12", d: 0 },
   { text: "Final price kya hai?", time: "11:40", d: 650 },
@@ -59,8 +57,6 @@ const STEPS = [
   { n: "03", who: "LEADS", ink: false, d: "d2", anim: "a-msg", ad: 600, title: "We message them", text: "A short WhatsApp about your property. We read every reply, so you never have to.", icon: "M4 20l1.3-3.9A8 8 0 1 1 8 19z" },
   { n: "04", who: "You", ink: true, d: "d3", anim: "a-ring", ad: 900, title: "You get the buyer", text: "When someone says yes, you get their name, number and what they said. Then it is your call.", icon: "M5 4h3l1.5 4-2 1.2a11 11 0 0 0 5.3 5.3l1.2-2 4 1.5v3a2 2 0 0 1-2 2A13 13 0 0 1 3 6a2 2 0 0 1 2-2z" },
 ];
-
-const GET_LIST = ["Their name and phone number", "Their reply, word for word", "Their budget and when they want to buy", "A bad lead? Report it and we give it back"];
 
 const PLAN_COPY: Record<string, { for: string; feats: string[]; pop: boolean }> = {
   Starter: { for: "Try it on one property", feats: ["One property", "60-day delivery", "Money back for missed leads"], pop: false },
@@ -88,12 +84,18 @@ async function plans(): Promise<PackagePlan[]> {
 }
 
 export default async function LandingPage() {
-  const [viewer, planList, cityList] = await Promise.all([getViewer(), plans(), cities()]);
+  const [viewer, planList, cityList, site] = await Promise.all([getViewer(), plans(), cities(), siteContent()]);
+  // copy comes from Admin > Website > Homepage (defaults: the launch copy); icons and motion stay in code
+  const home = site.homepage;
+  const headline = home.headline.split(/\s+/).filter(Boolean);
+  const faqList = faqsFor(home, cityList);
+  const show = (k: keyof typeof home.sections) => home.sections[k] !== false;
+  const steps = STEPS.map((st, i) => ({ ...st, title: home.steps[i]?.title ?? st.title, text: home.steps[i]?.text ?? st.text }));
   const signedIn = !!viewer;
   const startHref = signedIn ? "/listings/new" : "/signup";
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify([orgJsonLd(cityList), serviceJsonLd(cityList), faqJsonLd(cityList)]) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify([orgJsonLd(cityList, site.branding.siteName), serviceJsonLd(cityList), faqJsonLd(faqList)]) }} />
       <Reveals rootId="mkt-page" />
       <div id="mkt-page">
         <MarketingHeader signedIn={signedIn} />
@@ -103,36 +105,32 @@ export default async function LandingPage() {
               <div style={{ flex: "1 1 420px", minWidth: 0 }}>
                 <span className="chip rise" style={{ animationDelay: ".1s" }}>
                   <i />
-                  Islamabad &amp; Rawalpindi
+                  {home.heroChip}
                 </span>
                 <h1 id="h1" style={{ margin: "24px 0 0", fontWeight: 900, fontSize: "clamp(46px,5.4vw,88px)", lineHeight: 0.94, letterSpacing: "-.06em" }}>
-                  {HEADLINE.map((w, i) => (
+                  {headline.map((w, i) => (
                     <Fragment key={w + i}>
                       {i > 0 && " "}
-                      <span className={w === "buyers." ? "w mk go" : "w"} style={{ animationDelay: `${(0.2 + i * 0.07 + (i > 3 ? 0.02 : 0)).toFixed(2)}s` }}>
+                      <span className={w === home.highlight ? "w mk go" : "w"} style={{ animationDelay: `${(0.2 + i * 0.07 + (i > 3 ? 0.02 : 0)).toFixed(2)}s` }}>
                         {w}
                       </span>
                     </Fragment>
                   ))}
                 </h1>
                 <p className="lead rise" style={{ marginTop: 24, animationDelay: ".9s" }}>
-                  List your house or plot. We message people who might buy it, and send you only the ones who say <b style={{ color: "var(--ink)" }}>&quot;yes, I&apos;m interested.&quot;</b>
+                  {home.subline}
                 </p>
                 <div className="rise" style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 30, animationDelay: "1s" }}>
                   <Link href={startHref} className="btn b-m">
-                    List your property
+                    {home.primaryCta}
                     <Arrow />
                   </Link>
                   <a href="#pricing" className="btn np">
-                    See pricing
+                    {home.secondaryCta}
                   </a>
                 </div>
                 <dl className="rise" style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 18, margin: "40px 0 0", paddingTop: 22, borderTop: "1px solid var(--line)", animationDelay: "1.1s" }}>
-                  {[
-                    ["Real replies", "Only people who said yes"],
-                    ["Yours alone", "Each buyer goes to one seller"],
-                    ["60 days", "Or money back for the gap"],
-                  ].map(([t, d]) => (
+                  {home.stats.map(({ title: t, text: d }) => (
                     <div key={t}>
                       <dt style={{ fontWeight: 800, fontSize: 15 }}>{t}</dt>
                       <dd style={{ margin: "3px 0 0", fontSize: 13.5, color: "var(--ink-3)", lineHeight: 1.45 }}>{d}</dd>
@@ -146,6 +144,7 @@ export default async function LandingPage() {
 
           <FlowBar />
 
+          {show("pain") && (
           <section className="sec" aria-labelledby="pain">
             <div className="wrap">
               <div data-rv="pain" data-rv-group="pain" className="rv" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: "24px 64px", marginBottom: "clamp(40px,5vw,64px)" }}>
@@ -210,7 +209,9 @@ export default async function LandingPage() {
               </div>
             </div>
           </section>
+          )}
 
+          {show("how") && (
           <section id="how" className="sec" style={{ paddingTop: 0 }} aria-labelledby="how-h">
             <div className="wrap">
               <div data-rv="how" data-rv-group="how" className="rv" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: "24px 64px", marginBottom: "clamp(40px,5vw,64px)" }}>
@@ -225,7 +226,7 @@ export default async function LandingPage() {
                 </p>
               </div>
               <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: 18 }}>
-                {STEPS.map((s) => (
+                {steps.map((s) => (
                   <li key={s.n} data-rv-group="how" className={`card lift rv ${s.d}`} style={{ padding: 28, display: "flex", flexDirection: "column", gap: 22, minHeight: 340 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <span style={{ fontSize: 64, fontWeight: 900, letterSpacing: "-.06em", lineHeight: 0.8, color: "var(--m-str)" }}>{s.n}</span>
@@ -247,7 +248,9 @@ export default async function LandingPage() {
               </ol>
             </div>
           </section>
+          )}
 
+          {show("lead") && (
           <section className="sec" style={{ paddingTop: 0 }} aria-labelledby="lead-h">
             <div className="wrap" style={{ display: "flex", flexWrap: "wrap", gap: "clamp(40px,6vw,96px)", alignItems: "center" }}>
               <div data-rv="lead" data-rv-group="lead" className="rv" style={{ flex: "1 1 420px", display: "flex", flexDirection: "column", gap: 22 }}>
@@ -257,7 +260,7 @@ export default async function LandingPage() {
                 </h2>
                 <p className="lead">A real person, their number, and exactly what they said. It shows up in your LEADS inbox and on your phone.</p>
                 <ul style={{ margin: "6px 0 0", padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 14 }}>
-                  {GET_LIST.map((g) => (
+                  {home.getList.map((g) => (
                     <li key={g} style={{ display: "flex", gap: 12, alignItems: "center", fontSize: 17, lineHeight: 1.5 }}>
                       <Check />
                       <span>{g}</span>
@@ -268,7 +271,9 @@ export default async function LandingPage() {
               <PhoneMock />
             </div>
           </section>
+          )}
 
+          {show("promise") && (
           <section className="sec" style={{ paddingTop: 0 }} aria-labelledby="promise-h">
             <div className="wrap">
               <div data-rv="promise" data-rv-group="promise" className="rv" style={{ borderRadius: 32, background: "var(--panel)", color: "var(--on-panel)", border: "1px solid var(--line)", padding: "clamp(28px,5vw,72px)", display: "flex", flexWrap: "wrap", gap: "clamp(32px,5vw,72px)", alignItems: "center" }}>
@@ -287,7 +292,9 @@ export default async function LandingPage() {
               </div>
             </div>
           </section>
+          )}
 
+          {show("pricing") && (
           <section id="pricing" className="sec" style={{ paddingTop: 0 }} aria-labelledby="price-h">
             <div className="wrap">
               <div data-rv="price" data-rv-group="price" className="rv" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: "24px 64px", marginBottom: "clamp(40px,5vw,56px)" }}>
@@ -339,13 +346,17 @@ export default async function LandingPage() {
               </div>
             </div>
           </section>
+          )}
 
+          {show("agencies") && (
           <section id="agencies" className="sec" style={{ paddingTop: 0 }} aria-labelledby="ag-h">
             <div className="wrap">
               <AgencyTabs />
             </div>
           </section>
+          )}
 
+          {show("faq") && (
           <section id="faq" className="sec" style={{ paddingTop: 0 }} aria-labelledby="faq-h">
             <div className="wrap" style={{ display: "flex", flexWrap: "wrap", gap: "clamp(24px,5vw,80px)", alignItems: "flex-start" }}>
               <div data-rv="faq" data-rv-group="faq" className="rv" style={{ flex: "1 1 300px" }}>
@@ -355,7 +366,7 @@ export default async function LandingPage() {
                 </h2>
               </div>
               <div style={{ flex: "999 1 560px", minWidth: 0 }}>
-                {faqs(cityList).map((f) => (
+                {faqList.map((f) => (
                   <details key={f.q}>
                     <summary>
                       {f.q}
@@ -371,7 +382,9 @@ export default async function LandingPage() {
               </div>
             </div>
           </section>
+          )}
 
+          {show("end") && (
           <section style={{ padding: "0 0 clamp(64px,8vw,112px)" }} aria-labelledby="end-h">
             <div className="wrap">
               <div data-rv="end" data-rv-group="end" className="rv" style={{ background: "var(--m)", color: "var(--on-m)", borderRadius: 36, padding: "clamp(36px,6vw,88px)", display: "flex", flexWrap: "wrap", gap: 32, alignItems: "center", justifyContent: "space-between", position: "relative", overflow: "hidden" }}>
@@ -381,7 +394,7 @@ export default async function LandingPage() {
                   </h2>
                   <p style={{ margin: "16px 0 0", fontSize: 18, maxWidth: 520, opacity: 0.9 }}>List your property today. Listing is free. You only pay when you want buyers.</p>
                   <Link href={startHref} className="btn" style={{ marginTop: 30, background: "var(--surface)", color: "var(--ink)", borderColor: "var(--surface)" }}>
-                    List your property
+                    {home.primaryCta}
                     <span className="ar" style={{ background: "var(--m)", color: "var(--on-m)" }}>
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M5 12h14M13 6l6 6-6 6" />
@@ -418,6 +431,7 @@ export default async function LandingPage() {
               </div>
             </div>
           </section>
+          )}
         </main>
         <MarketingFooter />
       </div>

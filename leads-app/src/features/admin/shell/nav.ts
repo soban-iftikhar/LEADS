@@ -1,4 +1,5 @@
 import type { IconName } from "@/components/ui/icons";
+import { allows, moduleForPath, type Grants } from "@/lib/admin/access";
 
 /** Counters shown on sub-menu items, from one query (getAdminBadges). */
 export type BadgeKey = "review" | "replies" | "reports";
@@ -31,6 +32,15 @@ export const ADMIN_NAV: NavGroup[] = [
       { href: "/admin/customers/payments", label: "Payments" },
     ],
   },
+  {
+    label: "Website",
+    icon: "doc",
+    items: [
+      { href: "/admin/website/homepage", label: "Homepage" },
+      { href: "/admin/website/pages", label: "Pages" },
+      { href: "/admin/website/branding", label: "Branding & contact" },
+    ],
+  },
   { label: "Crawlers", icon: "globe", items: [{ href: "/admin/crawlers/sources", label: "Sources" }, { href: "/admin/crawlers/schedules", label: "Schedules" }] },
   {
     label: "Settings",
@@ -40,11 +50,17 @@ export const ADMIN_NAV: NavGroup[] = [
       { href: "/admin/settings/packages", label: "Packages" },
       { href: "/admin/settings/keys", label: "API keys" },
       { href: "/admin/settings/team", label: "Team" },
+      { href: "/admin/settings/roles", label: "Roles & permissions" },
       { href: "/admin/settings/health", label: "Site health" },
       { href: "/admin/settings/activity", label: "Activity log" },
     ],
   },
 ];
+
+/** The menu with only the screens these grants may open; empty groups are dropped. */
+export function navFor(grants: Grants): NavGroup[] {
+  return ADMIN_NAV.map((g) => ({ ...g, items: g.items.filter((it) => allows(grants, `${moduleForPath(it.href)}:view`)) })).filter((g) => g.items.length > 0);
+}
 
 /**
  * The menu item a path belongs to: the longest href that is the path itself or a parent of it,

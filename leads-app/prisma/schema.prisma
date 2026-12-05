@@ -194,6 +194,8 @@ model User {
   deactivatedAt     DateTime?           @map("deactivated_at") @db.Timestamptz(6) // admin team member switched off (never deleted)
   totpSecretEnc     String?             @map("totp_secret_enc") // AES-256-GCM with TOTP_ENC_KEY
   totpEnabledAt     DateTime?           @map("totp_enabled_at") @db.Timestamptz(6)
+  adminRoleId       String?             @map("admin_role_id") @db.Uuid // admins only: what they may see and do
+  adminRole         AdminRole?          @relation(fields: [adminRoleId], references: [id])
   createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   recoveryCodes     RecoveryCode[]
@@ -1556,4 +1558,43 @@ model CrawlRunPortal {
   @@id([runId, platform])
   @@map("crawl_run_portals")
   @@schema("master")
+}
+
+// Admin access rights (src/lib/admin/access.ts). `permissions` holds "module:action" grants;
+// the system role (Super Admin) has every grant and cannot be edited or removed.
+model AdminRole {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String    @unique
+  description String?
+  system      Boolean   @default(false)
+  permissions String[]
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(6)
+  members     User[]
+
+  @@map("admin_roles")
+  @@schema("app")
+}
+
+// Website pages edited from Admin > Website > Pages (About, Terms, Privacy, FAQ...). Body is
+// Markdown, rendered without raw HTML. Served at /<slug> once published.
+model SitePage {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug           String    @unique
+  title          String
+  body           String    @default("")
+  published      Boolean   @default(false)
+  showInFooter   Boolean   @default(false) @map("show_in_footer")
+  seoTitle       String?   @map("seo_title")
+  seoDescription String?   @map("seo_description")
+  sortOrder      Int       @default(0) @map("sort_order")
+  updatedById    String?   @map("updated_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  archivedAt     DateTime? @map("archived_at") @db.Timestamptz(6)
+
+  @@index([published, archivedAt])
+  @@map("site_pages")
+  @@schema("app")
 }

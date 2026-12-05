@@ -11,6 +11,7 @@ export type ArchivableModel =
   | "masterListing"
   | "locality"
   | "listing"
+  | "sitePage"
   | "campaign"
   | "messageTemplate"
   | "contact"

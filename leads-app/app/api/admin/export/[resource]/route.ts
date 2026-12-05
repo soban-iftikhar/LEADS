@@ -1,4 +1,6 @@
-import { notFound } from "@/server/http/errors";
+import { allows, moduleForResource } from "@/lib/admin/access";
+import { forbidden, notFound } from "@/server/http/errors";
+import { adminGrants } from "@/server/modules/admin/access";
 import { route } from "@/server/http/route";
 import { cellText, csvLine } from "@/lib/admin/csv";
 import { EXPORT_BATCH } from "@/lib/admin/constants";
@@ -10,6 +12,10 @@ import { getListings } from "@/features/admin/listings/queries";
 import { reviewConfig } from "@/features/admin/review-queue/config";
 import { getReviewQueue } from "@/features/admin/review-queue/queries";
 import { selectionConfig } from "@/features/admin/selection/config";
+import { teamConfig } from "@/features/admin/team/config";
+import { pagesConfig } from "@/features/admin/website/pages-config";
+import { listTeam } from "@/server/modules/admin/team";
+import { listPages } from "@/server/modules/site/service";
 import { getSelection } from "@/features/admin/selection/queries";
 
 // Lists that can be downloaded: the same config and query the screen uses.
@@ -18,14 +24,18 @@ const EXPORTS: Record<string, { config: ResourceConfig; list: ListFn }> = {
   areas: { config: areasConfig, list: getAreas },
   review: { config: reviewConfig, list: getReviewQueue },
   listings: { config: listingsConfig, list: getListings },
+  team: { config: teamConfig, list: listTeam },
+  pages: { config: pagesConfig, list: listPages },
 };
 
 // GET /api/admin/export/<resource>?<same params as the screen> -> CSV, streamed page by page
 export const GET = route<"admin:access", undefined, undefined, { resource: string }>({
   auth: "admin:access",
-  handler: async ({ request, params }) => {
+  handler: async ({ request, params, auth }) => {
     const entry = Object.hasOwn(EXPORTS, params.resource) ? EXPORTS[params.resource] : undefined;
-    if (!entry) throw notFound();
+    const mod = moduleForResource(params.resource);
+    if (!entry || !mod) throw notFound();
+    if (!allows(adminGrants(auth.user), `${mod}:view`)) throw forbidden();
     const { config, list } = entry;
     const base = parseListParams(Object.fromEntries(request.nextUrl.searchParams));
     const enc = new TextEncoder();
