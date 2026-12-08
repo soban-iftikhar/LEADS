@@ -37,3 +37,23 @@ test.describe("admin dashboards", () => {
     await expect(page).not.toHaveURL(/area=/);
   });
 });
+
+test.describe("ghar in admin", () => {
+  test("answers from admin data and links to the page; never speaks first", async ({ page }) => {
+    await loginAsAdmin(page);
+    await page.waitForTimeout(3000);
+    await expect(page.locator(".bot-say")).toHaveCount(0);
+    await page.getByRole("button", { name: /Chat with Ghar/ }).click();
+    const chat = page.getByRole("dialog", { name: "Chat with Ghar" });
+    await chat.getByRole("button", { name: "Leads today?" }).click();
+    await expect(chat.locator(".msg.bot-m").last()).toContainText(/delivered today/);
+    await chat.getByRole("button", { name: "What is stuck?" }).click();
+    await expect(chat.locator(".msg.bot-m").last()).toContainText(/Waiting on you|Nothing is stuck/);
+    await chat.getByLabel("Message Ghar").fill("hottest area");
+    await chat.getByLabel("Message Ghar").press("Enter");
+    const reply = chat.locator(".msg.bot-m").last();
+    await expect(reply).toContainText(/buyers for each/);
+    await reply.getByRole("link").click();
+    await expect(page).toHaveURL(/\/admin\/market\?city=.+&area=/);
+  });
+});

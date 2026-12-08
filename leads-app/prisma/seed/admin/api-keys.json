@@ -1,0 +1,11 @@
+{
+  "note": "Services listed on the API keys page. Dev keys are made-up strings (they fail a real test); real keys are entered in the admin.",
+  "keys": [
+    { "service": "whatsapp", "label": "WhatsApp Cloud API", "purpose": "Messages and replies", "key": "dev-whatsapp-token-Zk3d", "status": "CONNECTED", "changedDaysAgo": 51 },
+    { "service": "gemini", "label": "AI provider · Gemini", "purpose": "Reads replies, writes messages", "key": "dev-gemini-key-Q2xa", "status": "CONNECTED", "changedDaysAgo": 36 },
+    { "service": "resend", "label": "Email · Resend", "purpose": "Verification and receipts", "key": "dev-resend-key-77Hk", "status": "CONNECTED", "changedDaysAgo": 52 },
+    { "service": "safepay", "label": "Payments · Safepay", "purpose": "Card payments", "key": "dev-safepay-key-091a", "status": "EXPIRED", "changedDaysAgo": 100 },
+    { "service": "crawler_proxy", "label": "Crawler proxy", "purpose": "Reaching property portals", "key": "dev-proxy-key-00s0", "status": "CONNECTED", "changedDaysAgo": 14 },
+    { "service": "google_maps", "label": "Google Maps", "purpose": "Map on listing pages", "key": null, "status": "NOT_SET", "changedDaysAgo": null }
+  ]
+}

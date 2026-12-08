@@ -1,9 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type Ref } from "react";
 import { answerFor, GREETINGS, QUICK_CHIPS, type GharArea } from "./ghar-faq";
 
-type Msg = { from: "bot" | "me"; text: string };
+type Msg = { from: "bot" | "me"; text: string; href?: string; linkLabel?: string };
+
+/** A reply from a server-side helper: text, and optionally a page to open. */
+export type GharAnswer = { text: string; href?: string; linkLabel?: string };
 type Mood = "" | "sleep" | "shock";
 
 /** The house-shaped robot. `lookRef` gets the eye group so the pointer can steer it. */
@@ -62,9 +66,16 @@ function GharSvg({ lookRef, className }: { lookRef?: Ref<SVGGElement>; className
   );
 }
 
-type Props = { area: GharArea; cities?: string[] };
+type Props = {
+  area: GharArea;
+  cities?: string[];
+  /** Answers from the server instead of the built-in rules (the admin assistant). */
+  answer?: (question: string) => Promise<GharAnswer>;
+  /** Subtitle in the chat header. */
+  tagline?: string;
+};
 
-export function Ghar({ area, cities }: Props) {
+export function Ghar({ area, cities, answer, tagline = "LEADS helper · replies in seconds" }: Props) {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([{ from: "bot", text: GREETINGS[area].hello }]);
   const [typing, setTyping] = useState(false);
@@ -214,6 +225,15 @@ export function Ghar({ area, cities }: Props) {
     if (!q || typing) return;
     setMsgs((m) => [...m, { from: "me", text: q }]);
     setTyping(true);
+    if (answer) {
+      answer(q)
+        .catch((): GharAnswer => ({ text: "I couldn't reach the server. Try again in a moment." }))
+        .then((a) => {
+          setMsgs((m) => [...m, { from: "bot", text: a.text, href: a.href, linkLabel: a.linkLabel }]);
+          setTyping(false);
+        });
+      return;
+    }
     const a = answerFor(area, q, cities);
     later(() => {
       setMsgs((m) => [...m, { from: "bot", text: a }]);
@@ -241,7 +261,7 @@ export function Ghar({ area, cities }: Props) {
             </span>
             <div style={{ lineHeight: 1.25 }}>
               <div style={{ fontWeight: 800, fontSize: 16 }}>Ghar</div>
-              <div style={{ fontSize: 12.5, opacity: 0.75 }}>LEADS helper · replies in seconds</div>
+              <div style={{ fontSize: 12.5, opacity: 0.75 }}>{tagline}</div>
             </div>
             <button type="button" className="x" aria-label="Close chat" onClick={toggle}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
@@ -253,6 +273,11 @@ export function Ghar({ area, cities }: Props) {
             {msgs.map((m, i) => (
               <div key={i} className={`msg ${m.from === "bot" ? "bot-m" : "me-m"}`}>
                 {m.text}
+                {m.href && (
+                  <Link className="go" href={m.href} onClick={toggle}>
+                    {m.linkLabel ?? "Open"} →
+                  </Link>
+                )}
               </div>
             ))}
             {typing && (

@@ -19,7 +19,9 @@ export type ArchivableModel =
   | "order"
   | "payment"
   | "portal"
-  | "packagePlan";
+  | "packagePlan"
+  | "crawlSchedule"
+  | "apiCredential";
 
 /** Default filter for every admin query. */
 export const notArchived = () => ({ archivedAt: null });

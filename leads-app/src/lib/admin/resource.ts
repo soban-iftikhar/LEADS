@@ -88,7 +88,7 @@ const token = (max: number) => z.string().trim().regex(new RegExp(`^[a-z0-9_-]{1
 export const listParamsSchema = z.object({
   q: z.string().trim().max(SEARCH_MAX).catch(""),
   tab: token(24).catch("all"),
-  filter: token(40).catch("all"),
+  filter: token(40).catch("all"), // a status/type key, or an id (36 chars)
   sort: z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}\.(asc|desc)$/).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(100_000).catch(1),
 });

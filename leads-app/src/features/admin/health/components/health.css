@@ -1,0 +1,19 @@
+/* site health: vital cards with a 3-zone scale, grouped errors */
+.adm .vt{padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.adm .vt .hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13.5px;font-weight:600}
+.adm .vt .v{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.adm .vt .v small{font-size:15px;color:var(--ink-3);font-weight:600;margin-left:2px}
+.adm .vscale{position:relative;display:grid;grid-template-columns:5fr 3fr 2fr;gap:3px;height:8px}
+.adm .vscale i{display:block;border-radius:2px}
+.adm .vscale i:nth-child(1){background:var(--ok-soft)}
+.adm .vscale i:nth-child(2){background:var(--warn-soft)}
+.adm .vscale i:nth-child(3){background:var(--line-2)}
+.adm .vscale b{position:absolute;top:-5px;width:3px;height:18px;border-radius:1px;background:var(--ink);transition:left .8s cubic-bezier(.22,.8,.24,1)}
+.adm .err{border-bottom:1px solid var(--line)}
+.adm .err:last-child{border-bottom:0}
+.adm .erh{display:grid;grid-template-columns:minmax(0,1fr) 80px 110px;gap:14px;align-items:center;width:100%;padding:13px 20px;border:0;background:transparent;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.adm .erh:hover{background:var(--surface-2)}
+.adm .erh b{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adm .erh small{display:block;font-size:12px;color:var(--ink-3)}
+.adm .ed{padding:0 20px 16px;animation:adm-in .3s ease both}
+.adm .ed pre{margin:0 0 10px;padding:12px 14px;border-radius:4px;background:var(--surface-2);font:12.5px/1.6 var(--font-mono);color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere}

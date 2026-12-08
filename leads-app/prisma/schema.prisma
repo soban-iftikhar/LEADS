@@ -83,6 +83,22 @@ model PortalRegionMap {
   @@schema("config")
 }
 
+// Admin-set crawl schedules (ADMIN_BUILD 6.8). next_run_at is kept by the web app on every save.
+model CrawlSchedule {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name       String
+  portals    String[] // portal slugs; empty = every active portal
+  target     String // what it covers, e.g. "Islamabad · all" or "G-13, B-17"
+  repeat     String // EVERY_2H | EVERY_3H | EVERY_6H | DAILY_3AM
+  active     Boolean   @default(true)
+  nextRunAt  DateTime? @map("next_run_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(6) // soft delete: hidden from admin lists, restorable
+
+  @@map("crawl_schedules")
+  @@schema("config")
+}
+
 model CrawlSegment {
   id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   portalId  String    @map("portal_id") @db.Uuid
@@ -114,6 +130,7 @@ model LeadCriteria {
 model PackagePlan {
   id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name         String
+  tagline      String? // one line under the name, e.g. "For a single home"
   leadCount    Int       @map("lead_count")
   pricePkr     BigInt    @map("price_pkr")
   deliveryDays Int       @default(60) @map("delivery_days")
@@ -133,10 +150,29 @@ model MessageTemplate {
   language       TemplateLanguage
   body           String // {{placeholders}}
   waTemplateName String?          @map("wa_template_name") // approved Cloud API template name
+  metaStatus     String           @default("PENDING") @map("meta_status") // PENDING | APPROVED | REJECTED (Meta's review of the Cloud API template)
   active         Boolean          @default(true)
   archivedAt     DateTime?        @map("archived_at") @db.Timestamptz(6) // soft delete: hidden from admin lists, restorable
 
   @@map("message_templates")
+  @@schema("config")
+}
+
+// Third-party API keys managed from the admin (ADMIN_BUILD 6.9). The key is AES-256-GCM sealed with
+// SECRETS_ENC_KEY; only its last 4 characters are ever shown. DB, session and encryption keys stay in env.
+model ApiCredential {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  service      String    @unique // gemini | whatsapp | resend | cloudinary | safepay | crawler_proxy | google_maps
+  label        String
+  purpose      String
+  keyEnc       String?   @map("key_enc")
+  last4        String?
+  status       String    @default("NOT_SET") // CONNECTED | EXPIRED | NOT_SET
+  changedAt    DateTime? @map("changed_at") @db.Timestamptz(6)
+  lastTestedAt DateTime? @map("last_tested_at") @db.Timestamptz(6)
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz(6) // soft delete: hidden from admin lists, restorable
+
+  @@map("api_credentials")
   @@schema("config")
 }
 
@@ -192,6 +228,7 @@ model User {
   suspendedReason   String?             @map("suspended_reason") // admins only
   deletedAt         DateTime?           @map("deleted_at") @db.Timestamptz(6) // PII anonymised on delete
   deactivatedAt     DateTime?           @map("deactivated_at") @db.Timestamptz(6) // admin team member switched off (never deleted)
+  adminRole         String?             @map("admin_role") // SUPER_ADMIN | REVIEWER | OPERATOR (role = ADMIN only)
   totpSecretEnc     String?             @map("totp_secret_enc") // AES-256-GCM with TOTP_ENC_KEY
   totpEnabledAt     DateTime?           @map("totp_enabled_at") @db.Timestamptz(6)
   createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1131,6 +1168,37 @@ model Notification {
 
   @@index([userId, readAt])
   @@map("notifications")
+  @@schema("ops")
+}
+
+// Core Web Vitals from real visitors (useReportWebVitals -> /api/telemetry/vitals).
+model WebVital {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String // LCP | INP | CLS | FCP | TTFB
+  value     Float
+  path      String
+  device    String // mobile | desktop
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([name, device, createdAt])
+  @@map("web_vitals")
+  @@schema("ops")
+}
+
+// Browser errors grouped by fingerprint (message + first stack frame).
+model ClientError {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fingerprint String   @unique
+  message     String
+  where       String // page path where it last happened
+  stack       String?
+  count       Int      @default(1)
+  status      String   @default("OPEN") // OPEN | FIXED (FIXED reopens if it happens again)
+  firstSeenAt DateTime @default(now()) @map("first_seen_at") @db.Timestamptz(6)
+  lastSeenAt  DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+
+  @@index([status, lastSeenAt])
+  @@map("client_errors")
   @@schema("ops")
 }
 

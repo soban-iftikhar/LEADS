@@ -2,7 +2,7 @@
 // claims to forward a chat: there is no inbox behind it. The AI assistant (phase 2) replaces
 // answerFor() with a call to the backend.
 
-export type GharArea = "marketing" | "auth" | "app";
+export type GharArea = "marketing" | "auth" | "app" | "admin";
 
 type Rule = [RegExp, string];
 
@@ -35,6 +35,8 @@ const RULES: Record<GharArea, Rule[]> = {
     [/60|money back|refund|cashback|miss|don.?t come|nahi/, "Every package runs 60 days. If it ends with fewer leads than you bought, we refund every missing lead at the price you paid."],
     [/human|person|call|whatsapp|team|talk|insaan/, TALK_TO_PERSON],
   ],
+  // admin answers come from the server (features/admin/assistant)
+  admin: [],
 };
 
 const FALLBACK = "I don't know that one yet. Try one of the buttons below, or ask our team on WhatsApp (9am to 9pm).";
@@ -51,6 +53,7 @@ export const QUICK_CHIPS: Record<GharArea, string[]> = {
   marketing: ["What is a lead?", "How much?", "What if leads don't come?", "Talk to a person"],
   auth: ["Forgot password", "Didn't get the code", "Owner or agency?", "Talk to a person"],
   app: ["How do I report a lead?", "When do leads arrive?", "How does cashback work?", "Talk to a person"],
+  admin: ["Leads today?", "Hottest area?", "What is stuck?", "Packages behind?"],
 };
 
 export const GREETINGS: Record<
@@ -69,4 +72,6 @@ export const GREETINGS: Record<
   },
   // app screens stay calm: no unprompted bubble
   app: { hello: "Salam! I'm Ghar. Ask me about your leads, listings or package.", placeholder: "Ask me anything…", bubble: null },
+  // admin: chat only, never an unprompted tip or reminder
+  admin: { hello: "Hi! I'm Ghar. Ask me about leads, areas, customers or anything stuck.", placeholder: "Type a question", bubble: null },
 };

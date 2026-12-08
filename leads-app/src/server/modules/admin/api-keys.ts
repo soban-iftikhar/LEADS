@@ -1,0 +1,128 @@
+import "server-only";
+import type { Prisma } from "@prisma/client";
+import { pageWindow, type ListParams, type ListResult, type PillTone, type Row } from "@/lib/admin/resource";
+import { formatDate } from "@/lib/format";
+import { orderFor } from "@/lib/sort";
+import { open, seal } from "@/server/crypto/aead";
+import { prisma } from "@/server/db";
+import { archiveScope } from "@/server/db/soft-delete";
+import { env } from "@/server/env";
+import { AppError, conflict, notFound } from "@/server/http/errors";
+import { audit } from "@/server/modules/audit/service";
+import type { AdminActor } from "./guard";
+
+/**
+ * API keys (ADMIN_BUILD 6.9). Keys are sealed with SECRETS_ENC_KEY and only their last four
+ * characters leave the server. "Test" calls the provider from here.
+ */
+
+const STATUS: Record<string, { label: string; tone: PillTone }> = {
+  CONNECTED: { label: "Connected", tone: "ok" },
+  EXPIRED: { label: "Expired", tone: "warn" },
+  NOT_SET: { label: "Not set", tone: "neutral" },
+};
+
+const TEST_TIMEOUT_MS = 8000;
+
+function secretsKey(): string {
+  const k = env().SECRETS_ENC_KEY;
+  if (!k) throw new AppError(500, "SECRETS_ENC_KEY isn't set on the server, so keys can't be stored.");
+  return k;
+}
+
+// a cheap read-only call per provider; 2xx means the key works
+const TESTERS: Record<string, (key: string) => Promise<Response>> = {
+  gemini: (key) => fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(TEST_TIMEOUT_MS) }),
+  resend: (key) => fetch("https://api.resend.com/domains", { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(TEST_TIMEOUT_MS) }),
+  whatsapp: (key) => fetch("https://graph.facebook.com/v19.0/me", { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(TEST_TIMEOUT_MS) }),
+};
+
+const where = (p: ListParams, tab = p.tab): Prisma.ApiCredentialWhereInput => ({
+  ...archiveScope(tab),
+  ...(STATUS[tab.toUpperCase()] ? { status: tab.toUpperCase() } : {}),
+  ...(p.q ? { OR: [{ label: { contains: p.q, mode: "insensitive" } }, { purpose: { contains: p.q, mode: "insensitive" } }] } : {}),
+});
+
+const SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.ApiCredentialOrderByWithRelationInput> = {
+  service: (d) => ({ label: d }),
+  changed: (d) => ({ changedAt: { sort: d, nulls: "last" } }),
+};
+
+export async function listApiKeys(p: ListParams, take?: number): Promise<ListResult> {
+  const tabs = ["all", "connected", "expired", "not_set", "archived"];
+  const [rows, total, ...counts] = await Promise.all([
+    prisma.apiCredential.findMany({ where: where(p), orderBy: orderFor(p.sort, SORTS, { label: "asc" }, { id: "asc" }), ...pageWindow(p.page, take), select: { id: true, service: true, label: true, purpose: true, last4: true, status: true, changedAt: true, archivedAt: true } }),
+    prisma.apiCredential.count({ where: where(p) }),
+    ...tabs.map((t) => prisma.apiCredential.count({ where: where(p, t) })),
+  ]);
+  return {
+    total,
+    counts: Object.fromEntries(tabs.map((t, i) => [t, counts[i]])),
+    rows: rows.map(
+      (r): Row => ({
+        id: r.id,
+        archived: !!r.archivedAt,
+        cells: {
+          service: { a: r.label, b: r.purpose },
+          key: r.last4 ? `••••${r.last4}` : null,
+          changed: r.changedAt ? formatDate(r.changedAt.toISOString()) : null,
+          status: STATUS[r.status] ?? STATUS.NOT_SET,
+        },
+        action: r.last4 ? { label: "Test" } : null,
+        // never the key itself: leaving the field empty keeps the current one
+        values: { service: r.service, label: r.label, purpose: r.purpose, key: "" },
+      }),
+    ),
+  };
+}
+
+export type ApiKeyInput = { id?: string; service: string; label: string; purpose: string; key?: string };
+
+export async function saveApiKey(actor: AdminActor, input: ApiKeyInput): Promise<{ created: boolean }> {
+  const key = input.key?.trim() ?? "";
+  const secret = key ? { keyEnc: seal(key, secretsKey()), last4: key.slice(-4), status: "CONNECTED", changedAt: new Date() } : {};
+  return prisma.$transaction(async (tx) => {
+    const clash = await tx.apiCredential.findFirst({ where: { service: input.service, ...(input.id ? { id: { not: input.id } } : {}) }, select: { id: true } });
+    if (clash) throw conflict("That service already has a key. Edit it instead.", { service: "That service already has a key." });
+    const data = { service: input.service, label: input.label, purpose: input.purpose, ...secret };
+    if (input.id) {
+      if (!(await tx.apiCredential.findUnique({ where: { id: input.id }, select: { id: true } }))) throw notFound("We couldn't find that key.");
+      await tx.apiCredential.update({ where: { id: input.id }, data });
+    } else await tx.apiCredential.create({ data });
+    await audit(tx, {
+      actorId: actor.id,
+      action: key ? "apikey.replaced" : "apikey.updated",
+      entity: "apiCredential",
+      entityId: input.id ?? null,
+      after: { service: input.service, label: input.label },
+      summary: key ? `Replaced ${input.label} key` : `Edited ${input.label}`,
+      ip: actor.ip,
+    });
+    return { created: !input.id };
+  });
+}
+
+/** Calls the provider with the stored key; the result updates the status. */
+export async function testApiKey(actor: AdminActor, id: string): Promise<{ ok: boolean; ms: number; detail: string }> {
+  const row = await prisma.apiCredential.findUnique({ where: { id }, select: { service: true, label: true, keyEnc: true } });
+  if (!row) throw notFound("We couldn't find that key.");
+  if (!row.keyEnc) throw conflict("No key is set for this service yet.");
+  const tester = TESTERS[row.service];
+  if (!tester) throw conflict("We can't test this service from here yet.");
+  const t0 = Date.now();
+  let ok = false;
+  let detail: string;
+  try {
+    const res = await tester(open(row.keyEnc, secretsKey()));
+    ok = res.ok;
+    detail = res.ok ? "answered" : `refused the key (${res.status})`;
+  } catch {
+    detail = "didn't answer";
+  }
+  const ms = Date.now() - t0;
+  await prisma.$transaction(async (tx) => {
+    await tx.apiCredential.update({ where: { id }, data: { status: ok ? "CONNECTED" : "EXPIRED", lastTestedAt: new Date() } });
+    await audit(tx, { actorId: actor.id, action: "apikey.tested", entity: "apiCredential", entityId: id, after: { ok, ms }, summary: `Tested ${row.label}: ${ok ? "connected" : detail}`, ip: actor.ip });
+  });
+  return { ok, ms, detail };
+}
