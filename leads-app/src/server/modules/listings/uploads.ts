@@ -1,5 +1,5 @@
 import "server-only";
-import sharp, { type Metadata } from "sharp";
+import type { Metadata } from "sharp";
 import { AppError, badInput } from "@/server/http/errors";
 
 /**
@@ -32,6 +32,9 @@ export async function fileFrom(request: Request, maxBytes: number): Promise<{ fi
 }
 
 export async function preparePhoto(file: File): Promise<Buffer> {
+  // Loaded here, not at the top: sharp is a native module, and a static import would load it
+  // on every page that imports listing code, so a broken native install took those pages down.
+  const { default: sharp } = await import("sharp");
   const input = Buffer.from(await file.arrayBuffer());
   let meta: Metadata;
   try {

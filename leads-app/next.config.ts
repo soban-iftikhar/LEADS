@@ -15,6 +15,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // the Python service lives in this folder but is never part of the web bundle
   outputFileTracingExcludes: { "*": ["python-service/**", "e2e/**", "test/**", "scripts/**", ".data/**"] },
+  // sharp loads libvips from @img/* at runtime; file tracing misses the .so, so serverless
+  // bundles (Vercel) must include it explicitly.
+  outputFileTracingIncludes: { "*": ["node_modules/@img/sharp-linux-x64/**", "node_modules/@img/sharp-libvips-linux-x64/**"] },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
