@@ -23,7 +23,7 @@ app = Celery(
     "leads",
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
-    include=["leads.crawl.tasks", "leads.jobs.tasks", "leads.ops.tasks"],
+    include=["leads.crawl.tasks", "leads.jobs.tasks", "leads.ops.tasks", "leads.intel.tasks"],
 )
 
 app.conf.update(
@@ -31,7 +31,7 @@ app.conf.update(
     enable_utc=True,  # stored and compared in UTC; beat converts the 02:00 PKT schedule
     task_queues=[Queue(name) for name in ("default", "crawl", "intel", "agents", "messaging")],
     task_default_queue="default",
-    task_routes={"crawl.run_portal": {"queue": "crawl"}},
+    task_routes={"crawl.run_portal": {"queue": "crawl"}, "intel.*": {"queue": "intel"}},
     # reliability
     task_acks_late=True,                # a task is only done once it returns
     task_reject_on_worker_lost=True,    # a killed worker's task goes back to the queue
@@ -56,6 +56,10 @@ app.conf.beat_schedule = {
     "jobs-dispatch-requests": {
         "task": "jobs.dispatch_requests",
         "schedule": 10.0,
+    },
+    "intel-refresh-market": {
+        "task": "intel.refresh_market",
+        "schedule": crontab(hour=6, minute=7),  # backstop if the post-crawl refresh did not run
     },
     "ops-heartbeat": {
         "task": "ops.heartbeat",
