@@ -33,23 +33,23 @@ describe("4.6 settings seed", () => {
 describe("4.1 users", () => {
   it("requires deleted_at exactly when status is DELETED", async () => {
     expect(await rejects(
-      `INSERT INTO app.users (email, full_name, password_hash, role, status)
+      `INSERT INTO app.users (email, full_name, password_hash, kind, status)
        VALUES ('a@test.leads', 'A', 'x', 'BUYER', 'DELETED')`)).toMatch(/users_deleted_check/);
     expect(await rejects(
-      `INSERT INTO app.users (email, full_name, password_hash, role, status, deleted_at)
+      `INSERT INTO app.users (email, full_name, password_hash, kind, status, deleted_at)
        VALUES ('b@test.leads', 'B', 'x', 'BUYER', 'ACTIVE', now())`)).toMatch(/users_deleted_check/);
-    await insertUser({ role: "BUYER", status: "DELETED", deletedAt: new Date() });
+    await insertUser({ kind: "BUYER", status: "DELETED", deletedAt: new Date() });
   });
 
   it("requires full_name", async () => {
     expect(await rejects(
-      `INSERT INTO app.users (email, password_hash, role) VALUES ('c@test.leads', 'x', 'BUYER')`)).toMatch(/full_name/);
+      `INSERT INTO app.users (email, password_hash, kind) VALUES ('c@test.leads', 'x', 'BUYER')`)).toMatch(/full_name/);
   });
 });
 
 describe("customer listings", () => {
   const newListing = async (status: string, complete: boolean) => {
-    const userId = await insertUser({ role: "CUSTOMER_SELLER" });
+    const userId = await insertUser({ kind: "OWNER" });
     const [region] = await prisma.$queryRawUnsafe<{ id: string }[]>(
       `INSERT INTO config.regions (name, slug, active) VALUES ('T' || md5(random()::text), md5(random()::text), true) RETURNING id`);
     const [loc] = await prisma.$queryRawUnsafe<{ id: string }[]>(
@@ -77,7 +77,7 @@ describe("4.2 sessions", () => {
      VALUES ('${userId}', md5(random()::text), now() + interval '7 days', now() + interval '30 days'${values})`;
 
   it("defaults: two_factor_passed false, last_seen_at set", async () => {
-    const userId = await insertUser({ role: "ADMIN" });
+    const userId = await insertUser({ kind: "STAFF" });
     await prisma.$executeRawUnsafe(insertSession(userId));
     const s = await prisma.session.findFirstOrThrow({ where: { userId } });
     expect(s.twoFactorPassed).toBe(false);
@@ -86,7 +86,7 @@ describe("4.2 sessions", () => {
   });
 
   it("accepts only known revocation reasons, always with revoked_at", async () => {
-    const userId = await insertUser({ role: "BUYER" });
+    const userId = await insertUser({ kind: "BUYER" });
     expect(await rejects(insertSession(userId, ", revoked_at, revoked_reason", ", now(), 'because'")))
       .toMatch(/sessions_revoked_reason_check/);
     expect(await rejects(insertSession(userId, ", revoked_reason", ", 'logout'")))
@@ -95,7 +95,7 @@ describe("4.2 sessions", () => {
   });
 
   it("never lets the idle expiry pass the absolute cap", async () => {
-    const userId = await insertUser({ role: "BUYER" });
+    const userId = await insertUser({ kind: "BUYER" });
     expect(await rejects(
       `INSERT INTO app.sessions (user_id, token_hash, expires_at, absolute_expires_at)
        VALUES ('${userId}', 'h1', now() + interval '31 days', now() + interval '30 days')`)).toMatch(/sessions_expiry_check/);
@@ -104,7 +104,7 @@ describe("4.2 sessions", () => {
 
 describe("4.3 verification tokens", () => {
   it("accepts PHONE_CHANGE and the two channels only", async () => {
-    const userId = await insertUser({ role: "BUYER" });
+    const userId = await insertUser({ kind: "BUYER" });
     await prisma.verificationToken.create({
       data: { userId, type: "PHONE_CHANGE", tokenHash: "t1", expiresAt: new Date(Date.now() + 600_000), channel: "WHATSAPP" },
     });
@@ -118,7 +118,7 @@ describe("4.3 verification tokens", () => {
 
 describe("4.4 recovery codes", () => {
   it("are unique per user and go when the user goes", async () => {
-    const userId = await insertUser({ role: "ADMIN" });
+    const userId = await insertUser({ kind: "STAFF" });
     await prisma.recoveryCode.create({ data: { userId, codeHash: "c1" } });
     expect(await rejects(
       `INSERT INTO app.recovery_codes (user_id, code_hash) VALUES ('${userId}', 'c1')`)).toMatch(/recovery_codes_user_id_code_hash_key/);
@@ -127,39 +127,35 @@ describe("4.4 recovery codes", () => {
   });
 });
 
-describe("4.5 role and customer profile kind stay consistent", () => {
-  const profile = (userId: string, kind: "SELLER" | "AGENCY") =>
-    prisma.customerProfile.create({ data: { userId, kind, displayName: "X" } });
+describe("4.5 only owners, agents and agencies have a customer profile", () => {
+  const profile = (userId: string) => prisma.customerProfile.create({ data: { userId, displayName: "X" } });
 
-  it("accepts matching pairs", async () => {
-    await profile(await insertUser({ role: "CUSTOMER_SELLER" }), "SELLER");
-    await profile(await insertUser({ role: "CUSTOMER_AGENCY" }), "AGENCY");
+  it("accepts customer kinds", async () => {
+    for (const kind of ["OWNER", "AGENT", "AGENCY"] as const) await profile(await insertUser({ kind }));
   });
 
-  it("rejects a profile kind that does not match the role", async () => {
-    const seller = await insertUser({ role: "CUSTOMER_SELLER" });
-    await expect(profile(seller, "AGENCY")).rejects.toThrow(/does not match/);
-    const buyer = await insertUser({ role: "BUYER" });
-    await expect(profile(buyer, "SELLER")).rejects.toThrow(/does not match/);
+  it("rejects a profile for staff or buyers", async () => {
+    await expect(profile(await insertUser({ kind: "STAFF" }))).rejects.toThrow(/no customer profile/);
+    await expect(profile(await insertUser({ kind: "BUYER" }))).rejects.toThrow(/no customer profile/);
+  });
+});
+
+describe("4.6 user permissions (DR-47)", () => {
+  it("accept known modules and actions and go when the user goes", async () => {
+    const userId = await insertUser({ kind: "STAFF" });
+    await prisma.userPermission.create({ data: { userId, module: "leads", actions: ["view", "viewAll"] } });
+    await prisma.user.delete({ where: { id: userId } });
+    expect(await prisma.userPermission.count({ where: { userId } })).toBe(0);
   });
 
-  it("rejects a role change that leaves the profile behind", async () => {
-    const userId = await insertUser({ role: "CUSTOMER_SELLER" });
-    await profile(userId, "SELLER");
-    await expect(prisma.user.update({ where: { id: userId }, data: { role: "BUYER" } })).rejects.toThrow(/does not match/);
+  it("reject unknown modules and actions", async () => {
+    const userId = await insertUser({ kind: "STAFF" });
+    await expect(prisma.userPermission.create({ data: { userId, module: "teams", actions: ["view"] } })).rejects.toThrow(/user_permissions_module_check/);
+    await expect(prisma.userPermission.create({ data: { userId, module: "leads", actions: ["fly"] } })).rejects.toThrow(/user_permissions_actions_check/);
   });
 
-  it("allows a role change and the profile switch in one transaction, in either order", async () => {
-    const userId = await insertUser({ role: "CUSTOMER_SELLER" });
-    await profile(userId, "SELLER");
-    await prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id: userId }, data: { role: "CUSTOMER_AGENCY" } });
-      await tx.customerProfile.update({ where: { userId }, data: { kind: "AGENCY" } });
-    });
-    await prisma.$transaction(async (tx) => {
-      await tx.customerProfile.update({ where: { userId }, data: { kind: "SELLER" } });
-      await tx.user.update({ where: { id: userId }, data: { role: "CUSTOMER_SELLER" } });
-    });
-    expect((await prisma.customerProfile.findUniqueOrThrow({ where: { userId } })).kind).toBe("SELLER");
+  it("only lets staff be the super admin", async () => {
+    const owner = await insertUser({ kind: "OWNER" });
+    await expect(prisma.user.update({ where: { id: owner }, data: { isSuperAdmin: true } })).rejects.toThrow(/users_super_admin_staff_check/);
   });
 });

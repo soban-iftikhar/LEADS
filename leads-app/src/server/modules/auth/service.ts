@@ -1,5 +1,7 @@
 import "server-only";
 import { siteUrl } from "@/lib/sites";
+import { newAccountAccess } from "@/server/access";
+import type { CustomerKind } from "@/types/api";
 import crypto from "node:crypto";
 import type { User } from "@prisma/client";
 import { checkCode, consumeLinkToken, issueCode, issueLinkToken } from "@/server/auth/codes";
@@ -47,10 +49,10 @@ export async function register(input: RegisterInput, ctx: ClientCtx): Promise<{ 
       email: input.email,
       fullName: agency ? (input.contactPerson as string) : input.displayName,
       passwordHash: await hashPassword(input.password),
-      role: agency ? "CUSTOMER_AGENCY" : "CUSTOMER_SELLER",
+      ...newAccountAccess(input.kind),
       termsAcceptedAt: new Date(),
       termsVersion: TERMS_VERSION,
-      customer: { create: { kind: input.kind, displayName: input.displayName, contactPerson: agency ? input.contactPerson : null, areas: [], propertyTypes: [] } },
+      customer: { create: { displayName: input.displayName, contactPerson: agency ? input.contactPerson : null, areas: [], propertyTypes: [] } },
     },
   });
   await sendVerifyEmail(user, true);
@@ -92,8 +94,10 @@ async function authenticate(email: string, password: string): Promise<User> {
     throw new AppError(423, "Too many tries.", { lockedUntil: user.lockedUntil.toISOString() });
   }
   const passwordOk = await verifyPassword(password, user.passwordHash);
-  if (!passwordOk || user.status !== "ACTIVE") {
-    if (user.status === "ACTIVE") await recordFailedLogin(user);
+  // pending agents and agencies may sign in: the panel tells them they are waiting for approval
+  const canSignIn = user.status === "ACTIVE" || user.status === "PENDING_APPROVAL";
+  if (!passwordOk || !canSignIn) {
+    if (canSignIn) await recordFailedLogin(user);
     throw new AppError(401, "That email and password do not match.");
   }
   return user;
@@ -103,7 +107,7 @@ const markLoggedIn = (userId: string) => prisma.user.update({ where: { id: userI
 
 export async function login(email: string, password: string, remember: boolean, ctx: ClientCtx) {
   const user = await authenticate(email, password);
-  if (user.role === "ADMIN") throw new AppError(403, ADMIN_ONLY);
+  if (user.kind === "STAFF") throw new AppError(403, ADMIN_ONLY);
   // buyers sign in on the buyer site with their phone; the panel answers as for a wrong password
   if (audienceOf(user) !== "panel") throw new AppError(401, "That email and password do not match.");
   await markLoggedIn(user.id);
@@ -131,7 +135,7 @@ export const logout = (sessionId: string) => revokeSession(sessionId, "logout");
 /** Step 1: password. The session it creates is unusable until step 2 (TOTP) passes. */
 export async function adminLogin(email: string, password: string, ctx: ClientCtx): Promise<IssuedTokens> {
   const user = await authenticate(email, password);
-  if (user.role !== "ADMIN" || !user.totpSecretEnc || !user.totpEnabledAt) {
+  if (user.kind !== "STAFF" || !user.totpSecretEnc || !user.totpEnabledAt) {
     await audit(prisma, { actorId: user.id, action: "auth.admin_login_failed", entity: "user", entityId: user.id, ip: ctx.ip });
     throw new AppError(401, "That email and password do not match.");
   }
@@ -141,7 +145,7 @@ export async function adminLogin(email: string, password: string, ctx: ClientCtx
 
 /** Step 2: the authenticator code. Unlocks the session for admin routes. */
 export async function adminSecondFactor(user: User, sessionId: string, code: string, ctx: ClientCtx): Promise<void> {
-  if (user.role !== "ADMIN" || !user.totpSecretEnc) throw new AppError(403, "You can't do that.");
+  if (user.kind !== "STAFF" || !user.totpSecretEnc) throw new AppError(403, "You can't do that.");
   if (!(await checkTotp(user.id, user.totpSecretEnc, code))) {
     await audit(prisma, { actorId: user.id, action: "auth.admin_login_failed", entity: "user", entityId: user.id, ip: ctx.ip });
     throw new AppError(422, "That code didn't match.", { code: "That code didn't match." });
@@ -158,7 +162,7 @@ export async function adminSecondFactor(user: User, sessionId: string, code: str
 export async function forgotPassword(email: string): Promise<void> {
   const user = await prisma.user.findUnique({ where: { email } });
   // same answer whether or not the email exists
-  if (!user || user.status !== "ACTIVE" || user.role === "ADMIN") return;
+  if (!user || user.status !== "ACTIVE" || user.kind === "STAFF" || user.kind === "BUYER") return;
   const raw = await issueLinkToken(user.id, "PASSWORD_RESET", RESET_TTL_MS);
   const url = siteUrl("panel", `/reset-password?token=${raw}`);
   if (deliveryIsLogged()) {
@@ -211,7 +215,8 @@ export async function findGoogleUser(p: GoogleProfile): Promise<User | null> {
   }
   const byEmail = await prisma.user.findUnique({ where: { email: p.email } });
   if (!byEmail) return null;
-  if (byEmail.role === "ADMIN") throw new AppError(403, ADMIN_ONLY);
+  if (byEmail.kind === "STAFF") throw new AppError(403, ADMIN_ONLY);
+  if (byEmail.kind === "BUYER") return null;
   await prisma.$transaction([
     prisma.oAuthAccount.create({ data: { userId: byEmail.id, provider: "google", providerUserId: p.sub, email: p.email } }),
     prisma.user.update({ where: { id: byEmail.id }, data: { emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date() } }),
@@ -220,13 +225,13 @@ export async function findGoogleUser(p: GoogleProfile): Promise<User | null> {
 }
 
 export async function googleSignIn(user: User, ctx: ClientCtx): Promise<IssuedTokens> {
-  if (user.status !== "ACTIVE") throw new AppError(401, "This account can't sign in.");
-  if (user.role === "ADMIN") throw new AppError(403, ADMIN_ONLY);
+  if (user.status !== "ACTIVE" && user.status !== "PENDING_APPROVAL") throw new AppError(401, "This account can't sign in.");
+  if (user.kind === "STAFF") throw new AppError(403, ADMIN_ONLY);
   await markLoggedIn(user.id);
   return startSession(user, true, ctx);
 }
 
-export async function createGoogleUser(p: GoogleProfile, kind: "SELLER" | "AGENCY", agencyName: string | undefined, ctx: ClientCtx): Promise<IssuedTokens> {
+export async function createGoogleUser(p: GoogleProfile, kind: CustomerKind, agencyName: string | undefined, ctx: ClientCtx): Promise<IssuedTokens> {
   if (await prisma.user.findUnique({ where: { email: p.email } })) throw conflict("This email already has an account. Log in instead.");
   const agency = kind === "AGENCY";
   const user = await prisma.user.create({
@@ -234,11 +239,11 @@ export async function createGoogleUser(p: GoogleProfile, kind: "SELLER" | "AGENC
       email: p.email,
       fullName: p.name,
       passwordHash: await unusableHash(),
-      role: agency ? "CUSTOMER_AGENCY" : "CUSTOMER_SELLER",
+      ...newAccountAccess(kind),
       emailVerifiedAt: new Date(),
       termsAcceptedAt: new Date(),
       termsVersion: TERMS_VERSION,
-      customer: { create: { kind, displayName: agency ? (agencyName as string) : p.name, contactPerson: agency ? p.name : null, areas: [], propertyTypes: [] } },
+      customer: { create: { displayName: agency ? (agencyName as string) : p.name, contactPerson: agency ? p.name : null, areas: [], propertyTypes: [] } },
       oauthAccounts: { create: { provider: "google", providerUserId: p.sub, email: p.email } },
     },
   });

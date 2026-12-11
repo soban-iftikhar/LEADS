@@ -11,6 +11,7 @@ import sharp from "sharp";
 import { Prisma, PrismaClient, type CustomerStage, type ListingStatus } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
+import { defaultGrants, permissionRows } from "@/lib/access/modules";
 import { encryptPhone, hashPhone } from "@/server/crypto/phone";
 import { mediaStore } from "@/server/integrations/media";
 import { listingTitle, toSqft } from "@/server/modules/listings/rules";
@@ -73,12 +74,12 @@ async function photo(seed: number): Promise<Buffer> {
 }
 const PDF = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
 
-async function account(email: string, fullName: string, kind: "SELLER" | "AGENCY", displayName: string, phoneN: number) {
+async function account(email: string, fullName: string, kind: "OWNER" | "AGENCY", displayName: string, phoneN: number) {
   const passwordHash = await bcrypt.hash("password1", 12);
   const base = {
     fullName,
     passwordHash,
-    role: kind === "AGENCY" ? ("CUSTOMER_AGENCY" as const) : ("CUSTOMER_SELLER" as const),
+    kind,
     status: "ACTIVE" as const,
     emailVerifiedAt: new Date(),
     ...phone(phoneN),
@@ -89,8 +90,13 @@ async function account(email: string, fullName: string, kind: "SELLER" | "AGENCY
     termsVersion: "2026-11",
   };
   const isb = await prisma.region.findUniqueOrThrow({ where: { slug: "islamabad" } });
-  const profile = { kind, displayName, contactPerson: kind === "AGENCY" ? fullName : null, areas: [], propertyTypes: [], regionId: kind === "SELLER" ? isb.id : null };
-  const user = await prisma.user.upsert({ where: { email }, create: { email, ...base, customer: { create: profile } }, update: { ...base, customer: { upsert: { create: profile, update: profile } } } });
+  const profile = { displayName, contactPerson: kind === "AGENCY" ? fullName : null, areas: [], propertyTypes: [], regionId: kind === "OWNER" ? isb.id : null };
+  const rows = permissionRows(defaultGrants(kind));
+  const user = await prisma.user.upsert({
+    where: { email },
+    create: { email, ...base, customer: { create: profile }, permissions: { create: rows } },
+    update: { ...base, customer: { upsert: { create: profile, update: profile } }, permissions: { deleteMany: {}, create: rows } },
+  });
   await reset(user.id);
   return user;
 }
@@ -126,7 +132,7 @@ async function reset(userId: string) {
   }
 }
 
-async function listing(ownerId: string, kind: "SELLER" | "AGENCY", spec: ListingSpec, n: number) {
+async function listing(ownerId: string, kind: "OWNER" | "AGENCY", spec: ListingSpec, n: number) {
   const locality = await prisma.locality.findFirstOrThrow({ where: { slug: spec.area }, select: { id: true, regionId: true, name: true } });
   const created = ago(spec.daysAgo * DAY);
   const title = listingTitle(spec.category, spec.size, spec.unit);
@@ -169,7 +175,7 @@ async function listing(ownerId: string, kind: "SELLER" | "AGENCY", spec: Listing
     ],
   });
   if (spec.note) {
-    const admin = await prisma.user.findFirst({ where: { role: "ADMIN" }, select: { id: true } });
+    const admin = await prisma.user.findFirst({ where: { kind: "STAFF" }, select: { id: true } });
     await prisma.listingReview.create({ data: { listingId: l.id, adminId: admin?.id ?? ownerId, decision: spec.status === "REJECTED" ? "REJECT" : "NEED_INFO", note: spec.note, createdAt: new Date(created.getTime() + DAY / 2) } });
   }
   return { ...l, localityName: locality.name, title };
@@ -262,7 +268,7 @@ async function main() {
 
   // both accounts are reset before anything is created: seeded contacts reuse the same fake numbers
   const agency = await account("demo@leads.pk", "Imran Qureshi", "AGENCY", "Al-Noor Estate", 1);
-  const owner = await account("owner@leads.pk", "Soban Iftikhar", "SELLER", "Soban Iftikhar", 2);
+  const owner = await account("owner@leads.pk", "Soban Iftikhar", "OWNER", "Soban Iftikhar", 2);
 
   // agency
   const al: Record<string, Awaited<ReturnType<typeof listing>>> = {};
@@ -287,7 +293,7 @@ async function main() {
   await notify(agency.id, "ORDER_STARTED", { orderId: og13.id, planName: "Growth", leadCount: og13.leadCount, deliveryDays: 60, windowEndsAt: og13.windowEndsAt!.toISOString() }, ago(37 * DAY), true);
 
   // owner
-  const ol = await listing(owner.id, "SELLER", OWNER_LISTINGS[0], 9);
+  const ol = await listing(owner.id, "OWNER", OWNER_LISTINGS[0], 9);
   const oo = await order(owner.id, ol.id, "Growth", "ACTIVE", 37, 60);
   const ownerLeads = await leads(owner.id, ol, oo, 60, true);
   await followUpsToday(ownerLeads.map((l) => l.id));

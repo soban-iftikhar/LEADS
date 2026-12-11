@@ -1,4 +1,5 @@
 import "server-only";
+import { listsForOthers, type CustomerKind } from "@/types/api";
 import { slugify } from "@/lib/slug";
 import crypto from "node:crypto";
 import { Prisma, type ListingStatus, type ReviewDecision } from "@prisma/client";
@@ -20,7 +21,7 @@ import { prepareDocument, preparePhoto, safeFileName } from "./uploads";
  * scoped by it: someone else's listing id behaves exactly like a missing one.
  */
 
-export type Owner = { id: string; kind: "SELLER" | "AGENCY"; phoneVerified: boolean };
+export type Owner = { id: string; kind: CustomerKind; phoneVerified: boolean };
 
 const DAY = 86_400_000;
 const MAX_PHOTOS = 30;
@@ -94,7 +95,7 @@ function toDetail(l: DetailRow, owner: Owner, rules: QualityRules): ListingDetai
     benchmark: null,
     reviews: l.reviews.map((r) => ({ decision: REVIEW_STATUS[r.decision], note: r.note, createdAt: r.createdAt.toISOString() })),
     timeline: l.statusEvents.map((e) => ({ status: e.status, at: e.createdAt.toISOString() })),
-    ownerName: owner.kind === "AGENCY" ? l.ownerName : null,
+    ownerName: listsForOthers(owner.kind) ? l.ownerName : null,
     editable: canEdit(l),
   };
 }
@@ -151,7 +152,7 @@ export async function createListing(owner: Owner, category: ListingCategory): Pr
     const l = await tx.listing.create({
       data: {
         customerId: owner.id,
-        source: owner.kind === "AGENCY" ? "AGENCY_POSTED" : "SELF_POSTED",
+        source: listsForOthers(owner.kind) ? "AGENCY_POSTED" : "SELF_POSTED",
         slug: `listing-${crypto.randomBytes(6).toString("hex")}`,
         title: listingTitle(category, null, "MARLA"),
         category,
@@ -180,7 +181,7 @@ export async function updateListing(owner: Owner, id: string, patch: ListingPatc
   if (patch.addressText !== undefined) data.addressText = patch.addressText || null;
   if (patch.description !== undefined) data.description = patch.description || null;
   if (patch.amenities) data.amenities = patch.amenities;
-  if (patch.ownerName !== undefined && owner.kind === "AGENCY") data.ownerName = patch.ownerName || null;
+  if (patch.ownerName !== undefined && listsForOthers(owner.kind)) data.ownerName = patch.ownerName || null;
 
   const regionId = patch.regionId ?? l.regionId;
   if (patch.regionId && patch.regionId !== l.regionId) {

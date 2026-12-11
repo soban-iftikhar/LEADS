@@ -1,5 +1,5 @@
 import "server-only";
-import type { Prisma, ReviewDecision, Role, UserStatus } from "@prisma/client";
+import type { Prisma, ReviewDecision, UserKind, UserStatus } from "@prisma/client";
 import { revokeAllSessions } from "@/server/auth/session";
 import { prisma } from "@/server/db";
 import { conflict, forbidden, notFound } from "@/server/http/errors";
@@ -22,7 +22,7 @@ export async function reviewQueue() {
     orderBy: { updatedAt: "asc" },
     take: 100,
     include: {
-      customer: { select: { id: true, email: true, phoneVerifiedAt: true, customer: { select: { kind: true, displayName: true } } } },
+      customer: { select: { id: true, email: true, kind: true, phoneVerifiedAt: true, customer: { select: { displayName: true } } } },
       locality: { select: { name: true } },
       region: { select: { name: true } },
       images: { orderBy: { position: "asc" }, select: { url: true } },
@@ -42,7 +42,7 @@ export async function reviewQueue() {
     ownerName: l.ownerName,
     reReview: l.publishedAt !== null,
     submittedAt: l.updatedAt.toISOString(),
-    customer: { id: l.customer.id, email: l.customer.email, kind: l.customer.customer?.kind ?? null, displayName: l.customer.customer?.displayName ?? null, phoneVerified: !!l.customer.phoneVerifiedAt },
+    customer: { id: l.customer.id, email: l.customer.email, kind: l.customer.kind, displayName: l.customer.customer?.displayName ?? null, phoneVerified: !!l.customer.phoneVerifiedAt },
     images: l.images.map((i) => i.url),
     documents: l.documents.map((d) => ({ ...d, uploadedAt: d.uploadedAt.toISOString() })),
   }));
@@ -102,9 +102,10 @@ export async function confirmPaymentAsAdmin(actor: Actor, paymentId: string) {
 
 const PAGE = 50;
 
-export async function listUsers(q: { q?: string; role?: Role; status?: UserStatus; cursor?: string }) {
+export async function listUsers(q: { q?: string; kind?: UserKind; status?: UserStatus; cursor?: string }) {
   const where: Prisma.UserWhereInput = {
-    ...(q.role ? { role: q.role } : {}),
+    isSuperAdmin: false, // hidden everywhere (DR-48)
+    ...(q.kind ? { kind: q.kind } : {}),
     ...(q.status ? { status: q.status } : {}),
     ...(q.q ? { OR: [{ email: { contains: q.q, mode: "insensitive" } }, { fullName: { contains: q.q, mode: "insensitive" } }] } : {}),
   };
@@ -114,7 +115,7 @@ export async function listUsers(q: { q?: string; role?: Role; status?: UserStatu
     take: PAGE + 1,
     ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
     // never hashes, codes or phone values
-    select: { id: true, email: true, fullName: true, role: true, status: true, emailVerifiedAt: true, phoneVerifiedAt: true, suspendedAt: true, suspendedReason: true, lastLoginAt: true, createdAt: true, customer: { select: { kind: true, displayName: true } } },
+    select: { id: true, email: true, fullName: true, kind: true, status: true, emailVerifiedAt: true, phoneVerifiedAt: true, suspendedAt: true, suspendedReason: true, lastLoginAt: true, createdAt: true, customer: { select: { displayName: true } } },
   });
   const page = rows.slice(0, PAGE);
   return { items: page, nextCursor: rows.length > PAGE ? page[page.length - 1].id : null };
@@ -123,7 +124,7 @@ export async function listUsers(q: { q?: string; role?: Role; status?: UserStatu
 export async function setSuspended(actor: Actor, userId: string, suspend: boolean, reason?: string) {
   if (userId === actor.id) throw forbidden("You can't suspend your own account.");
   const u = await prisma.user.findUnique({ where: { id: userId }, include: { customer: { select: { displayName: true } } } });
-  if (!u || u.status === "DELETED") throw notFound("We couldn't find that user.");
+  if (!u || u.status === "DELETED" || u.isSuperAdmin) throw notFound("We couldn't find that user.");
   if (suspend === (u.status === "SUSPENDED")) throw conflict(suspend ? "This account is already suspended." : "This account isn't suspended.");
   await prisma.$transaction(async (tx) => {
     await tx.user.update({ where: { id: u.id }, data: suspend ? { status: "SUSPENDED", suspendedAt: new Date(), suspendedReason: reason ?? null } : { status: "ACTIVE", suspendedAt: null, suspendedReason: null } });

@@ -48,7 +48,7 @@ export function SignupDetails({ kind }: { kind: "seller" | "agency" }) {
     setBusy(true);
     try {
       await register({
-        kind: agency ? "AGENCY" : "SELLER",
+        kind: agency ? "AGENCY" : "OWNER",
         displayName: agency ? v.agency.trim() : v.name.trim(),
         contactPerson: agency ? v.name.trim() : undefined,
         email: v.email.trim(),

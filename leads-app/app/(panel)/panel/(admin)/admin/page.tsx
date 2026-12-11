@@ -8,14 +8,15 @@ import { getCities } from "@/features/admin/overview/queries";
 import { overviewParamsSchema, RANGES } from "@/features/admin/overview/schema";
 import { firstValues } from "@/lib/admin/resource";
 import { greeting } from "@/lib/format";
-import { requireAdmin } from "@/server/pages";
+import { requireStaffPage } from "@/server/access";
 
 export const metadata: Metadata = { title: "Overview" };
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function AdminOverviewPage({ searchParams }: { searchParams: SP }) {
-  const { admin } = await requireAdmin("/admin");
+  const actor = await requireStaffPage("overview:view", "/admin");
+  const admin = { id: actor.id, firstName: actor.name.split(" ")[0] ?? actor.name };
   const p = overviewParamsSchema.parse(firstValues(await searchParams));
   const cities = await getCities(p.city);
   const rangeLabel = RANGES.find((r) => r.value === p.range)?.label.toLowerCase() ?? "";

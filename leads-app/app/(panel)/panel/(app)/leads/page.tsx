@@ -1,3 +1,4 @@
+import { listsForOthers } from "@/types/api";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LeadsTable } from "@/components/app/LeadsTable";
@@ -30,7 +31,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: SP }) 
     pageSize: PAGE_SIZE,
   };
   const [leads, listings, active] = await Promise.all([listLeads(me.user.id, q), listMyListings(owner, { page: 1, pageSize: 100 }), listOrders(me.user.id, "active")]);
-  const agency = me.customer.kind === "AGENCY";
+  const agency = listsForOthers(me.customer.kind);
   const n = active.items.length;
   const sub = agency
     ? `${leads.counts.all} delivered${n ? ` across ${n} package${n === 1 ? "" : "s"}` : ""}`

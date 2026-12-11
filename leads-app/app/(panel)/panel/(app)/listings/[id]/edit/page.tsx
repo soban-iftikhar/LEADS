@@ -1,3 +1,4 @@
+import { listsForOthers } from "@/types/api";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ListingForm } from "@/components/app/ListingForm";
@@ -13,5 +14,5 @@ export default async function EditListingPage({ params }: { params: Promise<{ id
   const { me, owner } = await requireCustomer(`/listings/${id}/edit`);
   const [listing, regions] = await Promise.all([orNotFound(getMyListing(owner, id)), activeRegions()]);
   if (!listing.editable) redirect(`/listings/${id}`);
-  return <ListingForm listing={listing} regions={regions} now={new Date().toISOString()} agency={me.customer.kind === "AGENCY"} />;
+  return <ListingForm listing={listing} regions={regions} now={new Date().toISOString()} agency={listsForOthers(me.customer.kind)} />;
 }

@@ -8,7 +8,7 @@ import { approveListings } from "@/server/modules/admin/listings";
 import { refreshAdminViews } from "@/server/modules/admin/refresh";
 
 /** Approve (row and bulk): Live, and the customer gets the usual notification. */
-export const approveListingsAction = adminAction(z.object({ ids: z.array(z.uuid()).min(1).max(BULK_MAX) }), async ({ ids }, actor) => {
+export const approveListingsAction = adminAction(z.object({ ids: z.array(z.uuid()).min(1).max(BULK_MAX) }), "listings:approve", async ({ ids }, actor) => {
   const n = await approveListings(actor, ids);
   refreshAdminViews();
   if (!n) return failed("That listing isn't waiting for review any more.");

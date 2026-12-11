@@ -1,3 +1,4 @@
+import { requireStaffPage } from "@/server/access";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/app/PageHeader";
 import { ReplyInbox } from "@/features/admin/replies/components/ReplyInbox";
@@ -10,6 +11,7 @@ export const metadata: Metadata = { title: "Replies" };
 type SP = Promise<{ r?: string }>;
 
 export default async function RepliesPage({ searchParams }: { searchParams: SP }) {
+  await requireStaffPage("replies:view", "/admin/outreach/replies");
   const { r } = await searchParams;
   const items = await getReplyInbox();
   // ?r= picks a reply; otherwise the oldest one waiting

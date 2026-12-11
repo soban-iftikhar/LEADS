@@ -1,3 +1,4 @@
+import { requireStaffPage } from "@/server/access";
 import type { Metadata } from "next";
 import { KpiRow } from "@/components/ui/Kpi";
 import { confirmPaymentsAction } from "@/features/admin/payments/actions";
@@ -12,6 +13,7 @@ export const metadata: Metadata = { title: "Payments" };
 type SP = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function PaymentsPage({ searchParams }: { searchParams: SP }) {
+  await requireStaffPage("packages:viewAll", "/admin/customers/payments");
   const params = parseListParams(await searchParams);
   const [result, k, methods] = await Promise.all([getPayments(params), getPaymentKpis(), getMethodOptions()]);
   return (

@@ -8,7 +8,7 @@ import { refreshAdminViews } from "@/server/modules/admin/refresh";
 import { upholdReports } from "@/server/modules/admin/reports";
 
 /** Uphold (open reports): the lead goes back to the customer's package. */
-export const upholdReportsAction = adminAction(z.object({ ids: z.array(z.uuid()).min(1).max(BULK_MAX) }), async ({ ids }, actor) => {
+export const upholdReportsAction = adminAction(z.object({ ids: z.array(z.uuid()).min(1).max(BULK_MAX) }), "reports:approve", async ({ ids }, actor) => {
   const n = await upholdReports(actor, ids);
   refreshAdminViews();
   if (!n) return failed("That report was already decided.");

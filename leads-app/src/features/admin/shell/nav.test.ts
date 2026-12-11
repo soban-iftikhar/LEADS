@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { activeItem, ADMIN_NAV, crumbFor } from "./nav";
+import { ALL_GRANTS } from "@/lib/access/modules";
+import { activeItem, ADMIN_NAV, crumbFor, homeFor, navFor } from "./nav";
 
 describe("admin nav", () => {
   it("picks the most specific item", () => {
@@ -23,5 +24,20 @@ describe("admin nav", () => {
     const hrefs = ADMIN_NAV.flatMap((g) => g.items.map((i) => i.href));
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect(hrefs).toHaveLength(23);
+  });
+
+  it("shows only the modules a person may view", () => {
+    expect(navFor(ALL_GRANTS)).toEqual(ADMIN_NAV);
+    const nav = navFor({ overview: ["view"], campaigns: ["view"] });
+    expect(nav.map((g) => g.label)).toEqual(["Dashboards", "Outreach"]);
+    expect(nav.flatMap((g) => g.items.map((i) => i.label))).toEqual(["Overview", "Campaigns", "Templates"]);
+    expect(navFor({})).toEqual([]);
+  });
+
+  it("hides lists of every customer's rows from someone without view all", () => {
+    const nav = navFor({ leads: ["view"], campaigns: ["view"] });
+    expect(nav.flatMap((g) => g.items.map((i) => i.href))).toEqual(["/admin/outreach/campaigns", "/admin/outreach/templates"]);
+    expect(homeFor({ leads: ["view"], campaigns: ["view"] })).toBe("/admin/outreach/campaigns");
+    expect(homeFor({})).toBeNull();
   });
 });

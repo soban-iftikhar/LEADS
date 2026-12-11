@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import { describe, expect, it } from "vitest";
 import { signAccessToken, verifyAccessToken } from "./tokens";
 
-const claims = { sub: "u1", sid: "s1", aud: "panel" as const, role: "CUSTOMER_SELLER" as const };
+const claims = { sub: "u1", sid: "s1", aud: "panel" as const };
 
 describe("access tokens", () => {
   it("round-trips the claims", () => {
@@ -16,7 +16,7 @@ describe("access tokens", () => {
     expect(verifyAccessToken(undefined, "panel")).toBeNull();
     expect(verifyAccessToken("not.a.token", "panel")).toBeNull();
     const [h, p, s] = signAccessToken(claims).split(".");
-    const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(p, "base64url").toString()), role: "ADMIN" })).toString("base64url");
+    const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(p, "base64url").toString()), sub: "someone-else" })).toString("base64url");
     expect(verifyAccessToken(`${h}.${forged}.${s}`, "panel")).toBeNull();
   });
 
@@ -33,7 +33,7 @@ describe("access tokens", () => {
   });
 
   it("never accepts a buyer token as a panel token, or the other way round", () => {
-    const buyer = signAccessToken({ ...claims, aud: "buyer", role: "BUYER" });
+    const buyer = signAccessToken({ ...claims, aud: "buyer" });
     expect(verifyAccessToken(buyer, "panel")).toBeNull();
     expect(verifyAccessToken(buyer, "buyer")).toMatchObject({ aud: "buyer" });
     expect(verifyAccessToken(signAccessToken(claims), "buyer")).toBeNull();

@@ -1,3 +1,4 @@
+import { requireStaffPage } from "@/server/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/app/PageHeader";
@@ -25,6 +26,7 @@ const updatedAgo = (iso: string) => {
 const COLORS = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)", "var(--c7)", "var(--c8)"];
 
 export default async function MarketPage({ searchParams }: { searchParams: SP }) {
+  await requireStaffPage("market:view", "/admin/market");
   const raw = firstValues(await searchParams);
   const p = marketParamsSchema.parse(raw);
   const m = await getMarket(p);

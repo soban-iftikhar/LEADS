@@ -1,11 +1,12 @@
 import "server-only";
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
+import { needsSecondStep } from "@/server/access";
 import { currentAuth } from "@/server/auth/current";
 import type { Auth } from "@/server/auth/session";
 import { AppError } from "@/server/http/errors";
 import { isUuid } from "@/lib/ids";
-import { getMe, ownerOf } from "@/server/modules/account/service";
+import { getMe, isCustomerUser, ownerOf } from "@/server/modules/account/service";
 import type { Owner } from "@/server/modules/listings/service";
 import type { Me } from "@/types/api";
 
@@ -16,7 +17,7 @@ import type { Me } from "@/types/api";
 
 export type Viewer = { auth: Auth; me: Me; owner: Owner };
 
-const isCustomer = (auth: Auth) => !!auth.user.customer && (auth.user.role === "CUSTOMER_SELLER" || auth.user.role === "CUSTOMER_AGENCY");
+const isCustomer = (auth: Auth) => !!auth.user.customer && isCustomerUser(auth.user);
 
 /** The signed-in customer, or null (signed out, or an account that isn't a customer). */
 export const getViewer = cache(async (): Promise<Viewer | null> => {
@@ -65,8 +66,8 @@ const initialsOf = (name: string) =>
  */
 export async function requireAdmin(path = "/admin"): Promise<AdminViewer> {
   const auth = await currentAuth();
-  if (!auth || (auth.user.role === "ADMIN" && !auth.session.twoFactorPassed)) redirect(`/admin/login?next=${encodeURIComponent(path)}`);
-  if (auth.user.role !== "ADMIN") redirect("/dashboard");
+  if (!auth || needsSecondStep(auth)) redirect(`/admin/login?next=${encodeURIComponent(path)}`);
+  if (auth.user.kind !== "STAFF") redirect("/dashboard");
   const name = auth.user.fullName.trim() || auth.user.email;
   return { auth, admin: { id: auth.user.id, name, firstName: name.split(/\s+/)[0] ?? name, initials: initialsOf(name) } };
 }

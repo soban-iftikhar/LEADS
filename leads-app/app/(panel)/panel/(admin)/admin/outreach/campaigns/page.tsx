@@ -1,3 +1,4 @@
+import { requireStaffPage } from "@/server/access";
 import type { Metadata } from "next";
 import { KpiRow } from "@/components/ui/Kpi";
 import { toggleCampaignsAction } from "@/features/admin/campaigns/actions";
@@ -12,6 +13,7 @@ export const metadata: Metadata = { title: "Campaigns" };
 type SP = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function CampaignsPage({ searchParams }: { searchParams: SP }) {
+  await requireStaffPage("campaigns:view", "/admin/outreach/campaigns");
   const params = parseListParams(await searchParams);
   const [result, k] = await Promise.all([getCampaigns(params), getCampaignKpis()]);
   return (

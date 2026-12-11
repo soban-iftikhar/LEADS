@@ -11,7 +11,11 @@ import { countMyListings, type Owner } from "@/server/modules/listings/service";
 import { unreadCount } from "@/server/modules/notifications/service";
 import { hasActivePackage } from "@/server/modules/orders/service";
 import { maskPhone } from "@/lib/format";
-import type { Me, NotificationSettings } from "@/types/api";
+import type { CustomerKind, Me, NotificationSettings } from "@/types/api";
+
+
+/** Owners, agents and agencies: the panel's customers (DR-48). */
+export const isCustomerUser = (u: Pick<User, "kind">): u is Pick<User, "kind"> & { kind: CustomerKind } => u.kind === "OWNER" || u.kind === "AGENT" || u.kind === "AGENCY";
 
 export const DEFAULT_PREFS: NotificationSettings = { newLeadWhatsapp: true, dailySummary: true, listingUpdates: true, emailCopies: false, packageEnding: true };
 
@@ -20,14 +24,14 @@ type CustomerUser = User & { customer: Prisma.CustomerProfileGetPayload<{ includ
 /** The signed-in customer with their profile, or a 403 for accounts that aren't customers. */
 export async function customerById(id: string): Promise<CustomerUser> {
   const u = await prisma.user.findUnique({ where: { id }, include: { customer: { include: { region: { select: { slug: true } } } } } });
-  if (!u?.customer || (u.role !== "CUSTOMER_SELLER" && u.role !== "CUSTOMER_AGENCY")) throw new AppError(403, "This account can't use the customer app.");
+  if (!u?.customer || !isCustomerUser(u)) throw new AppError(403, "This account can't use the customer app.");
   return u as CustomerUser;
 }
 
 /** The listing owner as the listings service needs it. */
-export const ownerOf = (u: Pick<User, "id" | "phoneVerifiedAt"> & { customer: { kind: "SELLER" | "AGENCY" } | null }): Owner => ({
+export const ownerOf = (u: Pick<User, "id" | "kind" | "phoneVerifiedAt">): Owner => ({
   id: u.id,
-  kind: u.customer?.kind ?? "SELLER",
+  kind: isCustomerUser(u) ? u.kind : "OWNER",
   phoneVerified: !!u.phoneVerifiedAt,
 });
 
@@ -36,15 +40,15 @@ export async function getMe(userId: string): Promise<Me> {
   const [newLeads, unreadNotifications, listings] = await Promise.all([countNewLeads(u.id), unreadCount(u.id), countMyListings(u.id)]);
   const phone = revealPhone(u.phoneEnc);
   return {
-    user: { id: u.id, email: u.email, role: u.role as Me["user"]["role"], phoneMasked: phone ? maskPhone(phone) : null, emailVerified: !!u.emailVerifiedAt, phoneVerified: !!u.phoneVerifiedAt },
-    customer: { kind: u.customer.kind, displayName: u.customer.displayName, contactPerson: u.customer.contactPerson, initials: initialsOf(u.customer.displayName), city: u.customer.region?.slug ?? null },
+    user: { id: u.id, email: u.email, kind: u.kind as CustomerKind, phoneMasked: phone ? maskPhone(phone) : null, emailVerified: !!u.emailVerifiedAt, phoneVerified: !!u.phoneVerifiedAt },
+    customer: { kind: u.kind as CustomerKind, displayName: u.customer.displayName, contactPerson: u.customer.contactPerson, initials: initialsOf(u.customer.displayName), city: u.customer.region?.slug ?? null },
     counts: { newLeads, unreadNotifications, listings },
   };
 }
 
 export async function updateProfile(userId: string, patch: { displayName?: string; contactPerson?: string; email?: string; city?: string | null }): Promise<Me> {
   const u = await customerById(userId);
-  const agency = u.customer.kind === "AGENCY";
+  const agency = u.kind === "AGENCY";
   const emailChanged = !!patch.email && patch.email !== u.email;
   if (emailChanged && (await prisma.user.findUnique({ where: { email: patch.email }, select: { id: true } }))) {
     throw conflict("This email already has an account.", { email: "This email already has an account." });

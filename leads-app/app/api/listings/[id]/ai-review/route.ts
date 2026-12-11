@@ -5,7 +5,7 @@ import { aiReview } from "@/server/modules/listings/service";
 
 // POST /api/listings/:id/ai-review -> { available, suggestion: { description, category } | null }. Saves nothing.
 export const POST = route({
-  auth: "listing:update:own",
+  auth: "listings:update",
   limits: [{ key: "listing-ai", limit: 20, windowSeconds: 3600 }],
   handler: async ({ auth, params }) => ok(await aiReview(ownerOf(auth.user), String(params.id))),
 });

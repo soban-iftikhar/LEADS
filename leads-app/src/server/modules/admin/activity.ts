@@ -23,7 +23,7 @@ export async function listActivity(p: ListParams, take?: number): Promise<ListRe
     prisma.auditLog.count({ where: where(p) }),
   ]);
   // audit rows keep only the actor's id; names are looked up for this page
-  const actors = await prisma.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => (r.actorUserId ? [r.actorUserId] : [])))] } }, select: { id: true, fullName: true, role: true } });
+  const actors = await prisma.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => (r.actorUserId ? [r.actorUserId] : [])))] } }, select: { id: true, fullName: true } });
   return {
     total,
     counts: {},

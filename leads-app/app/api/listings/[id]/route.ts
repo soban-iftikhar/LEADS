@@ -5,11 +5,11 @@ import { patchListingSchema } from "@/server/modules/listings/schema";
 import { getMyListing, updateListing } from "@/server/modules/listings/service";
 
 // GET /api/listings/:id -> ListingDetail
-export const GET = route({ auth: "listing:read:own", handler: async ({ auth, params }) => ok(await getMyListing(ownerOf(auth.user), String(params.id))) });
+export const GET = route({ auth: "listings:view", handler: async ({ auth, params }) => ok(await getMyListing(ownerOf(auth.user), String(params.id))) });
 
 // PATCH /api/listings/:id ListingPatch -> ListingDetail
 export const PATCH = route({
-  auth: "listing:update:own",
+  auth: "listings:update",
   body: patchListingSchema,
   limits: [{ key: "listing-patch", limit: 600, windowSeconds: 3600 }],
   handler: async ({ auth, body, params }) => ok(await updateListing(ownerOf(auth.user), String(params.id), body)),

@@ -15,7 +15,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
   const status = FILTERS.includes(sp.status as ListingFilter) ? (sp.status as ListingFilter) : undefined;
   const { me, owner: viewer } = await requireCustomer("/listings");
   const { items, counts } = await listMyListings(viewer, { status, page: 1, pageSize: 100 });
-  const owner = me.customer.kind === "SELLER";
+  const owner = me.customer.kind === "OWNER";
   const action = counts.info + counts.rejected;
   const parts = [`${counts.live} live`, `${counts.review} under review`, `${action} need${action === 1 ? "s" : ""} action`];
   // the owner sees only what applies to their few listings ("1 live")

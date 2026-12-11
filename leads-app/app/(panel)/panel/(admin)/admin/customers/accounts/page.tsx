@@ -1,3 +1,4 @@
+import { requireStaffPage } from "@/server/access";
 import type { Metadata } from "next";
 import { KpiRow } from "@/components/ui/Kpi";
 import { toggleSuspensionAction } from "@/features/admin/accounts/actions";
@@ -12,6 +13,7 @@ export const metadata: Metadata = { title: "Accounts" };
 type SP = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function AccountsPage({ searchParams }: { searchParams: SP }) {
+  await requireStaffPage("users:view", "/admin/customers/accounts");
   const params = parseListParams(await searchParams);
   const [result, k] = await Promise.all([getAccounts(params), getAccountKpis()]);
   return (

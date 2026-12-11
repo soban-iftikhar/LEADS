@@ -7,7 +7,7 @@ import { Icon } from "@/components/ui/Icon";
 import { ApiError, completeGoogleSignup } from "@/lib/api";
 import { AuthInput, Banner, FieldError, shake, Spinner, Stepper } from "./parts";
 
-type Kind = "SELLER" | "AGENCY";
+type Kind = "OWNER" | "AGENCY";
 
 export function GoogleComplete({ email, name, initial }: { email: string; name: string; initial: Kind }) {
   const router = useRouter();
@@ -76,11 +76,11 @@ export function GoogleComplete({ email, name, initial }: { email: string; name: 
           onKeyDown={(e) => {
             if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
               e.preventDefault();
-              setKind((k) => (k === "SELLER" ? "AGENCY" : "SELLER"));
+              setKind((k) => (k === "OWNER" ? "AGENCY" : "OWNER"));
             }
           }}
         >
-          {card2("SELLER", "Owner", "I'm selling my own house or plot.")}
+          {card2("OWNER", "Owner", "I'm selling my own house or plot.")}
           {card2("AGENCY", "Agency", "We list many properties for clients.")}
         </div>
         <div className="fields">

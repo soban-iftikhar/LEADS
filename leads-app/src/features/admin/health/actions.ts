@@ -6,7 +6,7 @@ import { adminAction } from "@/server/modules/admin/action";
 import { markErrorFixed } from "@/server/modules/admin/health";
 import { refreshAdminViews } from "@/server/modules/admin/refresh";
 
-export const markFixedAction = adminAction(z.object({ id: z.uuid() }), async ({ id }, actor) => {
+export const markFixedAction = adminAction(z.object({ id: z.uuid() }), "settings:update", async ({ id }, actor) => {
   await markErrorFixed(actor, id);
   refreshAdminViews();
   return done("Marked fixed");

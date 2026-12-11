@@ -79,7 +79,7 @@ export default async function DashboardPage() {
   const { me, owner: viewer } = await requireCustomer("/dashboard");
   const now = new Date();
   if (me.counts.listings === 0) return <Welcome me={me} listings={[]} />;
-  const owner = me.customer.kind === "SELLER";
+  const owner = me.customer.kind === "OWNER";
   const title = `${greeting(now)}, ${firstName(me.customer.contactPerson ?? me.customer.displayName)}`;
   let data;
   try {

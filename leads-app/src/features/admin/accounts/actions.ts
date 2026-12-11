@@ -8,7 +8,7 @@ import { toggleSuspension } from "@/server/modules/admin/accounts";
 import { refreshAdminViews } from "@/server/modules/admin/refresh";
 
 /** Suspend / Reactivate. Undo runs it again, which flips it back. */
-export const toggleSuspensionAction = adminAction(z.object({ ids: z.array(z.uuid()).min(1).max(BULK_MAX) }), async ({ ids }, actor) => {
+export const toggleSuspensionAction = adminAction(z.object({ ids: z.array(z.uuid()).min(1).max(BULK_MAX) }), "users:update", async ({ ids }, actor) => {
   const r = await toggleSuspension(actor, ids);
   refreshAdminViews();
   if (!r.suspended && !r.reactivated) return failed("We couldn't find that account.");

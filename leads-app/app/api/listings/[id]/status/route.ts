@@ -6,7 +6,7 @@ import { applyOwnerAction } from "@/server/modules/listings/service";
 
 // POST /api/listings/:id/status { action: pause | resume | mark-sold } -> { status }
 export const POST = route({
-  auth: "listing:pause:own",
+  auth: "listings:update",
   body: listingActionSchema,
   handler: async ({ auth, body, params }) => ok(await applyOwnerAction(ownerOf(auth.user), String(params.id), body.action)),
 });

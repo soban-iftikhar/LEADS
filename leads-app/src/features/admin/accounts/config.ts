@@ -18,7 +18,7 @@ export const accountsConfig: ResourceConfig = {
     { value: "active", label: "Active" },
     { value: "suspended", label: "Suspended" },
   ],
-  filter: { label: "Type", options: [{ value: "agency", label: "Agency" }, { value: "owner", label: "Owner" }] },
+  filter: { label: "Type", options: [{ value: "agency", label: "Agency" }, { value: "agent", label: "Agent" }, { value: "owner", label: "Owner" }] },
   rowAction: {},
   emptyHint: "Customers appear here when they sign up.",
 };

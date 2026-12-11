@@ -7,7 +7,7 @@ const exportQuery = leadsQuerySchema.pick({ stage: true, listing: true, q: true 
 
 // GET /api/leads/export.csv?stage&listing&q -> text/csv, the same filters as GET /api/leads
 export const GET = route({
-  auth: "lead:read:own",
+  auth: "leads:view",
   query: exportQuery,
   limits: [{ key: "leads-export", limit: 20, windowSeconds: 3600 }],
   handler: async ({ auth, query }) =>

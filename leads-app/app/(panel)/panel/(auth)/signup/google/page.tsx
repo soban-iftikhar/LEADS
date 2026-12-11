@@ -13,5 +13,5 @@ export default async function GoogleSignupPage({ searchParams }: { searchParams:
   const g = unsign<GoogleClaims>((await cookies()).get(PENDING_COOKIE)?.value);
   if (!g) redirect("/signup");
   const { type } = await searchParams;
-  return <GoogleComplete email={g.email} name={g.name} initial={type === "agency" ? "AGENCY" : "SELLER"} />;
+  return <GoogleComplete email={g.email} name={g.name} initial={type === "agency" ? "AGENCY" : "OWNER"} />;
 }

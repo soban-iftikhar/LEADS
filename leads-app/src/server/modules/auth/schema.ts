@@ -24,8 +24,8 @@ export const phone = z
   })
   .refine((d) => /^03\d{9}$/.test(d), "Enter a 10-digit mobile number, like 300 1234567.");
 
-// Only customer kinds can sign up here. ADMIN is not a value anywhere in these schemas.
-export const customerKind = z.enum(["SELLER", "AGENCY"], { error: () => ({ message: "Pick Owner or Agency." }) });
+// Only customer kinds can sign up here. Staff are never a value anywhere in these schemas.
+export const customerKind = z.enum(["OWNER", "AGENT", "AGENCY"], { error: () => ({ message: "Pick Owner, Agent or Agency." }) });
 
 export const registerSchema = z
   .object({
@@ -40,7 +40,7 @@ export const registerSchema = z
     if (v.kind === "AGENCY" && (!v.contactPerson || v.contactPerson.length < 3)) {
       ctx.addIssue({ code: "custom", path: ["contactPerson"], message: "Please enter your full name." });
     }
-    if (v.kind === "SELLER" && v.displayName.length < 3) {
+    if (v.kind !== "AGENCY" && v.displayName.length < 3) {
       ctx.addIssue({ code: "custom", path: ["displayName"], message: "Please enter your full name." });
     }
   });

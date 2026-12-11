@@ -1,3 +1,4 @@
+import { requireStaffPage } from "@/server/access";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/app/PageHeader";
 import { Empty } from "@/components/ui/Empty";
@@ -11,6 +12,7 @@ export const metadata: Metadata = { title: "Site health" };
 type SP = Promise<{ device?: string }>;
 
 export default async function SiteHealthPage({ searchParams }: { searchParams: SP }) {
+  await requireStaffPage("settings:view", "/admin/settings/health");
   const device = (await searchParams).device === "desktop" ? "desktop" : "mobile";
   const [vitals, errors] = await Promise.all([getVitals(device), getErrorGroups()]);
   return (

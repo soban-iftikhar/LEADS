@@ -1,3 +1,4 @@
+import { requireStaffPage } from "@/server/access";
 import type { Metadata } from "next";
 import { KpiRow } from "@/components/ui/Kpi";
 import { ResourceTable } from "@/features/admin/resource-table/ResourceTable";
@@ -12,6 +13,7 @@ export const metadata: Metadata = { title: "Selection" };
 type SP = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function SelectionPage({ searchParams }: { searchParams: SP }) {
+  await requireStaffPage("selection:view", "/admin/properties/selection");
   const params = parseListParams(await searchParams);
   const [result, kpis, areas] = await Promise.all([getSelection(params), getSelectionKpis(), getAreaOptions()]);
   const config = { ...selectionConfig, filter: { label: "Area", options: areas } };

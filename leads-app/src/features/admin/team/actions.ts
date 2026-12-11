@@ -8,7 +8,7 @@ import { refreshAdminViews } from "@/server/modules/admin/refresh";
 import { saveTeamMember, toggleTeam } from "@/server/modules/admin/team";
 import { teamSchema } from "./schema";
 
-export const saveTeamAction = adminAction(teamSchema, async (input, actor) => {
+export const saveTeamAction = adminAction(teamSchema, (i) => (i.id ? "users:update" : "users:create"), async (input, actor) => {
   if (!input.id && !input.email) return failed("Please check the highlighted fields.", { email: "Email is needed" });
   const invite = await saveTeamMember(actor, input);
   refreshAdminViews();
@@ -26,7 +26,7 @@ export const saveTeamAction = adminAction(teamSchema, async (input, actor) => {
 });
 
 /** Deactivate / Reactivate. Undo runs it again. */
-export const toggleTeamAction = adminAction(z.object({ ids: z.array(z.uuid()).min(1).max(BULK_MAX) }), async ({ ids }, actor) => {
+export const toggleTeamAction = adminAction(z.object({ ids: z.array(z.uuid()).min(1).max(BULK_MAX) }), "users:update", async ({ ids }, actor) => {
   const r = await toggleTeam(actor, ids);
   refreshAdminViews();
   if (!r.off && !r.on) return failed("We couldn't find that person.");

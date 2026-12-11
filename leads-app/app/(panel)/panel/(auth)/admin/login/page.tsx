@@ -11,8 +11,8 @@ type SP = Promise<{ next?: string }>;
 export default async function AdminLoginPage({ searchParams }: { searchParams: SP }) {
   const next = safeNext((await searchParams).next, "/admin");
   const auth = await currentAuth();
-  if (auth?.user.role === "ADMIN" && auth.session.twoFactorPassed) redirect(next);
+  if (auth?.user.kind === "STAFF" && auth.session.twoFactorPassed) redirect(next);
   // password already accepted in this browser: go straight to the code
-  const startAt = auth?.user.role === "ADMIN" ? "code" : "password";
+  const startAt = auth?.user.kind === "STAFF" ? "code" : "password";
   return <AdminLoginForm next={next} startAt={startAt} />;
 }

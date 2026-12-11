@@ -2,7 +2,8 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import type { z } from "zod";
 import { authFromRequest } from "@/server/auth/current";
-import { can, needsVerifiedEmail, type Permission } from "@/server/auth/permissions";
+import { can, parsePermission, type Permission } from "@/lib/access/modules";
+import { grantsFor, needsSecondStep } from "@/server/access";
 import type { Auth } from "@/server/auth/session";
 import type { Audience } from "@/server/auth/tokens";
 import { SITES, siteOrigin } from "@/lib/sites";
@@ -64,7 +65,7 @@ export function route<A extends AuthMode, BS extends z.ZodType | undefined = und
       for (const l of opts.limits ?? []) await limit(`${l.key}:ip:${ip}`, l.limit, l.windowSeconds);
 
       const auth = await authFromRequest(request, opts.audience ?? "panel");
-      if (opts.auth !== "public") authorize(auth, opts.auth);
+      if (opts.auth !== "public") await authorize(auth, opts.auth, opts.audience ?? "panel");
 
       const body = opts.body ? await parseBody(request, opts.body, opts.maxBodyBytes) : undefined;
       const query = opts.query ? parse(opts.query, Object.fromEntries(request.nextUrl.searchParams)) : undefined;
@@ -80,12 +81,19 @@ export function route<A extends AuthMode, BS extends z.ZodType | undefined = und
   };
 }
 
-function authorize(auth: Auth | null, mode: Exclude<AuthMode, "public">): asserts auth is Auth {
+/**
+ * Session, audience and permission (DR-46, DR-47). Panel endpoints name a module permission;
+ * buyer endpoints use "session". Account housekeeping (profile) works before the email is
+ * confirmed, so the code screen can change it; everything else needs a confirmed email.
+ */
+async function authorize(auth: Auth | null, mode: Exclude<AuthMode, "public">, audience: Audience): Promise<void> {
   if (!auth) throw unauthenticated();
-  if (auth.user.role === "ADMIN" && !auth.session.twoFactorPassed) throw new AppError(401, "Finish two-step sign-in first.");
+  if (audience === "buyer") return;
+  if (needsSecondStep(auth)) throw new AppError(401, "Finish two-step sign-in first.");
   if (mode === "session") return;
-  if (!can(auth.user.role, mode)) throw forbidden();
-  if (needsVerifiedEmail(mode) && !auth.user.emailVerifiedAt) throw new AppError(403, "Confirm your email first.", { requiresEmailVerification: "true" });
+  const [module, action] = parsePermission(mode);
+  if (!can(await grantsFor(auth.user), module, action)) throw forbidden();
+  if (module !== "profile" && !auth.user.emailVerifiedAt) throw new AppError(403, "Confirm your email first.", { requiresEmailVerification: "true" });
 }
 
 export function toErrorResponse(e: unknown): NextResponse {

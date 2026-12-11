@@ -6,7 +6,7 @@ import { refreshAdminViews } from "@/server/modules/admin/refresh";
 import { saveTemplate } from "@/server/modules/admin/templates";
 import { templateSchema } from "./schema";
 
-export const saveTemplateAction = adminAction(templateSchema, async (input, actor) => {
+export const saveTemplateAction = adminAction(templateSchema, "campaigns:update", async (input, actor) => {
   const r = await saveTemplate(actor, input);
   refreshAdminViews();
   return done(r.created ? "Template added" : "Template saved");

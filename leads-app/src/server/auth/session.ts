@@ -29,27 +29,28 @@ export type Auth = { session: SessionWithUser; user: SessionWithUser["user"] };
 function usable(s: SessionWithUser | null, now = Date.now()): s is SessionWithUser {
   if (!s || s.revokedAt) return false;
   if (s.expiresAt.getTime() <= now || s.absoluteExpiresAt.getTime() <= now) return false;
-  if (s.user.status !== "ACTIVE") return false;
+  // pending agents and agencies may sign in to see that they are waiting (their grants are tiny)
+  if (s.user.status !== "ACTIVE" && s.user.status !== "PENDING_APPROVAL") return false;
   // sessions that started before the last password change are dead
   if (s.user.passwordChangedAt && s.createdAt < s.user.passwordChangedAt) return false;
   return true;
 }
 
 /** The site a user signs in to (DR-46): buyers on the buyer site, everyone else on the panel. */
-export const audienceOf = (user: Pick<User, "role">): Audience => (user.role === "BUYER" ? "buyer" : "panel");
+export const audienceOf = (user: Pick<User, "kind">): Audience => (user.kind === "BUYER" ? "buyer" : "panel");
 
-function issue(s: { id: string; remember: boolean; absoluteExpiresAt: Date }, user: Pick<User, "id" | "role">, refreshToken: string | null): IssuedTokens {
+function issue(s: { id: string; remember: boolean; absoluteExpiresAt: Date }, user: Pick<User, "id" | "kind">, refreshToken: string | null): IssuedTokens {
   const audience = audienceOf(user);
   return {
     audience,
-    accessToken: signAccessToken({ sub: user.id, sid: s.id, aud: audience, role: user.role }),
+    accessToken: signAccessToken({ sub: user.id, sid: s.id, aud: audience }),
     refreshToken,
     remember: s.remember,
     refreshMaxAgeSec: Math.max(0, Math.floor((s.absoluteExpiresAt.getTime() - Date.now()) / 1000)),
   };
 }
 
-export async function createSession(user: Pick<User, "id" | "role">, opts: { remember: boolean; userAgent?: string | null; ipHash?: string | null }): Promise<IssuedTokens> {
+export async function createSession(user: Pick<User, "id" | "kind">, opts: { remember: boolean; userAgent?: string | null; ipHash?: string | null }): Promise<IssuedTokens> {
   const refreshToken = newRefreshToken();
   const now = Date.now();
   const s = await prisma.session.create({
@@ -58,10 +59,10 @@ export async function createSession(user: Pick<User, "id" | "role">, opts: { rem
       tokenHash: sha256(refreshToken),
       remember: opts.remember,
       expiresAt: new Date(now + (opts.remember ? LIMITS.rememberIdleMs : LIMITS.shortIdleMs)),
-      absoluteExpiresAt: new Date(now + (user.role === "ADMIN" ? LIMITS.adminAbsoluteMs : LIMITS.absoluteMs)),
+      absoluteExpiresAt: new Date(now + (user.kind === "STAFF" ? LIMITS.adminAbsoluteMs : LIMITS.absoluteMs)),
       userAgent: opts.userAgent?.slice(0, 300) ?? null,
       ipHash: opts.ipHash ?? null,
-      twoFactorPassed: user.role !== "ADMIN",
+      twoFactorPassed: user.kind !== "STAFF",
     },
   });
   return issue(s, user, refreshToken);

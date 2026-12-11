@@ -54,11 +54,13 @@ Same card. Forgot: Email + "Send reset link" → always "If that email has an ac
 
 Reference files: `screens/ag-<key>.html` (Agency) and `screens/ow-<key>.html` (Owner); keys: welcome, overview, leads, lead, report, listings, add, status, packages, buy, checkout, paid, notifications, settings. Navigation and motion: `prototype/`.
 
-### C0. Agency vs Owner — the only differences
+### C0. Agent / Agency vs Owner — the only differences
+
+Agents behave like agencies in the table below (they list for other people); only the labels differ ("Agent" vs "Agency"). Agency profiles also carry office address, office phone and office hours, shown at the bottom of the profile form. New agents and agencies see a "Waiting for approval" screen (profile and notifications only) until staff approve them.
 
 | Screen | Agency | Owner |
 |---|---|---|
-| Rail footer / header breadcrumb | agency name · "Agency" | person's name · "Owner" |
+| Rail footer / header breadcrumb | agency name · "Agency" (agent: person's name · "Agent") | person's name · "Owner" |
 | Overview hero | totals across all active packages + one row per package | the single package + Started / Day N of 60 / Ends |
 | Overview bottom | "Your listings" table | "Your property" card |
 | Leads table | has a Listing column + "All listings" filter | no Listing column, no listing filter |

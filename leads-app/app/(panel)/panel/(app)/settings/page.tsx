@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Settings", robots: { index: false } 
 
 export default async function SettingsPage() {
   const { me } = await requireCustomer("/settings");
-  const owner = me.customer.kind === "SELLER";
+  const owner = me.customer.kind === "OWNER";
   const [prefs, regions] = await Promise.all([getPrefs(me.user.id), owner ? activeRegions() : []]);
   return <SettingsView me={me} prefs={prefs} regions={regions} />;
 }

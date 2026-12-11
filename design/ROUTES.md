@@ -34,9 +34,9 @@ One Next.js app serves three sites; `proxy.ts` picks the site from the Host head
 |---|---|---|---|---|---|
 | 1 | sell `/` | `app/(sell)/sell/page.tsx` | `screens/landing.html` | public | Seller landing. Log in / sign-up buttons go to the panel (`siteUrl("panel", …)`); this site never sees the panel cookie. |
 | 2 | sell `/[city]/[area]` | `app/(sell)/sell/[city]/[area]/page.tsx` | landing sections | public | SEO area pages, e.g. `sell.leads.pk/islamabad/g-13`. `area` = `Locality.slug`. 404 if unknown. |
-| 2a | panel `/` | `app/(panel)/panel/page.tsx` | — | — | Redirect: signed out → `/login`, staff → `/admin`, others → `/dashboard`. |
+| 2a | panel `/` | `app/(panel)/panel/page.tsx` | — | — | Redirect: signed out → `/login`; staff → the first panel module they hold (`homeFor(grants)`), or a "No access yet" page when they hold none; owners, agents and agencies → `/dashboard`. |
 | 3 | `/login` | `app/(auth)/login/page.tsx` | `screens/auth-login.html` | guest only | Email + password. Signed-in → `/dashboard`. Query: `next`, `reset=done`, `verified=email`. |
-| 4 | `/signup` | `app/(auth)/signup/page.tsx` | `screens/auth-signup-type.html` | guest only | Step 1: Owner or Agency. Query `type=seller|agency` preselects. |
+| 4 | `/signup` | `app/(auth)/signup/page.tsx` | `screens/auth-signup-type.html` | guest only | Step 1: Owner, Agent or Agency. Query `type=owner|agent|agency` preselects. Agents and agencies start `PENDING_APPROVAL` until staff approve them. |
 | 5 | `/signup/details` | `app/(auth)/signup/details/page.tsx` | `screens/auth-signup-details.html` | guest only | Step 2. Requires `type` query; missing → `/signup`. |
 | 6 | `/signup/verify` | `app/(auth)/signup/verify/page.tsx` | `screens/auth-verify.html` | signed in, phone NOT verified | Step 3: 6-digit WhatsApp code. Verified → `/dashboard`. |
 | 7 | `/forgot-password` | `app/(auth)/forgot-password/page.tsx` | (auth card, 1 email field) | guest only | Always shows "If that email exists, we sent a link." |
@@ -58,13 +58,15 @@ One Next.js app serves three sites; `proxy.ts` picks the site from the Host head
 | 23 | `/settings` | `app/(app)/settings/page.tsx` | `screens/ag-settings.html` | customer | Single page, sections anchored: `#profile`, `#notifications`, `#password`, `#account`. |
 | 24 | `/property/[slug]` | buyer side | — | public | **Reserved** (buyer catalog, not in this handoff). Our WhatsApp messages link here. |
 | 25 | `/f/[token]` | buyer side | — | public | **Reserved** buyer interest / prospect form (`FormLink`, raw token in URL). Not in this handoff. |
-| 26 | `/admin/*` | admin | — | ADMIN | **Reserved**, separate handoff. |
+| 26 | `/admin/*` | `app/(panel)/panel/(admin)/admin/` | admin screens | staff + module permission | Each page calls `requireStaffPage("<module>:<action>", path)`: signed out → `/login`, before the second step → `/admin/login`, missing the permission → panel `/`. Lists of other people's rows need `viewAll`. |
 
 Rows 3–23 live on the panel host, under `app/(panel)/panel/`: `(auth)` has the auth header (logo, "Back to site", lamp), `(app)` has the left rail + slim header + page transition + mobile tab bar + Ghar, `(admin)` the staff console. The seller pages (rows 1–2) are in `app/(sell)/sell/` with the marketing header/footer.
 
 `proxy.ts` sends panel page loads without a valid panel access token through `/api/auth/refresh?next=<path>` for: `/admin` (not `/admin/login`), `/dashboard`, `/leads`, `/listings`, `/packages`, `/checkout`, `/notifications`, `/settings`, `/verify-phone`, `/signup/verify`.
 
 ## 3. App navigation (left rail + mobile tab bar)
+
+The rail is built from the user's permissions (`navFor(grants)` in `src/features/admin/shell/nav.ts` for staff; the customer rail below for owners, agents and agencies). An item shows only when the user holds the same permission its page checks, so a link never leads to a denied page. Staff with no module at all see "No access yet".
 
 | Rail item (icon) | Label | Href | Active when path starts with | Badge |
 |---|---|---|---|---|

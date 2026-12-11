@@ -1,7 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
-import type { Role } from "@prisma/client";
 import { env } from "@/server/env";
 
 /**
@@ -21,10 +20,10 @@ const ISSUER = "leads";
 export const AUDIENCES = ["panel", "buyer"] as const;
 export type Audience = (typeof AUDIENCES)[number];
 
-export type AccessClaims = { sub: string; sid: string; aud: Audience; role: Role };
+export type AccessClaims = { sub: string; sid: string; aud: Audience };
 
 export function signAccessToken(claims: AccessClaims): string {
-  return jwt.sign({ sid: claims.sid, role: claims.role }, env().JWT_SECRET, {
+  return jwt.sign({ sid: claims.sid }, env().JWT_SECRET, {
     algorithm: "HS256",
     subject: claims.sub,
     issuer: ISSUER,
@@ -40,8 +39,8 @@ export function verifyAccessToken(token: string | undefined | null, aud: Audienc
   if (!token || token.length > 2048) return null;
   try {
     const p = jwt.verify(token, env().JWT_SECRET, { algorithms: ["HS256"], issuer: ISSUER, audience: aud });
-    if (typeof p === "string" || typeof p.sub !== "string" || typeof p.sid !== "string" || typeof p.role !== "string" || typeof p.exp !== "number") return null;
-    return { sub: p.sub, sid: p.sid, aud, role: p.role as Role, exp: p.exp };
+    if (typeof p === "string" || typeof p.sub !== "string" || typeof p.sid !== "string" || typeof p.exp !== "number") return null;
+    return { sub: p.sub, sid: p.sid, aud, exp: p.exp };
   } catch {
     return null;
   }

@@ -11,13 +11,15 @@ Frozen contract. The UI calls exactly these endpoints with exactly these shapes.
 - Envelope (already in `src/server/http/response.ts`):
   - success → `{ "success": true, "data": <payload> }`
   - error → `{ "success": false, "message": "<human sentence>", "errors": { "<field>": "<message>" } | null }`
-- Status codes: `200` ok · `201` created · `204` no body · `400` bad input shape · `401` not signed in · `403` signed in but not allowed (role) · `404` not found **or not yours** · `409` conflict (duplicate / wrong state) · `422` validation (field errors in `errors`) · `429` rate limited (`Retry-After` header) · `500`.
+- Status codes: `200` ok · `201` created · `204` no body · `400` bad input shape · `401` not signed in · `403` signed in but missing the permission · `404` not found **or not yours** · `409` conflict (duplicate / wrong state) · `422` validation (field errors in `errors`) · `429` rate limited (`Retry-After` header) · `500`.
 - Money: PKR integers. `BigInt` columns are sent as **strings** (`"31000000"`). UI formats with `formatPkr()` → `"3.1 Cr"`, `"85 Lac"`, `"PKR 2,40,00,000"` (see SCREENS.md §0).
 - Dates: ISO 8601 UTC strings. UI shows `Asia/Karachi`.
 - Phones: send/receive `"03001234567"` (11 digits, local) on inputs; responses give `phone` as `"+923001234567"` (only to the owner of the lead) and `phoneMasked` `"+92 300 •••4567"` where full access isn't allowed.
 - Lists: `?page=1&pageSize=20` (max 100). Response `{ items, total, page, pageSize }` (+ `counts` where noted).
 - Validation: zod schemas in `src/server/modules/<module>/schema.ts`, shared with the client forms (same messages).
-- Every mutating route is rate limited and writes an `AuditLog` row.
+- Every mutating route is rate limited and writes an `ops.audit_log` row.
+- Permissions (panel): each user has per-module action grants (`user_permissions`, see PORTALS_AND_ACCESS.md §3). Every panel endpoint names one `module:action` (e.g. `leads:view`, `listings:approve`); missing it → `403`. `viewAll` widens a list from the caller's own rows to everyone's; without it, other people's rows are `404`. Owners, agents and agencies can never hold `viewAll` or staff-only modules. The super admin holds everything and is never listed or counted.
+- Account state: `PENDING_APPROVAL` (new agents/agencies) may sign in but only reach `profile` and `notifications`; `SUSPENDED` (shown as "Disabled") cannot sign in.
 
 ## 1. Enums → UI labels (single mapping, `src/lib/labels.ts`)
 
@@ -64,9 +66,9 @@ Frozen contract. The UI calls exactly these endpoints with exactly these shapes.
 ```ts
 type Pkr = string;                       // BigInt as string
 type Me = {
-  user: { id: string; email: string; role: 'CUSTOMER_SELLER'|'CUSTOMER_AGENCY'; phoneMasked: string | null;
+  user: { id: string; email: string; kind: 'OWNER'|'AGENT'|'AGENCY'|'STAFF'; phoneMasked: string | null;
           emailVerified: boolean; phoneVerified: boolean };
-  customer: { kind: 'SELLER'|'AGENCY'; displayName: string; contactPerson: string | null; initials: string };
+  customer: { kind: 'OWNER'|'AGENT'|'AGENCY'; displayName: string; contactPerson: string | null; initials: string };
   counts: { newLeads: number; unreadNotifications: number; listings: number };
 };
 type ListingCard = {
@@ -156,7 +158,7 @@ The hero marker position = `totals.expectedByToday / totals.bought`. Pace text: 
 | Method & path | Query / body | 2xx data | Errors | Used by |
 |---|---|---|---|---|
 | `GET /api/listings/mine` (replaces `/api/listings/seller`) | `status=live|review|info|rejected|draft|paused|sold`, `page`, `pageSize` | `{ items: ListingCard[], total, counts: { all, live, review, info, rejected, draft, paused, sold } }` | — | /listings, /dashboard, /packages/buy |
-| `POST /api/listings` | `{ category }` (rest optional) | `201 { id }` status DRAFT, source SELF_POSTED or AGENCY_POSTED by role | `422` | /listings/new |
+| `POST /api/listings` | `{ category }` (rest optional) | `201 { id }` status DRAFT, source SELF_POSTED for owners, AGENCY_POSTED for agents and agencies | `422` | /listings/new |
 | `GET /api/listings/[id]` | — | `ListingCard & { description, bedrooms, bathrooms, addressText, amenities, images: { id, url, position }[], documents: { id, kind, fileName, uploadedAt }[], quality: { checks: QualityCheck[], passed, total }, benchmark: { minPkr, maxPkr, sampleSize } | null, reviews: { decision, note, createdAt }[], timeline: { status, at }[] }` | `404` | edit form, status page |
 | `PATCH /api/listings/[id]` | any editable field: `title, category, sizeValue, sizeUnit, bedrooms, bathrooms, pricePkr, regionId, localityId, addressText, description, amenities`, and for agencies `ownerName` | updated listing + fresh `quality` | `409` if UNDER_REVIEW or SOLD · `422` | autosave |
 | `POST /api/listings/[id]/submit` | — | `200` status → UNDER_REVIEW | `422 { errors: { checks: QualityCheck[] } }` when any check fails | Submit for review |
