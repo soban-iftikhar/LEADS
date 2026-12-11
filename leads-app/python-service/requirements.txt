@@ -27,10 +27,13 @@ iniconfig==2.3.1
 itemadapter==0.13.1
 itemloaders==1.4.0
 jmespath==1.1.0
+joblib==1.6.0
 kombu==5.4.2
 legacy-cgi==2.6.4
 lxml==6.1.1
+numpy==2.5.5
 packaging==26.2
+pandas==3.1.2
 parsel==1.11.0
 pillow==12.3.0
 plantuml==0.3.0
@@ -59,6 +62,7 @@ queuelib==1.9.0
 redis==5.2.1
 requests-file==3.0.1
 requests==2.32.3
+scikit-learn==1.9.1
 scrapy-impersonate==1.4.1
 Scrapy==2.11.2
 service-identity==24.1.0

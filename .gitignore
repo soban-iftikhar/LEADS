@@ -8,3 +8,7 @@ docs/
 
 # Design handoff (local only)
 leads-design/
+
+# Trained models and evaluation reports (python-service/leads/ml)
+leads-app/python-service/models/
+leads-app/python-service/reports/

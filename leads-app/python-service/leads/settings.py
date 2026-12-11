@@ -56,6 +56,12 @@ class Settings(BaseSettings):
     scraper_block_retries: int = Field(default=3, ge=0, le=10)
     scraper_block_backoff_seconds: float = Field(default=20.0, ge=0)
 
+    # Exit tracker (leads.lifecycle): stale active listings re-checked per portal per run.
+    exit_check_per_platform: int = Field(default=400, ge=1, le=5000)
+    exit_check_hour: int = Field(default=14, ge=0, le=23)
+    # Trained model files (leads.ml). Mount a volume here in production.
+    ml_model_dir: Path = SERVICE_DIR / "models"
+
     @property
     def scraper_proxy_pool(self) -> list[str]:
         return [p.strip() for p in self.scraper_proxy_urls.split(",") if p.strip()]
