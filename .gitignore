@@ -8,3 +8,6 @@ docs/
 
 # Design handoff (local only)
 leads-design/
+
+# Third-party reference manuals (not ours to publish)
+design/*.pdf
