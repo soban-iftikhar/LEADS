@@ -6,7 +6,7 @@ import { reorderPhotos } from "@/server/modules/listings/service";
 
 // PATCH /api/listings/:id/images/order { ids } -> 204 (every photo id, in the new order)
 export const PATCH = route({
-  auth: "listing:update:own",
+  auth: "listings:update",
   body: reorderImagesSchema,
   handler: async ({ auth, body, params }) => {
     await reorderPhotos(ownerOf(auth.user), String(params.id), body.ids);

@@ -212,7 +212,11 @@ model User {
   email             String              @unique // stored lowercased
   fullName          String              @map("full_name")
   passwordHash      String              @map("password_hash") // bcrypt cost 12; random unusable hash when no password is set
-  role              Role
+  kind              UserKind
+  // the hidden super admin (DR-48): seeded from env, never listed, counted, edited or disabled
+  isSuperAdmin      Boolean             @default(false) @map("is_super_admin")
+  // bumped whenever this user's permissions change, so stale access tokens re-read them (DR-47)
+  permVersion       Int                 @default(1) @map("perm_version")
   status            UserStatus          @default(ACTIVE)
   emailVerifiedAt   DateTime?           @map("email_verified_at") @db.Timestamptz(6)
   phoneHash         String?             @unique @map("phone_hash")
@@ -228,7 +232,6 @@ model User {
   suspendedReason   String?             @map("suspended_reason") // admins only
   deletedAt         DateTime?           @map("deleted_at") @db.Timestamptz(6) // PII anonymised on delete
   deactivatedAt     DateTime?           @map("deactivated_at") @db.Timestamptz(6) // admin team member switched off (never deleted)
-  adminRole         String?             @map("admin_role") // SUPER_ADMIN | REVIEWER | OPERATOR (role = ADMIN only)
   totpSecretEnc     String?             @map("totp_secret_enc") // AES-256-GCM with TOTP_ENC_KEY
   totpEnabledAt     DateTime?           @map("totp_enabled_at") @db.Timestamptz(6)
   createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -244,25 +247,44 @@ model User {
   orders            Order[]
   leads             Lead[]
   notifications     Notification[]
+  permissions       UserPermission[]
 
   @@map("users")
   @@schema("app")
 }
 
-enum Role {
-  CUSTOMER_SELLER
-  CUSTOMER_AGENCY
+// Who an account is (DR-48). BUYER signs in on the buyer site; the rest use the panel.
+enum UserKind {
   BUYER
-  ADMIN
+  OWNER
+  AGENT
+  AGENCY
+  STAFF
 
   @@schema("app")
 }
 
 enum UserStatus {
   ACTIVE
-  SUSPENDED
+  PENDING_APPROVAL // agents and agencies until an admin checks their details (DR-48)
+  SUSPENDED // shown as "Disabled" in the panel
   DELETED
 
+  @@schema("app")
+}
+
+// Per-user panel permissions (DR-47), like the TurkRealtors permissions modal: one row per module
+// that is switched on, with the actions allowed inside it. Module and action names are the keys in
+// src/lib/access/modules.ts (CHECK constraints keep them honest).
+model UserPermission {
+  userId    String   @map("user_id") @db.Uuid
+  module    String
+  actions   String[]
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, module])
+  @@map("user_permissions")
   @@schema("app")
 }
 
@@ -350,9 +372,12 @@ model RecoveryCode {
 
 model CustomerProfile {
   userId            String       @id @map("user_id") @db.Uuid
-  kind              CustomerKind
   displayName       String       @map("display_name") // person or agency name
   contactPerson     String?      @map("contact_person") // agency only
+  // agency details (DR-48), checked by an admin before approval
+  officeAddress     String?      @map("office_address")
+  officePhoneEnc    String?      @map("office_phone_enc") // AES-GCM like users.phone_enc
+  officeHours       String?      @map("office_hours") // free text, e.g. "Mon–Sat 10:00–19:00"
   areas             String[] // locality ids
   propertyTypes     String[]     @map("property_types")
   // { newLeadWhatsapp, dailySummary, listingUpdates, emailCopies, packageEnding }; missing keys use the defaults in code
@@ -366,12 +391,6 @@ model CustomerProfile {
   @@schema("app")
 }
 
-enum CustomerKind {
-  SELLER
-  AGENCY
-
-  @@schema("app")
-}
 
 model BuyerProfile {
   userId         String   @id @map("user_id") @db.Uuid

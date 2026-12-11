@@ -8,7 +8,7 @@ import { DOCUMENT_MAX_BYTES, fileFrom } from "@/server/modules/listings/uploads"
 
 // POST /api/listings/:id/documents multipart { file, kind } -> 201 { document }. Replaces the previous one.
 export const POST = route({
-  auth: "listing:update:own",
+  auth: "listings:update",
   limits: [{ key: "listing-document", limit: 30, windowSeconds: 3600 }],
   handler: async ({ request, auth, params }) => {
     const { file, form } = await fileFrom(request, DOCUMENT_MAX_BYTES);

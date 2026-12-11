@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const prod = process.env.NODE_ENV === "production";
+const panelHost = new URL(process.env.NEXT_PUBLIC_PANEL_URL || "http://app.localhost:3000").hostname;
+const noIndex = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
 
 // SPEC_02 5.8: security headers on every response.
 const securityHeaders = [
@@ -21,9 +23,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      // the admin console is never indexed, whatever a page's metadata says
-      { source: "/admin", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
-      { source: "/admin/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      // the panel is never indexed, whatever a page's metadata says (DR-46)
+      { source: "/:path*", has: [{ type: "host", value: panelHost }], headers: noIndex },
     ];
   },
 };

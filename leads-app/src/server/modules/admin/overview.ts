@@ -66,7 +66,7 @@ async function paid(regionId: string | null, start: Date, end: Date): Promise<nu
 }
 
 const customerWhere = (regionId: string | null): Prisma.UserWhereInput => ({
-  role: { in: ["CUSTOMER_SELLER", "CUSTOMER_AGENCY"] },
+  kind: { in: ["OWNER", "AGENT", "AGENCY"] },
   status: { not: "DELETED" },
   ...(regionId ? { customer: { regionId } } : {}),
 });
@@ -105,8 +105,8 @@ async function moreNumbers(regionId: string | null, now: Date) {
   const where = customerWhere(regionId);
   const [customers, agencies, owners, suspended, live, waiting, found, contacts, campaigns, today] = await Promise.all([
     prisma.user.count({ where }),
-    prisma.user.count({ where: { ...where, role: "CUSTOMER_AGENCY" } }),
-    prisma.user.count({ where: { ...where, role: "CUSTOMER_SELLER" } }),
+    prisma.user.count({ where: { ...where, kind: { in: ["AGENT", "AGENCY"] } } }),
+    prisma.user.count({ where: { ...where, kind: "OWNER" } }),
     prisma.user.count({ where: { ...where, status: "SUSPENDED" } }),
     prisma.listing.count({ where: { ...notArchived(), ...city, status: "APPROVED" } }),
     prisma.listing.count({ where: { ...notArchived(), ...city, status: "UNDER_REVIEW" } }),

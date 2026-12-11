@@ -8,7 +8,7 @@ import { refreshAdminViews } from "@/server/modules/admin/refresh";
 import { inviteSellers } from "@/server/modules/admin/selection";
 
 /** Invite (New only): starts outreach to each property's seller. */
-export const inviteProperties = adminAction(z.object({ ids: z.array(z.uuid()).min(1).max(BULK_MAX) }), async ({ ids }, actor) => {
+export const inviteProperties = adminAction(z.object({ ids: z.array(z.uuid()).min(1).max(BULK_MAX) }), "selection:update", async ({ ids }, actor) => {
   const r = await inviteSellers(actor, ids);
   refreshAdminViews();
   if (!r.invited) return failed(r.noNumber ? "We don't have the seller's number for that property yet." : "Already invited.");

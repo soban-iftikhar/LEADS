@@ -60,7 +60,7 @@ export function cashbackChip(status: CashbackStatus, undelivered: number): Label
   return { label: "Cashback pending", tone: "review" };
 }
 
-export const CUSTOMER_KIND: Record<CustomerKind, string> = { SELLER: "Owner", AGENCY: "Agency" };
+export const CUSTOMER_KIND: Record<CustomerKind, string> = { OWNER: "Owner", AGENT: "Agent", AGENCY: "Agency" };
 
 export const REPORT_REASONS: { value: ReportReason; label: string }[] = [
   { value: "WRONG_NUMBER", label: "Wrong number" },

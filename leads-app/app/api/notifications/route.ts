@@ -5,7 +5,7 @@ import { listNotifications } from "@/server/modules/notifications/service";
 
 // GET /api/notifications?type=lead|listing|package&cursor -> { items, nextCursor, unread }
 export const GET = route({
-  auth: "notification:read:own",
+  auth: "notifications:view",
   query: z.object({ type: z.enum(["lead", "listing", "package"]).optional(), cursor: z.uuid().optional() }),
   handler: async ({ auth, query }) => ok(await listNotifications(auth.user.id, query)),
 });

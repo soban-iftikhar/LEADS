@@ -1,16 +1,7 @@
 import "server-only";
 import crypto from "node:crypto";
-import { Redis } from "ioredis";
-import { env } from "@/server/env";
+import { redis } from "@/server/redis";
 import { tooMany } from "./errors";
-
-let client: Redis | undefined;
-
-function redis(): Redis {
-  // Created on first use so importing this module never opens a connection (build, tests).
-  client ??= new Redis(env().REDIS_URL, { maxRetriesPerRequest: 2 });
-  return client;
-}
 
 /**
  * Sliding-window limit (never trusts caller-supplied headers; see client-ip.ts): at most `max` calls in any `windowSeconds` span.

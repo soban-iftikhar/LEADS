@@ -1,3 +1,5 @@
+import { siteOrigin } from "@/lib/sites";
+
 // Landing copy that is also published as structured data.
 
 /** `cities`: active regions from the config table. */
@@ -10,7 +12,7 @@ export const faqs = (cities: string[]) => [
   { q: "Which areas do you cover?", a: cities.length ? `${cities.join(" and ")} for now.` : "We are opening city by city. Ask us on WhatsApp." },
 ];
 
-const ORIGIN = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+const ORIGIN = siteOrigin("sell");
 
 /** `cities`: active regions from the config table. */
 export function orgJsonLd(cities: string[]) {

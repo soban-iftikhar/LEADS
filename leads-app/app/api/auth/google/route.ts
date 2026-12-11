@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { siteUrl } from "@/lib/sites";
 import { googleEnabled, OAUTH_COOKIE_OPTIONS, startAuth, STATE_COOKIE } from "@/server/auth/google";
 import { clientIp } from "@/server/http/client-ip";
 import { limit } from "@/server/http/rate-limit";
@@ -9,7 +10,7 @@ import { safeNext } from "@/lib/redirects";
 export async function GET(request: NextRequest) {
   try {
     await limit(`google:ip:${clientIp(request)}`, 30, 900);
-    if (!googleEnabled()) return NextResponse.redirect(new URL("/login?error=google", request.url));
+    if (!googleEnabled()) return NextResponse.redirect(siteUrl("panel", "/login?error=google"));
     const sp = request.nextUrl.searchParams;
     const type = sp.get("type") === "agency" ? "agency" : sp.get("type") === "seller" ? "seller" : null;
     const { url, cookie } = startAuth(type, safeNext(sp.get("next")));

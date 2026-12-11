@@ -1,6 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
-import { Redis } from "ioredis";
+import { redis } from "@/server/redis";
 import { open, seal } from "@/server/crypto/aead";
 import { env } from "@/server/env";
 import { base32, codeAt, DIGITS, STEP_SEC } from "./otp-math";
@@ -24,8 +24,6 @@ export function newTotpSecret(accountEmail: string): { secretEnc: string; uri: s
   return { secretEnc: seal(secret, key()), uri, secret };
 }
 
-let redis: Redis | undefined;
-
 /** True when `code` is valid now and was not used before. */
 export async function checkTotp(userId: string, secretEnc: string, code: string): Promise<boolean> {
   if (!/^\d{6}$/.test(code)) return false;
@@ -36,10 +34,9 @@ export async function checkTotp(userId: string, secretEnc: string, code: string)
     return crypto.timingSafeEqual(want, Buffer.from(code));
   });
   if (step === undefined) return false;
-  redis ??= new Redis(env().REDIS_URL, { maxRetriesPerRequest: 2 });
   const k = `totp:last:${userId}`;
-  const last = Number((await redis.get(k)) ?? -1);
+  const last = Number((await redis().get(k)) ?? -1);
   if (step <= last) return false;
-  await redis.set(k, String(step), "EX", STEP_SEC * 4);
+  await redis().set(k, String(step), "EX", STEP_SEC * 4);
   return true;
 }

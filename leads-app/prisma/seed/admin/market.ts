@@ -99,7 +99,7 @@ async function seedBuyers({ prisma, now }: SeedContext, loc: Loc, a: Area) {
     const lastLoginAt = new Date(now.getTime() - (i % 20) * DAY_MS);
     const user = await prisma.user.upsert({
       where: { email },
-      create: { email, fullName: `Buyer ${loc.name} ${i + 1}`, role: "BUYER", passwordHash, lastLoginAt },
+      create: { email, fullName: `Buyer ${loc.name} ${i + 1}`, kind: "BUYER", passwordHash, lastLoginAt },
       update: { status: "ACTIVE", lastLoginAt },
     });
     await prisma.buyerProfile.upsert({ where: { userId: user.id }, create: { userId: user.id, name: user.fullName, preferredAreas: [loc.id] }, update: { preferredAreas: [loc.id] } });

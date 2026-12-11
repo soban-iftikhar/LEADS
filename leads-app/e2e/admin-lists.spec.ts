@@ -1,3 +1,4 @@
+import { SITE } from "../playwright.config";
 import { expect, type Page, test } from "@playwright/test";
 import { loginAsAdmin } from "./helpers";
 
@@ -348,9 +349,9 @@ test.describe("admin lists: crawlers and settings", () => {
   });
 
   test("telemetry: a browser error reaches the server", async ({ request }) => {
-    const res = await request.post("/api/telemetry/errors", { data: { errors: [{ message: `e2e probe ${Date.now()}`, path: "/probe" }] }, headers: { Origin: "http://localhost:3000" } });
+    const res = await request.post("/api/telemetry/errors", { data: { errors: [{ message: `e2e probe ${Date.now()}`, path: "/probe" }] }, headers: { Origin: SITE.panel } });
     expect(res.status()).toBe(204);
-    const bad = await request.post("/api/telemetry/vitals", { data: { vitals: [{ name: "XYZ", value: 1, path: "/", device: "mobile" }] }, headers: { Origin: "http://localhost:3000" } });
+    const bad = await request.post("/api/telemetry/vitals", { data: { vitals: [{ name: "XYZ", value: 1, path: "/", device: "mobile" }] }, headers: { Origin: SITE.panel } });
     expect(bad.status()).toBe(422);
   });
 

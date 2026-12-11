@@ -1,3 +1,5 @@
+import type { Permission } from "@/lib/access/modules";
+import { actorOf, assertCan } from "@/server/access";
 import { notFound } from "@/server/http/errors";
 import { route } from "@/server/http/route";
 import { cellText, csvLine } from "@/lib/admin/csv";
@@ -41,33 +43,37 @@ import { selectionConfig } from "@/features/admin/selection/config";
 import { getSelection } from "@/features/admin/selection/queries";
 
 // Lists that can be downloaded: the same config and query the screen uses.
-const EXPORTS: Record<string, { config: ResourceConfig; list: ListFn }> = {
-  selection: { config: selectionConfig, list: getSelection },
-  areas: { config: areasConfig, list: getAreas },
-  review: { config: reviewConfig, list: getReviewQueue },
-  listings: { config: listingsConfig, list: getListings },
-  campaigns: { config: campaignsConfig, list: getCampaigns },
-  templates: { config: templatesConfig, list: getTemplates },
-  contacts: { config: contactsConfig, list: getContacts },
-  leads: { config: leadsConfig, list: getLeads },
-  reports: { config: reportsConfig, list: getReports },
-  accounts: { config: accountsConfig, list: getAccounts },
-  orders: { config: ordersConfig, list: getOrders },
-  payments: { config: paymentsConfig, list: getPayments },
-  sources: { config: sourcesConfig, list: getSources },
-  schedules: { config: schedulesConfig, list: getSchedules },
-  packages: { config: packagesConfig, list: getPackages },
-  keys: { config: apiKeysConfig, list: getApiKeys },
-  team: { config: teamConfig, list: (p, take) => getTeam(p, "", take) },
-  activity: { config: activityConfig, list: getActivity },
+// Each one needs its module's permission; lists that hold every customer's rows need "view all".
+const EXPORTS: Record<string, { config: ResourceConfig; perm: Permission; list: ListFn }> = {
+  selection: { config: selectionConfig, perm: "selection:view", list: getSelection },
+  areas: { config: areasConfig, perm: "settings:view", list: getAreas },
+  review: { config: reviewConfig, perm: "listings:export", list: getReviewQueue },
+  listings: { config: listingsConfig, perm: "listings:export", list: getListings },
+  campaigns: { config: campaignsConfig, perm: "campaigns:view", list: getCampaigns },
+  templates: { config: templatesConfig, perm: "campaigns:view", list: getTemplates },
+  contacts: { config: contactsConfig, perm: "prospects:export", list: getContacts },
+  leads: { config: leadsConfig, perm: "leads:export", list: getLeads },
+  reports: { config: reportsConfig, perm: "reports:viewAll", list: getReports },
+  accounts: { config: accountsConfig, perm: "users:export", list: getAccounts },
+  orders: { config: ordersConfig, perm: "packages:export", list: getOrders },
+  payments: { config: paymentsConfig, perm: "packages:export", list: getPayments },
+  sources: { config: sourcesConfig, perm: "crawl:view", list: getSources },
+  schedules: { config: schedulesConfig, perm: "crawl:view", list: getSchedules },
+  packages: { config: packagesConfig, perm: "settings:view", list: getPackages },
+  keys: { config: apiKeysConfig, perm: "settings:view", list: getApiKeys },
+  team: { config: teamConfig, perm: "users:export", list: (p, take) => getTeam(p, "", take) },
+  activity: { config: activityConfig, perm: "audit:export", list: getActivity },
 };
 
 // GET /api/admin/export/<resource>?<same params as the screen> -> CSV, streamed page by page
-export const GET = route<"admin:access", undefined, undefined, { resource: string }>({
-  auth: "admin:access",
-  handler: async ({ request, params }) => {
+export const GET = route<"session", undefined, undefined, { resource: string }>({
+  auth: "session",
+  handler: async ({ request, params, auth }) => {
     const entry = Object.hasOwn(EXPORTS, params.resource) ? EXPORTS[params.resource] : undefined;
     if (!entry) throw notFound();
+    const actor = await actorOf(auth);
+    if (actor.kind !== "STAFF") throw notFound();
+    assertCan(actor, entry.perm);
     const { config, list } = entry;
     const base = parseListParams(Object.fromEntries(request.nextUrl.searchParams));
     const enc = new TextEncoder();

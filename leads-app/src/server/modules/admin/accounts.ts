@@ -11,12 +11,12 @@ import type { AdminActor } from "./guard";
  * archived from here: suspend stops sign-in and lead delivery, reactivate undoes it.
  */
 
-const customers: Prisma.UserWhereInput = { role: { in: ["CUSTOMER_SELLER", "CUSTOMER_AGENCY"] }, status: { not: "DELETED" } };
+const customers: Prisma.UserWhereInput = { kind: { in: ["OWNER", "AGENT", "AGENCY"] }, status: { not: "DELETED" } };
 
 const where = (p: ListParams, tab = p.tab): Prisma.UserWhereInput => ({
   ...customers,
   ...(tab === "active" ? { status: "ACTIVE" } : tab === "suspended" ? { status: "SUSPENDED" } : {}),
-  ...(p.filter === "agency" ? { role: "CUSTOMER_AGENCY" } : p.filter === "owner" ? { role: "CUSTOMER_SELLER" } : {}),
+  ...(p.filter === "agency" ? { kind: "AGENCY" } : p.filter === "agent" ? { kind: "AGENT" } : p.filter === "owner" ? { kind: "OWNER" } : {}),
   ...(p.q ? { OR: [{ fullName: { contains: p.q, mode: "insensitive" } }, { email: { contains: p.q, mode: "insensitive" } }, { customer: { displayName: { contains: p.q, mode: "insensitive" } } }] } : {}),
 });
 
@@ -37,7 +37,7 @@ export async function listAccounts(p: ListParams, take?: number): Promise<ListRe
         id: true,
         email: true,
         fullName: true,
-        role: true,
+        kind: true,
         status: true,
         customer: { select: { displayName: true, region: { select: { name: true } } } },
         _count: { select: { listings: { where: { archivedAt: null, status: { not: "DRAFT" } } }, leads: { where: { archivedAt: null } } } },
@@ -58,7 +58,7 @@ export async function listAccounts(p: ListParams, take?: number): Promise<ListRe
         id: r.id,
         cells: {
           customer: { a: name, b: [r.customer?.region?.name, r.email].filter(Boolean).join(" · ") },
-          type: r.role === "CUSTOMER_AGENCY" ? { label: "Agency", tone: "acc" } : { label: "Owner", tone: "neutral" },
+          type: r.kind === "OWNER" ? { label: "Owner", tone: "neutral" } : { label: r.kind === "AGENT" ? "Agent" : "Agency", tone: "acc" },
           listings: r._count.listings,
           leads: r._count.leads,
           spent: spent(r.id),
@@ -75,7 +75,7 @@ export async function listAccounts(p: ListParams, take?: number): Promise<ListRe
 export async function accountKpis() {
   const [all, agencies, suspended] = await Promise.all([
     prisma.user.count({ where: customers }),
-    prisma.user.count({ where: { ...customers, role: "CUSTOMER_AGENCY" } }),
+    prisma.user.count({ where: { ...customers, kind: { in: ["AGENT", "AGENCY"] } } }),
     prisma.user.count({ where: { ...customers, status: "SUSPENDED" } }),
   ]);
   return { all, agencies, suspended };

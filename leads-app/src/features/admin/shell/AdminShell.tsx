@@ -11,14 +11,14 @@ import { useRailCollapsed } from "@/lib/hooks/useRailCollapsed";
 import { ADMIN_RAIL_STORAGE_KEY } from "@/lib/theme";
 import { AdminHeader } from "./AdminHeader";
 import { AdminRail } from "./AdminRail";
-import type { AdminBadges } from "./nav";
+import type { AdminBadges, NavGroup } from "./nav";
 
 const COUNT_SELECTOR = ".kpi .v, .ms b, .ny b";
 
-type Props = { admin: { name: string; initials: string; role: string }; badges: AdminBadges; children: ReactNode };
+type Props = { admin: { name: string; initials: string; role: string }; badges: AdminBadges; nav: NavGroup[]; children: ReactNode };
 
 /** Floating dark rail with sub-menus, slim header, page transition. */
-export function AdminShell({ admin, badges, children }: Props) {
+export function AdminShell({ admin, badges, nav, children }: Props) {
   const router = useRouter();
   const { collapsed, toggle } = useRailCollapsed(ADMIN_RAIL_STORAGE_KEY);
   const { path, out, go, stage, onClickCapture } = usePageTransition({ countSelector: COUNT_SELECTOR, countMs: 900, leaveMs: 170 });
@@ -52,7 +52,7 @@ export function AdminShell({ admin, badges, children }: Props) {
 
   return (
     <div className={cx("shell", menuOpen && "mopen")} onClickCapture={onClickCapture}>
-      <AdminRail path={path} badges={badges} admin={admin} collapsed={collapsed} onToggle={toggle} onLogout={() => setAskLogout(true)} loggingOut={loggingOut} />
+      <AdminRail path={path} badges={badges} nav={nav} admin={admin} collapsed={collapsed} onToggle={toggle} onLogout={() => setAskLogout(true)} loggingOut={loggingOut} />
       <div className="rscrim" aria-hidden="true" onClick={() => setMenuOpen(false)} />
       <div className="main">
         <AdminHeader path={path} waiting={waiting} onMenu={() => setMenuOpen(true)} go={go} />

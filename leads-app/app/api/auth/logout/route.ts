@@ -1,4 +1,4 @@
-import { clearAuthCookies, REFRESH_COOKIE } from "@/server/auth/cookies";
+import { clearAuthCookies, cookieNames } from "@/server/auth/cookies";
 import { sessionIdForRefreshToken } from "@/server/auth/session";
 import { noContent } from "@/server/http/response";
 import { route } from "@/server/http/route";
@@ -9,11 +9,11 @@ import { logout } from "@/server/modules/auth/service";
 export const POST = route({
   auth: "public",
   handler: async ({ request, auth }) => {
-    const refresh = request.cookies.get(REFRESH_COOKIE)?.value;
+    const refresh = request.cookies.get(cookieNames("panel").refresh)?.value;
     const sessionId = auth?.session.id ?? (refresh ? (await sessionIdForRefreshToken(refresh))?.id : undefined);
     if (sessionId) await logout(sessionId);
     const res = noContent();
-    clearAuthCookies(res);
+    clearAuthCookies(res, "panel");
     return res;
   },
 });

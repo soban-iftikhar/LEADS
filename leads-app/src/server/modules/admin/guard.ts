@@ -1,18 +1,18 @@
 import "server-only";
 import { headers } from "next/headers";
-import { currentAuth } from "@/server/auth/current";
+import type { Permission } from "@/lib/access/modules";
+import { requirePermission } from "@/server/access";
 import { clientIp } from "@/server/http/client-ip";
-import { forbidden, unauthenticated } from "@/server/http/errors";
+import { forbidden } from "@/server/http/errors";
 
 export type AdminActor = { id: string; name: string; ip?: string };
 
 /**
- * The role check inside every admin server action. The layout already checked it, but an
- * action is its own HTTP endpoint and can be called without the page.
+ * The check inside every staff server action (DR-47): signed in, staff, second step done, and
+ * holding `permission`. The page already checked, but an action is its own HTTP endpoint.
  */
-export async function requireAdminActor(): Promise<AdminActor> {
-  const auth = await currentAuth();
-  if (!auth) throw unauthenticated("Your session ended. Sign in again.");
-  if (auth.user.role !== "ADMIN" || !auth.session.twoFactorPassed) throw forbidden();
-  return { id: auth.user.id, name: auth.user.fullName, ip: clientIp({ headers: await headers() }) };
+export async function requireAdminActor(permission: Permission): Promise<AdminActor> {
+  const actor = await requirePermission(permission);
+  if (actor.kind !== "STAFF") throw forbidden();
+  return { id: actor.id, name: actor.name, ip: clientIp({ headers: await headers() }) };
 }

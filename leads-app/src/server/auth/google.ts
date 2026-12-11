@@ -1,6 +1,7 @@
 import "server-only";
 import crypto from "node:crypto";
 import { env } from "@/server/env";
+import { siteUrl } from "@/lib/sites";
 
 /**
  * Google sign-in, OpenID Connect authorization-code flow with PKCE (DR-43). No library: two
@@ -19,7 +20,7 @@ export function googleEnabled(): boolean {
   return !!GOOGLE_CLIENT_ID && !!GOOGLE_CLIENT_SECRET;
 }
 
-export const redirectUri = () => `${env().NEXT_PUBLIC_APP_URL}/api/auth/google/callback`;
+export const redirectUri = () => siteUrl("panel", "/api/auth/google/callback");
 
 const b64u = (b: Buffer) => b.toString("base64url");
 

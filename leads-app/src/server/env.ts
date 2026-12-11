@@ -20,8 +20,11 @@ const schema = z.object({
   // 1 = one proxy (nginx, Caddy, a platform load balancer). See http/client-ip.ts.
   TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
 
-  // Public base URL of the site: email links, OAuth redirect, the Origin check.
-  NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
+  // Public origins of the three sites (DR-46): email links, OAuth redirect, the Origin check,
+  // host routing in proxy.ts. Read through src/lib/sites.ts.
+  NEXT_PUBLIC_BUYER_URL: z.string().url().default("http://leads.localhost:3000"),
+  NEXT_PUBLIC_SELL_URL: z.string().url().default("http://sell.localhost:3000"),
+  NEXT_PUBLIC_PANEL_URL: z.string().url().default("http://app.localhost:3000"),
 
   OTP_EXPIRY_MINUTES: z.coerce.number().int().positive().default(10),
   OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),

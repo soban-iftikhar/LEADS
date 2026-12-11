@@ -6,11 +6,14 @@ export type ApiOk<T> = { success: true; data: T };
 export type ApiErr = { success: false; message: string; errors: Record<string, string> | null };
 export type ApiEnvelope<T> = ApiOk<T> | ApiErr;
 
-export type Role = "CUSTOMER_SELLER" | "CUSTOMER_AGENCY";
-export type CustomerKind = "SELLER" | "AGENCY";
+/** Panel customer types (DR-48). Agents and agencies list many properties on behalf of owners. */
+export type CustomerKind = "OWNER" | "AGENT" | "AGENCY";
+
+/** True for the types that list many properties (and fill the owner's name on each). */
+export const listsForOthers = (k: CustomerKind): boolean => k !== "OWNER";
 
 export type Me = {
-  user: { id: string; email: string; role: Role; phoneMasked: string | null; emailVerified: boolean; phoneVerified: boolean };
+  user: { id: string; email: string; kind: CustomerKind; phoneMasked: string | null; emailVerified: boolean; phoneVerified: boolean };
   /** city: the owner's home city (region slug), or null */
   customer: { kind: CustomerKind; displayName: string; contactPerson: string | null; initials: string; city: string | null };
   counts: { newLeads: number; unreadNotifications: number; listings: number };

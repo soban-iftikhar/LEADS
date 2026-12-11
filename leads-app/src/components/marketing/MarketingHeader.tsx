@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { LampToggle } from "@/components/brand/LampToggle";
 import { LogoMark } from "@/components/brand/Logo";
+import { siteUrl } from "@/lib/sites";
 
-/** Landing header: section links, lamp, Log in (or Dashboard when signed in), primary CTA. */
-export function MarketingHeader({ signedIn, home = true }: { signedIn: boolean; home?: boolean }) {
+/**
+ * Seller-site header: section links, lamp, Log in and the primary CTA. Both go to the panel; the
+ * panel cookie is host-only, so this site never knows whether someone is signed in (DR-46).
+ */
+export function MarketingHeader({ home = true }: { home?: boolean }) {
   const a = (hash: string) => (home ? hash : `/${hash}`);
   return (
     <header style={{ position: "sticky", top: 0, zIndex: 50, background: "var(--bg)", borderBottom: "1px solid var(--line)" }}>
@@ -20,14 +24,10 @@ export function MarketingHeader({ signedIn, home = true }: { signedIn: boolean; 
             <a href={a("#faq")} className="nl">FAQ</a>
           </div>
           <LampToggle />
-          {signedIn ? (
-            <Link href="/dashboard" className="nl">Dashboard</Link>
-          ) : (
-            <Link href="/login" className="nl">Log in</Link>
-          )}
-          <Link href={signedIn ? "/listings/new" : "/signup"} className="btn b-m b-sm np">
+          <a href={siteUrl("panel", "/login")} className="nl">Log in</a>
+          <a href={siteUrl("panel", "/signup")} className="btn b-m b-sm np">
             List your property
-          </Link>
+          </a>
         </nav>
       </div>
     </header>

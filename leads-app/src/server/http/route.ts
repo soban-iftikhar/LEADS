@@ -2,9 +2,11 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import type { z } from "zod";
 import { authFromRequest } from "@/server/auth/current";
-import { can, needsVerifiedEmail, type Permission } from "@/server/auth/permissions";
+import { can, parsePermission, type Permission } from "@/lib/access/modules";
+import { grantsFor, needsSecondStep } from "@/server/access";
 import type { Auth } from "@/server/auth/session";
-import { env } from "@/server/env";
+import type { Audience } from "@/server/auth/tokens";
+import { SITES, siteOrigin } from "@/lib/sites";
 import { clientIp } from "./client-ip";
 import { AppError, badInput, forbidden, notFound, unauthenticated } from "./errors";
 import { limit } from "./rate-limit";
@@ -36,6 +38,11 @@ type Ctx<A extends AuthMode, B, Q, P extends Params> = {
 type Options<A extends AuthMode, BS extends z.ZodType | undefined, QS extends z.ZodType | undefined, P extends Params> = {
   /** "public" (anyone, auth loaded if present), "session" (signed in), or a permission. */
   auth: A;
+  /**
+   * Whose session this endpoint reads (DR-46): "panel" (default) or "buyer". Only that
+   * audience's cookie is read, so a buyer session is never a panel session and vice versa.
+   */
+  audience?: Audience;
   body?: BS;
   query?: QS;
   limits?: Limit[];
@@ -57,8 +64,8 @@ export function route<A extends AuthMode, BS extends z.ZodType | undefined = und
       const ip = clientIp(request);
       for (const l of opts.limits ?? []) await limit(`${l.key}:ip:${ip}`, l.limit, l.windowSeconds);
 
-      const auth = await authFromRequest(request);
-      if (opts.auth !== "public") authorize(auth, opts.auth);
+      const auth = await authFromRequest(request, opts.audience ?? "panel");
+      if (opts.auth !== "public") await authorize(auth, opts.auth, opts.audience ?? "panel");
 
       const body = opts.body ? await parseBody(request, opts.body, opts.maxBodyBytes) : undefined;
       const query = opts.query ? parse(opts.query, Object.fromEntries(request.nextUrl.searchParams)) : undefined;
@@ -74,12 +81,19 @@ export function route<A extends AuthMode, BS extends z.ZodType | undefined = und
   };
 }
 
-function authorize(auth: Auth | null, mode: Exclude<AuthMode, "public">): asserts auth is Auth {
+/**
+ * Session, audience and permission (DR-46, DR-47). Panel endpoints name a module permission;
+ * buyer endpoints use "session". Account housekeeping (profile) works before the email is
+ * confirmed, so the code screen can change it; everything else needs a confirmed email.
+ */
+async function authorize(auth: Auth | null, mode: Exclude<AuthMode, "public">, audience: Audience): Promise<void> {
   if (!auth) throw unauthenticated();
-  if (auth.user.role === "ADMIN" && !auth.session.twoFactorPassed) throw new AppError(401, "Finish two-step sign-in first.");
+  if (audience === "buyer") return;
+  if (needsSecondStep(auth)) throw new AppError(401, "Finish two-step sign-in first.");
   if (mode === "session") return;
-  if (!can(auth.user.role, mode)) throw forbidden();
-  if (needsVerifiedEmail(mode) && !auth.user.emailVerifiedAt) throw new AppError(403, "Confirm your email first.", { requiresEmailVerification: "true" });
+  const [module, action] = parsePermission(mode);
+  if (!can(await grantsFor(auth.user), module, action)) throw forbidden();
+  if (module !== "profile" && !auth.user.emailVerifiedAt) throw new AppError(403, "Confirm your email first.", { requiresEmailVerification: "true" });
 }
 
 export function toErrorResponse(e: unknown): NextResponse {
@@ -126,7 +140,7 @@ async function parseBody<S extends z.ZodType>(request: Request, schema: S, maxBy
  * Referer when Origin is missing, must be our own site.
  */
 function assertSameOrigin(request: NextRequest): void {
-  const allowed = new Set([new URL(env().NEXT_PUBLIC_APP_URL).origin, request.nextUrl.origin]);
+  const allowed = new Set([...SITES.map(siteOrigin), request.nextUrl.origin]);
   let origin = request.headers.get("origin");
   if (!origin) {
     const referer = request.headers.get("referer");

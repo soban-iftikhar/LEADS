@@ -4,7 +4,7 @@ import Link from "next/link";
 import { LogoMark } from "@/components/brand/Logo";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
-import { activeItem, ADMIN_NAV, type AdminBadges } from "./nav";
+import { activeItem, ADMIN_NAV, type AdminBadges, type NavGroup } from "./nav";
 
 // group row 44px + 4px gap; groups above the open one are closed, so this is exact
 const GROUP_STEP = 48;
@@ -12,6 +12,8 @@ const GROUP_STEP = 48;
 type Props = {
   path: string;
   badges: AdminBadges;
+  /** The menu filtered to what this person may view (navFor). */
+  nav: NavGroup[];
   admin: { name: string; initials: string; role: string };
   collapsed: boolean;
   onToggle: () => void;
@@ -19,9 +21,9 @@ type Props = {
   loggingOut: boolean;
 };
 
-export function AdminRail({ path, badges, admin, collapsed, onToggle, onLogout, loggingOut }: Props) {
+export function AdminRail({ path, badges, nav, admin, collapsed, onToggle, onLogout, loggingOut }: Props) {
   const active = activeItem(path);
-  const gi = active?.group ?? -1;
+  const gi = active ? nav.findIndex((g) => g.label === ADMIN_NAV[active.group].label) : -1;
   const count = (k?: keyof AdminBadges) => (k ? badges[k] : 0);
 
   return (
@@ -34,7 +36,7 @@ export function AdminRail({ path, badges, admin, collapsed, onToggle, onLogout, 
       </Link>
       <nav className="rnav" aria-label="Admin sections">
         {gi >= 0 && <span className="ind" aria-hidden="true" style={{ transform: `translateY(${gi * GROUP_STEP}px)` }} />}
-        {ADMIN_NAV.map((g, i) => {
+        {nav.map((g, i) => {
           const open = i === gi;
           const pip = g.items.some((it) => count(it.badge) > 0);
           const items = (fly: boolean) =>

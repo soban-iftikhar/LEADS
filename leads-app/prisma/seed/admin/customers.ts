@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
+import { defaultGrants, permissionRows } from "@/lib/access/modules";
 import { listingTitle, toSqft } from "@/server/modules/listings/rules";
 import { daysAgo, type SeedContext } from "./context";
 import fixtures from "./customers.json";
@@ -14,13 +15,14 @@ export async function seedCustomers(ctx: SeedContext) {
   for (const c of fixtures.customers) {
     const region = await prisma.region.findUnique({ where: { slug: c.region }, select: { id: true } });
     if (!region) continue;
-    const role = c.kind === "AGENCY" ? ("CUSTOMER_AGENCY" as const) : ("CUSTOMER_SELLER" as const);
-    const profile = { kind: c.kind as "AGENCY" | "SELLER", displayName: c.displayName, contactPerson: c.kind === "AGENCY" ? c.name : null, areas: [], propertyTypes: [], regionId: region.id };
-    const base = { fullName: c.name, passwordHash, role, status: "ACTIVE" as const, suspendedAt: null, emailVerifiedAt: new Date(), termsAcceptedAt: new Date(), termsVersion: "2026-11" };
+    const kind = c.kind === "AGENCY" ? ("AGENCY" as const) : ("OWNER" as const);
+    const profile = { displayName: c.displayName, contactPerson: kind === "AGENCY" ? c.name : null, areas: [], propertyTypes: [], regionId: region.id };
+    const rows = permissionRows(defaultGrants(kind));
+    const base = { fullName: c.name, passwordHash, kind, status: "ACTIVE" as const, suspendedAt: null, emailVerifiedAt: new Date(), termsAcceptedAt: new Date(), termsVersion: "2026-11" };
     const user = await prisma.user.upsert({
       where: { email: c.email },
-      create: { email: c.email, ...base, customer: { create: profile } },
-      update: { ...base, customer: { upsert: { create: profile, update: profile } } },
+      create: { email: c.email, ...base, customer: { create: profile }, permissions: { create: rows } },
+      update: { ...base, customer: { upsert: { create: profile, update: profile } }, permissions: { deleteMany: {}, create: rows } },
     });
     for (const l of c.listings) if (await seedListing(ctx, user.id, region.id, c.kind, l)) listings++;
   }

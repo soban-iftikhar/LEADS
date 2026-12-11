@@ -6,7 +6,7 @@ import { saveContact } from "@/server/modules/admin/contacts";
 import { refreshAdminViews } from "@/server/modules/admin/refresh";
 import { contactSchema } from "./schema";
 
-export const saveContactAction = adminAction(contactSchema, async (input, actor) => {
+export const saveContactAction = adminAction(contactSchema, "prospects:update", async (input, actor) => {
   const r = await saveContact(actor, input);
   refreshAdminViews();
   return done(r.created ? "Contact added" : "Contact saved");

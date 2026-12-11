@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loginSchema, phone, registerSchema } from "./schema";
 
-const base = { kind: "SELLER", displayName: "Soban Iftikhar", email: "Soban@Example.com ", password: "secret123", acceptTerms: true };
+const base = { kind: "OWNER", displayName: "Soban Iftikhar", email: "Soban@Example.com ", password: "secret123", acceptTerms: true };
 
 describe("registerSchema", () => {
   it("accepts an owner and lowercases the email", () => {
@@ -9,9 +9,14 @@ describe("registerSchema", () => {
     expect(r.email).toBe("soban@example.com");
   });
 
-  it("never accepts ADMIN or BUYER as a kind", () => {
+  it("never accepts staff or buyers as a kind", () => {
+    expect(registerSchema.safeParse({ ...base, kind: "STAFF" }).success).toBe(false);
     expect(registerSchema.safeParse({ ...base, kind: "ADMIN" }).success).toBe(false);
     expect(registerSchema.safeParse({ ...base, kind: "BUYER" }).success).toBe(false);
+  });
+
+  it("accepts owners, agents and agencies", () => {
+    expect(registerSchema.safeParse({ ...base, kind: "AGENT" }).success).toBe(true);
   });
 
   it("needs the contact person for an agency", () => {
