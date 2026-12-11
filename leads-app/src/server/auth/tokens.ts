@@ -13,29 +13,35 @@ import { env } from "@/server/env";
 
 export const ACCESS_TTL_SEC = 15 * 60;
 const ISSUER = "leads";
-const AUDIENCE = "leads-web";
 
-export type AccessClaims = { sub: string; sid: string; role: Role };
+/**
+ * Who a token is for (DR-46): "panel" (app.leads.pk: staff, owners, agents, agencies) or "buyer"
+ * (leads.pk). It is the JWT `aud`; a token is only ever accepted by its own audience.
+ */
+export const AUDIENCES = ["panel", "buyer"] as const;
+export type Audience = (typeof AUDIENCES)[number];
+
+export type AccessClaims = { sub: string; sid: string; aud: Audience; role: Role };
 
 export function signAccessToken(claims: AccessClaims): string {
   return jwt.sign({ sid: claims.sid, role: claims.role }, env().JWT_SECRET, {
     algorithm: "HS256",
     subject: claims.sub,
     issuer: ISSUER,
-    audience: AUDIENCE,
+    audience: claims.aud,
     expiresIn: ACCESS_TTL_SEC,
   });
 }
 
 export type VerifiedAccess = AccessClaims & { exp: number };
 
-/** The claims of a valid, unexpired access token, or null. Only HS256 is accepted. */
-export function verifyAccessToken(token: string | undefined | null): VerifiedAccess | null {
+/** The claims of a valid, unexpired access token for `aud`, or null. Only HS256 is accepted. */
+export function verifyAccessToken(token: string | undefined | null, aud: Audience): VerifiedAccess | null {
   if (!token || token.length > 2048) return null;
   try {
-    const p = jwt.verify(token, env().JWT_SECRET, { algorithms: ["HS256"], issuer: ISSUER, audience: AUDIENCE });
+    const p = jwt.verify(token, env().JWT_SECRET, { algorithms: ["HS256"], issuer: ISSUER, audience: aud });
     if (typeof p === "string" || typeof p.sub !== "string" || typeof p.sid !== "string" || typeof p.role !== "string" || typeof p.exp !== "number") return null;
-    return { sub: p.sub, sid: p.sid, role: p.role as Role, exp: p.exp };
+    return { sub: p.sub, sid: p.sid, aud, role: p.role as Role, exp: p.exp };
   } catch {
     return null;
   }

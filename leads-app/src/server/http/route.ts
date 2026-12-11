@@ -4,7 +4,8 @@ import type { z } from "zod";
 import { authFromRequest } from "@/server/auth/current";
 import { can, needsVerifiedEmail, type Permission } from "@/server/auth/permissions";
 import type { Auth } from "@/server/auth/session";
-import { env } from "@/server/env";
+import type { Audience } from "@/server/auth/tokens";
+import { SITES, siteOrigin } from "@/lib/sites";
 import { clientIp } from "./client-ip";
 import { AppError, badInput, forbidden, notFound, unauthenticated } from "./errors";
 import { limit } from "./rate-limit";
@@ -36,6 +37,11 @@ type Ctx<A extends AuthMode, B, Q, P extends Params> = {
 type Options<A extends AuthMode, BS extends z.ZodType | undefined, QS extends z.ZodType | undefined, P extends Params> = {
   /** "public" (anyone, auth loaded if present), "session" (signed in), or a permission. */
   auth: A;
+  /**
+   * Whose session this endpoint reads (DR-46): "panel" (default) or "buyer". Only that
+   * audience's cookie is read, so a buyer session is never a panel session and vice versa.
+   */
+  audience?: Audience;
   body?: BS;
   query?: QS;
   limits?: Limit[];
@@ -57,7 +63,7 @@ export function route<A extends AuthMode, BS extends z.ZodType | undefined = und
       const ip = clientIp(request);
       for (const l of opts.limits ?? []) await limit(`${l.key}:ip:${ip}`, l.limit, l.windowSeconds);
 
-      const auth = await authFromRequest(request);
+      const auth = await authFromRequest(request, opts.audience ?? "panel");
       if (opts.auth !== "public") authorize(auth, opts.auth);
 
       const body = opts.body ? await parseBody(request, opts.body, opts.maxBodyBytes) : undefined;
@@ -126,7 +132,7 @@ async function parseBody<S extends z.ZodType>(request: Request, schema: S, maxBy
  * Referer when Origin is missing, must be our own site.
  */
 function assertSameOrigin(request: NextRequest): void {
-  const allowed = new Set([new URL(env().NEXT_PUBLIC_APP_URL).origin, request.nextUrl.origin]);
+  const allowed = new Set([...SITES.map(siteOrigin), request.nextUrl.origin]);
   let origin = request.headers.get("origin");
   if (!origin) {
     const referer = request.headers.get("referer");

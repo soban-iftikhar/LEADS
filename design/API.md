@@ -6,8 +6,8 @@ Frozen contract. The UI calls exactly these endpoints with exactly these shapes.
 
 ## 0. Rules for every endpoint
 
-- Base: same origin, `/api/...`. JSON in, JSON out (except uploads and CSV).
-- Auth: httpOnly session cookie `leads_session` (Session table, `tokenHash`). `SameSite=Lax`, `Secure` in prod, 30 days with "Keep me logged in", else browser session. No tokens in localStorage.
+- Base: `/api/...` on whichever site calls it (one app serves `leads.pk`, `sell.leads.pk`, `app.leads.pk`; see PORTALS_AND_ACCESS.md). JSON in, JSON out (except uploads and CSV). Writes must come from one of the three site origins.
+- Auth: two audiences, each with its own host-only httpOnly cookies. **Panel** (`app.leads.pk`): access JWT `__Host-leads_p` (15 min) + refresh `__Secure-leads_p_rt` (Path `/api/auth`). **Buyer** (`leads.pk`): `__Host-leads_b` + `__Secure-leads_b_rt` (Path `/api/buyer/auth`). Dev names drop the prefix. The JWT `aud` is `panel` or `buyer`; every endpoint declares its audience and refuses the other one with `401`, whatever the host. `SameSite=Lax`, `Secure` in prod, 30 days with "Keep me logged in", else browser session. No tokens in localStorage.
 - Envelope (already in `src/server/http/response.ts`):
   - success → `{ "success": true, "data": <payload> }`
   - error → `{ "success": false, "message": "<human sentence>", "errors": { "<field>": "<message>" } | null }`

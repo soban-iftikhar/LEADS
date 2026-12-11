@@ -1,10 +1,11 @@
 import "server-only";
+import { siteUrl } from "@/lib/sites";
 import crypto from "node:crypto";
 import type { User } from "@prisma/client";
 import { checkCode, consumeLinkToken, issueCode, issueLinkToken } from "@/server/auth/codes";
 import type { IssuedTokens } from "@/server/auth/cookies";
 import { hashPassword, verifyPassword } from "@/server/auth/password";
-import { createSession, revokeAllSessions, revokeSession } from "@/server/auth/session";
+import { audienceOf, createSession, revokeAllSessions, revokeSession } from "@/server/auth/session";
 import { checkTotp } from "@/server/auth/totp";
 import { prisma } from "@/server/db";
 import { deliveryIsLogged, env, isProduction } from "@/server/env";
@@ -103,6 +104,8 @@ const markLoggedIn = (userId: string) => prisma.user.update({ where: { id: userI
 export async function login(email: string, password: string, remember: boolean, ctx: ClientCtx) {
   const user = await authenticate(email, password);
   if (user.role === "ADMIN") throw new AppError(403, ADMIN_ONLY);
+  // buyers sign in on the buyer site with their phone; the panel answers as for a wrong password
+  if (audienceOf(user) !== "panel") throw new AppError(401, "That email and password do not match.");
   await markLoggedIn(user.id);
   const tokens = await startSession(user, remember, ctx);
   // email not confirmed yet: still signed in (so the code screen works), and a fresh code goes out
@@ -157,7 +160,7 @@ export async function forgotPassword(email: string): Promise<void> {
   // same answer whether or not the email exists
   if (!user || user.status !== "ACTIVE" || user.role === "ADMIN") return;
   const raw = await issueLinkToken(user.id, "PASSWORD_RESET", RESET_TTL_MS);
-  const url = `${env().NEXT_PUBLIC_APP_URL}/reset-password?token=${raw}`;
+  const url = siteUrl("panel", `/reset-password?token=${raw}`);
   if (deliveryIsLogged()) {
     console.info(`[auth] Reset email to ${user.email} not sent (AUTH_DELIVERY=log). The link is: ${url}`);
     return;

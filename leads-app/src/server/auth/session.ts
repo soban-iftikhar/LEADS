@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma, User } from "@prisma/client";
 import { prisma } from "@/server/db";
 import type { IssuedTokens } from "./cookies";
-import { newRefreshToken, sha256, signAccessToken, verifyAccessToken } from "./tokens";
+import { newRefreshToken, sha256, signAccessToken, verifyAccessToken, type Audience } from "./tokens";
 
 /**
  * Sessions (DR-45). One `app.sessions` row per signed-in device. The browser holds a 15-minute
@@ -35,9 +35,14 @@ function usable(s: SessionWithUser | null, now = Date.now()): s is SessionWithUs
   return true;
 }
 
+/** The site a user signs in to (DR-46): buyers on the buyer site, everyone else on the panel. */
+export const audienceOf = (user: Pick<User, "role">): Audience => (user.role === "BUYER" ? "buyer" : "panel");
+
 function issue(s: { id: string; remember: boolean; absoluteExpiresAt: Date }, user: Pick<User, "id" | "role">, refreshToken: string | null): IssuedTokens {
+  const audience = audienceOf(user);
   return {
-    accessToken: signAccessToken({ sub: user.id, sid: s.id, role: user.role }),
+    audience,
+    accessToken: signAccessToken({ sub: user.id, sid: s.id, aud: audience, role: user.role }),
     refreshToken,
     remember: s.remember,
     refreshMaxAgeSec: Math.max(0, Math.floor((s.absoluteExpiresAt.getTime() - Date.now()) / 1000)),
@@ -64,15 +69,15 @@ export async function createSession(user: Pick<User, "id" | "role">, opts: { rem
 
 export type RefreshResult = { ok: true; tokens: IssuedTokens } | { ok: false };
 
-/** Trades a refresh token for a new access token and a new refresh token. */
-export async function refreshSession(refreshToken: string | undefined | null): Promise<RefreshResult> {
+/** Trades a refresh token of `aud` for a new access token and a new refresh token. */
+export async function refreshSession(refreshToken: string | undefined | null, aud: Audience): Promise<RefreshResult> {
   if (!refreshToken || refreshToken.length > 100) return { ok: false };
   const hash = sha256(refreshToken);
   const now = Date.now();
 
   const s = await prisma.session.findUnique({ where: { tokenHash: hash }, include: { user: { include: { customer: true } } } });
   if (s) {
-    if (!usable(s, now)) return { ok: false };
+    if (!usable(s, now) || audienceOf(s.user) !== aud) return { ok: false };
     const next = newRefreshToken();
     const idle = s.remember ? LIMITS.rememberIdleMs : LIMITS.shortIdleMs;
     // compare-and-swap on the current hash: of two parallel refreshes only one rotates
@@ -91,7 +96,7 @@ export async function refreshSession(refreshToken: string | undefined | null): P
 
   // not the current token: a just-replaced one (parallel tab) or a stolen copy being replayed
   const prev = await prisma.session.findUnique({ where: { previousTokenHash: hash }, include: { user: { include: { customer: true } } } });
-  if (!prev) return { ok: false };
+  if (!prev || audienceOf(prev.user) !== aud) return { ok: false };
   if (usable(prev, now) && prev.rotatedAt && now - prev.rotatedAt.getTime() <= ROTATION_GRACE_MS) {
     // the other response already set the new refresh cookie; only a new access token is needed
     return { ok: true, tokens: issue(prev, prev.user, null) };
@@ -100,12 +105,15 @@ export async function refreshSession(refreshToken: string | undefined | null): P
   return { ok: false };
 }
 
-/** The session and user behind an access token, or null when it is invalid, expired or revoked. */
-export async function authFromAccessToken(token: string | undefined | null): Promise<Auth | null> {
-  const claims = verifyAccessToken(token);
+/**
+ * The session and user behind an access token for `aud`, or null when it is invalid, expired,
+ * revoked, or belongs to the other audience.
+ */
+export async function authFromAccessToken(token: string | undefined | null, aud: Audience): Promise<Auth | null> {
+  const claims = verifyAccessToken(token, aud);
   if (!claims) return null;
   const s = await prisma.session.findUnique({ where: { id: claims.sid }, include: { user: { include: { customer: true } } } });
-  if (!usable(s) || s.userId !== claims.sub) return null;
+  if (!usable(s) || s.userId !== claims.sub || audienceOf(s.user) !== aud) return null;
   return { session: s, user: s.user };
 }
 

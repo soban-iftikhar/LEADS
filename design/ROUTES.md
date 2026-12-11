@@ -3,11 +3,27 @@
 Frozen. Do not rename, add or remove a route without updating this file and API.md in the same PR.
 Paths are Next.js App Router paths inside `leads-app/app/`.
 
+## 0. Sites and hosts
+
+One Next.js app serves three sites; `proxy.ts` picks the site from the Host header and rewrites the path under that site's folder. Origins come from env.
+
+| Site | Env | Prod | Dev | Folder | Root layout |
+|---|---|---|---|---|---|
+| Buyer | `NEXT_PUBLIC_BUYER_URL` | `https://leads.pk` | `http://leads.localhost:3000` | `app/(buyer)/buyer/` | `data-site="buyer"` |
+| Seller promo | `NEXT_PUBLIC_SELL_URL` | `https://sell.leads.pk` | `http://sell.localhost:3000` | `app/(sell)/sell/` | `data-site="sell"` |
+| Panel | `NEXT_PUBLIC_PANEL_URL` | `https://app.leads.pk` | `http://app.localhost:3000` | `app/(panel)/panel/` | `data-site="panel"` |
+
+- A path is looked up only on its own site: `leads.pk/dashboard` and `sell.leads.pk/login` are 404. Unknown hosts are 404. The internal prefixes (`/buyer`, `/sell`, `/panel`) can't be requested directly.
+- `/api/*` is shared and never rewritten (API.md §0 for audiences).
+- Each site has its own `not-found`, `robots.txt` (route handler) and sitemap. The panel is `noindex` (meta + `X-Robots-Tag`).
+- Links between sites are absolute and built with `siteUrl(site, path)` (`src/lib/sites.ts`). Tokens never travel in a URL.
+- `sell.leads.pk/sell/<city>/<area>` → 301 → `/<city>/<area>` (old area page URLs).
+
 ## 1. Conventions
 
 - All app URLs are lowercase, kebab-case, no trailing slash.
 - IDs in URLs are the UUIDs from the database (`Lead.id`, `Listing.id`, `Order.id`). Public listing pages use `Listing.slug`.
-- `APP_URL` = public origin from env (`https://leads.pk` in prod, `http://localhost:3000` in dev). Every link we send out (email, WhatsApp) is built from `APP_URL`.
+- Links we send out (email, WhatsApp) are built from the site origins in §0: panel links (`/leads/<id>`, `/reset-password`) from `NEXT_PUBLIC_PANEL_URL`, property links from `NEXT_PUBLIC_BUYER_URL`. In the tables below, `${APP_URL}` means the panel origin unless the row says buyer.
 - Signed-out users who open a guarded page go to `/login?next=<encoded original path>`. After login, redirect to `next` only if it starts with `/` and not `//` (open-redirect guard); else `/dashboard`.
 - Role guard: customer pages need `role ∈ {CUSTOMER_SELLER, CUSTOMER_AGENCY}`. Wrong role → `/` (buyer) or `/admin` (admin).
 - Phone not verified (`User.phoneVerifiedAt = null`) → every customer page redirects to `/signup/verify`.
@@ -16,8 +32,9 @@ Paths are Next.js App Router paths inside `leads-app/app/`.
 
 | # | Route | File | Screen (design) | Guard | Notes |
 |---|---|---|---|---|---|
-| 1 | `/` | `app/(marketing)/page.tsx` | `screens/landing.html` | public | Seller/agency landing. Signed-in customer still sees it; header shows "Dashboard" instead of "Log in". |
-| 2 | `/sell/[city]/[area]` | `app/(marketing)/sell/[city]/[area]/page.tsx` | landing sections | public | SEO area pages, e.g. `/sell/islamabad/g-13`. `city` ∈ `islamabad`, `rawalpindi`. `area` = `Locality.slug`. 404 if unknown. Stub content for now. |
+| 1 | sell `/` | `app/(sell)/sell/page.tsx` | `screens/landing.html` | public | Seller landing. Log in / sign-up buttons go to the panel (`siteUrl("panel", …)`); this site never sees the panel cookie. |
+| 2 | sell `/[city]/[area]` | `app/(sell)/sell/[city]/[area]/page.tsx` | landing sections | public | SEO area pages, e.g. `sell.leads.pk/islamabad/g-13`. `area` = `Locality.slug`. 404 if unknown. |
+| 2a | panel `/` | `app/(panel)/panel/page.tsx` | — | — | Redirect: signed out → `/login`, staff → `/admin`, others → `/dashboard`. |
 | 3 | `/login` | `app/(auth)/login/page.tsx` | `screens/auth-login.html` | guest only | Email + password. Signed-in → `/dashboard`. Query: `next`, `reset=done`, `verified=email`. |
 | 4 | `/signup` | `app/(auth)/signup/page.tsx` | `screens/auth-signup-type.html` | guest only | Step 1: Owner or Agency. Query `type=seller|agency` preselects. |
 | 5 | `/signup/details` | `app/(auth)/signup/details/page.tsx` | `screens/auth-signup-details.html` | guest only | Step 2. Requires `type` query; missing → `/signup`. |
@@ -43,9 +60,9 @@ Paths are Next.js App Router paths inside `leads-app/app/`.
 | 25 | `/f/[token]` | buyer side | — | public | **Reserved** buyer interest / prospect form (`FormLink`, raw token in URL). Not in this handoff. |
 | 26 | `/admin/*` | admin | — | ADMIN | **Reserved**, separate handoff. |
 
-Route groups: `(marketing)` has the marketing header/footer, `(auth)` has the auth header (logo, "Back to site", lamp), `(app)` has the left rail + slim header + page transition + mobile tab bar + Ghar.
+Rows 3–23 live on the panel host, under `app/(panel)/panel/`: `(auth)` has the auth header (logo, "Back to site", lamp), `(app)` has the left rail + slim header + page transition + mobile tab bar + Ghar, `(admin)` the staff console. The seller pages (rows 1–2) are in `app/(sell)/sell/` with the marketing header/footer.
 
-`proxy.ts` matcher must become: `['/dashboard/:path*', '/leads/:path*', '/listings/:path*', '/packages/:path*', '/checkout/:path*', '/notifications/:path*', '/settings/:path*', '/signup/verify']`.
+`proxy.ts` sends panel page loads without a valid panel access token through `/api/auth/refresh?next=<path>` for: `/admin` (not `/admin/login`), `/dashboard`, `/leads`, `/listings`, `/packages`, `/checkout`, `/notifications`, `/settings`, `/verify-phone`, `/signup/verify`.
 
 ## 3. App navigation (left rail + mobile tab bar)
 

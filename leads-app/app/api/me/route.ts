@@ -23,7 +23,7 @@ export const DELETE = route({
   handler: async ({ auth, body }) => {
     await deleteAccount(auth.user, body.password);
     const res = noContent();
-    clearAuthCookies(res);
+    clearAuthCookies(res, "panel");
     return res;
   },
 });

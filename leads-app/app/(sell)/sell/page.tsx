@@ -13,7 +13,7 @@ import { Reveals } from "@/components/marketing/Reveals";
 import { faqJsonLd, faqs, orgJsonLd, serviceJsonLd } from "@/components/marketing/content";
 import { groupPk } from "@/lib/format";
 import { activePlans, activeRegions } from "@/server/modules/catalog/service";
-import { getViewer } from "@/server/pages";
+import { siteUrl } from "@/lib/sites";
 import type { PackagePlan } from "@/types/api";
 
 export const metadata: Metadata = {
@@ -88,15 +88,14 @@ async function plans(): Promise<PackagePlan[]> {
 }
 
 export default async function LandingPage() {
-  const [viewer, planList, cityList] = await Promise.all([getViewer(), plans(), cities()]);
-  const signedIn = !!viewer;
-  const startHref = signedIn ? "/listings/new" : "/signup";
+  const [planList, cityList] = await Promise.all([plans(), cities()]);
+  const startHref = siteUrl("panel", "/signup");
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify([orgJsonLd(cityList), serviceJsonLd(cityList), faqJsonLd(cityList)]) }} />
       <Reveals rootId="mkt-page" />
       <div id="mkt-page">
-        <MarketingHeader signedIn={signedIn} />
+        <MarketingHeader />
         <main>
           <section aria-labelledby="h1" style={{ padding: "clamp(28px,4vw,56px) 0 clamp(48px,6vw,80px)" }}>
             <div className="wrap" style={{ display: "flex", flexWrap: "wrap", gap: "clamp(24px,3vw,48px)", alignItems: "center" }}>
@@ -330,7 +329,7 @@ export default async function LandingPage() {
                           </li>
                         ))}
                       </ul>
-                      <Link href={signedIn ? `/packages/buy?plan=${pl.id}` : `/signup`} className={`btn np ${copy.pop ? "b-m" : ""}`}>
+                      <Link href={siteUrl("panel", "/signup")} className={`btn np ${copy.pop ? "b-m" : ""}`}>
                         Start with {pl.name}
                       </Link>
                     </div>

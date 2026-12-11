@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { areaPages } from "@/server/modules/catalog/service";
 import { LogoMark } from "@/components/brand/Logo";
+import { siteUrl } from "@/lib/sites";
 
 type Col = { title: string; links: { label: string; href: string }[] };
 
@@ -11,7 +12,7 @@ const SITE: Col = {
     { label: "Pricing", href: "/#pricing" },
     { label: "For agencies", href: "/#agencies" },
     { label: "FAQ", href: "/#faq" },
-    { label: "Log in", href: "/login" },
+    { label: "Log in", href: siteUrl("panel", "/login") },
   ],
 };
 const AREAS_PER_CITY = 5;
@@ -22,7 +23,7 @@ async function areaColumns(): Promise<{ cols: Col[]; cities: string[] }> {
   const byCity = new Map<string, Col>();
   for (const a of areas) {
     const col = byCity.get(a.city) ?? { title: `Sell in ${a.cityName}`, links: [] };
-    if (col.links.length < AREAS_PER_CITY) col.links.push({ label: `Sell in ${a.name}`, href: `/sell/${a.city}/${a.area}` });
+    if (col.links.length < AREAS_PER_CITY) col.links.push({ label: `Sell in ${a.name}`, href: `/${a.city}/${a.area}` });
     byCity.set(a.city, col);
   }
   return { cols: [...byCity.values()], cities: [...new Set(areas.map((a) => a.cityName))] };
