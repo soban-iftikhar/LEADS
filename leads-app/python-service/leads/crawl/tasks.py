@@ -102,6 +102,9 @@ def finalize_run(results, run_id: str):
     log.info("run %s finished: %s (seen %s, new %s)", run_id, status, stats["seen"], stats["new"])
     if runs.should_alert(pool, run_id, status):
         crawl_run_alert(run_id, status, stats)
+    if status in ("success", "partial"):
+        # fresh listings in: recompute area medians and below-market flags
+        app.send_task("intel.refresh_market", queue="intel")
     return status
 
 

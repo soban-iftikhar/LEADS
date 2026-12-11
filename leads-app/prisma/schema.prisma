@@ -1554,6 +1554,7 @@ model MasterListing {
   prospectOutreach       ProspectOutreach?
   campaignTargets        CampaignTarget[]
   score                  ListingScore?
+  priceSignal            ListingPriceSignal?
   sellerLinks            SellerContactLink[]
   archivedAt             DateTime?           @map("archived_at") @db.Timestamptz(6) // soft delete: hidden from admin lists, restorable
 
@@ -1624,4 +1625,27 @@ model CrawlRunPortal {
   @@id([runId, platform])
   @@map("crawl_run_portals")
   @@schema("master")
+}
+
+// Where each active portal listing's asking price sits against its area's 30-day median
+// (python-service leads/intel). Replaced whole on every market refresh.
+model ListingPriceSignal {
+  masterListingId  String        @id @map("master_listing_id") @db.Uuid
+  localityId       String        @map("locality_id") @db.Uuid
+  category         String // HOUSE | PLOT
+  sizeBand         String        @map("size_band") // 5 | 10 | 20 | all (locality-wide fallback)
+  pricePerMarla    Decimal       @map("price_per_marla") @db.Decimal(16, 2)
+  baselinePerMarla Decimal       @map("baseline_per_marla") @db.Decimal(16, 2)
+  deviationPct     Decimal       @map("deviation_pct") @db.Decimal(8, 2)
+  label            String // below_market | fair | above_market | suspect
+  confidence       String // high | medium | low
+  sampleSize       Int           @map("sample_size")
+  day              DateTime      @db.Date
+  computedAt       DateTime      @default(now()) @map("computed_at") @db.Timestamptz(6)
+  masterListing    MasterListing @relation(fields: [masterListingId], references: [id], onDelete: Cascade)
+
+  @@index([label, confidence])
+  @@index([localityId, category, sizeBand])
+  @@map("listing_price_signals")
+  @@schema("intel")
 }
