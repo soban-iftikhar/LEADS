@@ -15,6 +15,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // listing photos: Cloudinary in production, /uploads on disk in development
+  images: { remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }] },
   // the Python service lives in this folder but is never part of the web bundle
   outputFileTracingExcludes: { "*": ["python-service/**", "e2e/**", "test/**", "scripts/**", ".data/**"] },
   // sharp loads libvips from @img/* at runtime; file tracing misses the .so, so serverless

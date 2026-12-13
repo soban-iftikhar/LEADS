@@ -63,6 +63,25 @@ export const ICONS = {
   arrow: "<path d=\"M5 12h14M13 6l6 6-6 6\"/>",
   back: "<path d=\"M15 6l-6 6 6 6\"/>",
   exit: "<path d=\"M14 4h6v16h-6M10 16l-4-4 4-4M6 12h10\"/>",
+  // buyer site
+  heart: "<path d=\"M12 20 4.3 12.6A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 7.7 5.7z\"/>",
+  bed: "<path d=\"M3 19v-9M21 19v-5a3 3 0 0 0-3-3H10v8M3 15h18\"/><circle cx=\"6.5\" cy=\"12\" r=\"1.6\"/>",
+  bath: "<path d=\"M4 12h16v3a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z\"/><path d=\"M6 12V6a2 2 0 0 1 3.6-1.2M7 19l-1 2M17 19l1 2\"/>",
+  ruler: "<path d=\"M3 16 16 3l5 5L8 21z\"/><path d=\"M7 12l2 2M10 9l2 2M13 6l2 2\"/>",
+  layers: "<path d=\"M12 3 3 8l9 5 9-5z\"/><path d=\"M3 13l9 5 9-5\"/>",
+  next: "<path d=\"M9 6l6 6-6 6\"/>",
+  expand: "<path d=\"M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7\"/>",
+  whatsapp: "<path d=\"M4 20l1.3-4A8 8 0 1 1 8.4 19z\"/><path d=\"M9 9.5c.5 2.5 2.5 4.5 5 5l1.2-1.3 2 .8\"/>",
+  street: "<circle cx=\"12\" cy=\"5\" r=\"2\"/><path d=\"M12 8v6M9 21l3-7 3 7M8 11h8\"/>",
+  draw: "<path d=\"M4 20c3-1 4-4 7-4s3 3 6 2 3-5 3-5\"/><path d=\"M15 4l5 5-8 8H7v-5z\"/>",
+  circle: "<circle cx=\"12\" cy=\"12\" r=\"8\"/><circle cx=\"12\" cy=\"12\" r=\"1.2\"/>",
+  list: "<path d=\"M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01\"/>",
+  facebook: "<path d=\"M14 8h3V4h-3a4 4 0 0 0-4 4v3H7v4h3v6h4v-6h3l1-4h-4V8z\"/>",
+  instagram: "<rect x=\"3.5\" y=\"3.5\" width=\"17\" height=\"17\" rx=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M17.2 6.8h.01\"/>",
+  linkedin: "<rect x=\"3.5\" y=\"3.5\" width=\"17\" height=\"17\" rx=\"3\"/><path d=\"M8 10v6M8 7.5v.01M12 16v-6M12 13a2.5 2.5 0 0 1 5 0v3\"/>",
+  youtube: "<rect x=\"2.5\" y=\"5.5\" width=\"19\" height=\"13\" rx=\"4\"/><path d=\"M10 9.5v5l4.5-2.5z\"/>",
+  tiktok: "<path d=\"M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5\"/><path d=\"M14 3a5 5 0 0 0 5 5\"/>",
+  xlogo: "<path d=\"M4 4l16 16M20 4 4 20\"/>",
 } as const;
 
 export type IconName = keyof typeof ICONS;

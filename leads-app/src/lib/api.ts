@@ -20,6 +20,7 @@ import type {
   PayResult,
   ReportReason,
 } from "@/types/api";
+import type { BuyerState, ContactKind, ContactReveal, NearbyCategory, NearbyPlace } from "@/features/buyer/types";
 
 /** Error with the contract's status, human message and per-field errors. */
 export class ApiError extends Error {
@@ -38,8 +39,10 @@ type Envelope<T> = { success: boolean; data?: T; message?: string; errors?: Reco
 let refreshing: Promise<boolean> | null = null;
 
 /** One refresh at a time, however many calls failed together. */
-function refreshOnce(): Promise<boolean> {
-  refreshing ??= fetch("/api/auth/refresh", { method: "POST", credentials: "same-origin" })
+function refreshOnce(path: string): Promise<boolean> {
+  // each page lives on one site, so only one audience ever refreshes here
+  const url = path.startsWith("/api/buyer/") ? "/api/buyer/auth/refresh" : "/api/auth/refresh";
+  refreshing ??= fetch(url, { method: "POST", credentials: "same-origin" })
     .then((r) => r.ok)
     .catch(() => false)
     .finally(() => setTimeout(() => (refreshing = null), 0));
@@ -53,8 +56,13 @@ async function request<T>(path: string, init: RequestInit = {}, retried = false)
     credentials: "same-origin",
     headers: { ...(init.body && !isForm ? { "Content-Type": "application/json" } : {}), ...init.headers },
   });
-  if (res.status === 401 && !retried && !path.startsWith("/api/auth/")) {
-    if (await refreshOnce()) return request<T>(path, init, true);
+  if (res.status === 401 && !retried && !path.startsWith("/api/auth/") && !path.startsWith("/api/buyer/auth/")) {
+    if (await refreshOnce(path)) return request<T>(path, init, true);
+    // the buyer site answers a missing session with its phone check, never the seller login page
+    if (path.startsWith("/api/buyer/")) {
+      const body = (await res.json().catch(() => null)) as Envelope<T> | null;
+      throw new ApiError(401, body?.message ?? "Verify your phone to continue.", body?.errors ?? null);
+    }
     const login = window.location.pathname.startsWith("/admin") ? "/admin/login" : "/login";
     window.location.assign(`${login}?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
   }
@@ -152,3 +160,19 @@ export const payOrder = (id: string, method: PaymentMethod) => post<PayResult>(`
 export const getNotifications = (q: { type?: string; cursor?: string }) => get<{ items: NotificationItem[]; nextCursor: string | null; unread: number }>("/api/notifications", q);
 export const readAllNotifications = () => post<void>("/api/notifications/read-all");
 export const readNotification = (id: string) => request<void>(`/api/notifications/${id}`, { method: "PATCH" });
+
+// ---------------------------------------------------------------- buyer site
+
+/** Works signed out, so an expired access token looks like "signed out": try a refresh before believing it. */
+export async function buyerMe(): Promise<BuyerState> {
+  const me = await get<BuyerState>("/api/buyer/me");
+  return !me.signedIn && (await refreshOnce("/api/buyer/me")) ? get<BuyerState>("/api/buyer/me") : me;
+}
+export const buyerOtp = (phone: string) => post<{ phoneMasked: string; retryAfterSec: number }>("/api/buyer/otp", { phone });
+export const buyerVerify = (phone: string, otp: string, name?: string) => post<{ ok: true }>("/api/buyer/verify", { phone, otp, name });
+export const buyerLogout = () => post<void>("/api/buyer/auth/logout");
+export const buyerSave = (listingId: string, saved: boolean) => post<{ saved: string[] }>("/api/buyer/saved", { listingId, saved });
+export const buyerContact = (listingId: string, kind: ContactKind) => post<ContactReveal>("/api/buyer/contact", { listingId, kind });
+export const buyerVisit = (b: { listingId: string; day: string; slot: string; note?: string }) => post<{ ok: true }>("/api/buyer/visits", b);
+export const buyerNearby = (listing: string, q: { cat?: NearbyCategory; q?: string }) => get<{ label: string; places: NearbyPlace[] }>("/api/buyer/nearby", { listing, ...q });
+export const buyerSupport = (b: Record<string, unknown>) => post<{ ref: string }>("/api/buyer/support", b);

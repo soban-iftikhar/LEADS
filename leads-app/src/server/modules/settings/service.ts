@@ -33,6 +33,16 @@ const SETTINGS = {
   "admin.keep_archived_days": { schema: z.number().int().min(30).max(3650), fallback: 365 },
   // admin overview: leads the team aims to deliver per day, across both cities
   "admin.daily_lead_target": { schema: z.number().int().min(1).max(100_000), fallback: 20 },
+  // buyer site footer: links to the company's own social pages (no integration, plain links)
+  "site.social": {
+    schema: z.array(z.object({ name: z.enum(["Facebook", "Instagram", "LinkedIn", "TikTok", "X", "YouTube"]), href: z.string().url().startsWith("https://") })).max(6),
+    fallback: [] as { name: "Facebook" | "Instagram" | "LinkedIn" | "TikTok" | "X" | "YouTube"; href: string }[],
+  },
+  // buyer site contact page: support channels; an empty value hides its card
+  "site.contact": {
+    schema: z.object({ whatsapp: z.string().max(40), phone: z.string().max(40), email: z.string().max(120), office: z.string().max(200), hours: z.string().max(80) }),
+    fallback: { whatsapp: "", phone: "", email: "", office: "", hours: "" },
+  },
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;

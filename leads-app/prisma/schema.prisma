@@ -244,6 +244,8 @@ model User {
   oauthAccounts     OAuthAccount[]
   listings          Listing[]
   savedListings     SavedListing[]
+  visitRequests     VisitRequest[]      @relation("BuyerVisits")
+  buyerContacts     BuyerContact[]      @relation("BuyerContacts")
   orders            Order[]
   leads             Lead[]
   notifications     Notification[]
@@ -434,6 +436,19 @@ model Listing {
   bedrooms        Int?
   bathrooms       Int?
   amenities       String[]
+  // buyer catalog (DR-50): the precise type; the top group (residential | commercial | land) follows from it
+  subType         String?              @map("sub_type") // house | villa | apartment | upper-portion | lower-portion | penthouse | farm-house | shop | office | warehouse | building | residential-plot | commercial-plot | agricultural-land | plot-file
+  yearBuilt       Int?                 @map("year_built")
+  storeys         Int?
+  floor           Int? // flats and shops: the floor it is on (0 = ground)
+  totalFloors     Int?                 @map("total_floors")
+  furnishing      String? // FURNISHED | SEMI | UNFURNISHED
+  approvedBy      String?              @map("approved_by") // CDA | RDA | NOC
+  possession      Boolean?
+  installments    Boolean?
+  isCorner        Boolean              @default(false) @map("is_corner")
+  isParkFacing    Boolean              @default(false) @map("is_park_facing")
+  isBoulevard     Boolean              @default(false) @map("is_boulevard")
   ownerName       String?              @map("owner_name") // agencies: the owner they list for; staff only
   status          ListingStatus        @default(DRAFT)
   criteriaVersion Int?                 @map("criteria_version")
@@ -455,9 +470,12 @@ model Listing {
   orders          Order[]
   campaigns       Campaign[]
   leads           Lead[]
+  visitRequests   VisitRequest[]
+  buyerContacts   BuyerContact[]
   archivedAt      DateTime?            @map("archived_at") @db.Timestamptz(6) // soft delete: hidden from admin lists, restorable
 
   @@index([status, regionId, localityId, category, purpose])
+  @@index([status, regionId, subType])
   @@index([customerId])
   @@map("listings")
   @@schema("app")
@@ -564,6 +582,64 @@ model SavedListing {
 
   @@id([buyerUserId, listingId])
   @@map("saved_listings")
+  @@schema("app")
+}
+
+// A buyer asking to see a property (buyer site "Schedule a visit"). The seller confirms on WhatsApp.
+model VisitRequest {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId   String   @map("listing_id") @db.Uuid
+  buyerUserId String   @map("buyer_user_id") @db.Uuid
+  day         DateTime @db.Date
+  slot        String // "10:00" .. "18:00", Asia/Karachi
+  note        String?
+  status      String   @default("REQUESTED") // REQUESTED | CONFIRMED | CANCELLED (CHECK)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  listing     Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  buyer       User     @relation("BuyerVisits", fields: [buyerUserId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, buyerUserId, day, slot])
+  @@index([buyerUserId, createdAt])
+  @@map("visit_requests")
+  @@schema("app")
+}
+
+// Every time a verified buyer revealed a seller's number, email or opened WhatsApp from the buyer site.
+model BuyerContact {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId   String   @map("listing_id") @db.Uuid
+  buyerUserId String   @map("buyer_user_id") @db.Uuid
+  kind        String // NUMBER | WHATSAPP | EMAIL (CHECK)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  listing     Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  buyer       User     @relation("BuyerContacts", fields: [buyerUserId], references: [id], onDelete: Cascade)
+
+  @@index([buyerUserId, createdAt])
+  @@index([listingId, createdAt])
+  @@map("buyer_contacts")
+  @@schema("app")
+}
+
+// Messages and complaints from the buyer site's contact page, for the admin console.
+model SupportRequest {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ref        String    @unique // MSG-xxxxx | CMP-xxxxx
+  kind       String // MESSAGE | COMPLAINT (CHECK)
+  name       String
+  phoneHash  String    @map("phone_hash")
+  phoneEnc   String    @map("phone_enc")
+  email      String?
+  topic      String
+  listingRef String?   @map("listing_ref")
+  body       String
+  consent    Boolean   @default(false)
+  status     String    @default("OPEN") // OPEN | CLOSED (CHECK)
+  userId     String?   @map("user_id") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  closedAt   DateTime? @map("closed_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@map("support_requests")
   @@schema("app")
 }
 
