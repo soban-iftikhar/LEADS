@@ -22,6 +22,7 @@ vi.mock("@/server/redis", () => ({
     set: async (k: string, v: string) => void cache.set(k, v),
   }),
 }));
+vi.mock("@/server/auth/two-factor", () => ({ STAFF_TWO_FACTOR: true }));
 vi.mock("@/server/auth/current", () => ({ currentAuth: async () => session.auth }));
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {

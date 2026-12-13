@@ -1,4 +1,5 @@
 import "server-only";
+import { STAFF_TWO_FACTOR } from "@/server/auth/two-factor";
 import type { Prisma, User } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { ALL_GRANTS, can, defaultGrants, normalizeGrants, parsePermission, permissionRows, scopeOf, type Grants, type Module, type PanelKind, type Permission } from "@/lib/access/modules";
@@ -58,8 +59,8 @@ export async function actorOf(auth: Auth): Promise<Actor> {
   return { id: u.id, name: u.fullName.trim() || u.email, kind: u.kind as PanelKind, isSuperAdmin: u.isSuperAdmin, grants: await grantsFor(u), auth };
 }
 
-/** Staff sessions are usable only after the authenticator step (DR-38, DR-49). */
-export const needsSecondStep = (auth: Auth): boolean => auth.user.kind === "STAFF" && !auth.session.twoFactorPassed;
+/** With STAFF_TWO_FACTOR on, staff sessions are usable only after the authenticator step (DR-38, DR-49). */
+export const needsSecondStep = (auth: Auth): boolean => STAFF_TWO_FACTOR && auth.user.kind === "STAFF" && !auth.session.twoFactorPassed;
 
 /** Throws 403 unless `actor` holds `permission`. */
 export function assertCan(actor: Actor, permission: Permission): void {

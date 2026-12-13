@@ -1,4 +1,5 @@
 import "server-only";
+import { STAFF_TWO_FACTOR } from "@/server/auth/two-factor";
 import { siteUrl } from "@/lib/sites";
 import { newAccountAccess } from "@/server/access";
 import type { CustomerKind } from "@/types/api";
@@ -135,7 +136,7 @@ export const logout = (sessionId: string) => revokeSession(sessionId, "logout");
 /** Step 1: password. The session it creates is unusable until step 2 (TOTP) passes. */
 export async function adminLogin(email: string, password: string, ctx: ClientCtx): Promise<IssuedTokens> {
   const user = await authenticate(email, password);
-  if (user.kind !== "STAFF" || !user.totpSecretEnc || !user.totpEnabledAt) {
+  if (user.kind !== "STAFF" || (STAFF_TWO_FACTOR && (!user.totpSecretEnc || !user.totpEnabledAt))) {
     await audit(prisma, { actorId: user.id, action: "auth.admin_login_failed", entity: "user", entityId: user.id, ip: ctx.ip });
     throw new AppError(401, "That email and password do not match.");
   }

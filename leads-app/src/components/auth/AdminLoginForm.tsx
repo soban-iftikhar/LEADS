@@ -43,7 +43,12 @@ export function AdminLoginForm({ next, startAt }: { next: string; startAt: Step 
     setBusy(true);
     setErr(null);
     try {
-      await adminLogin(email.trim(), pw);
+      const { twoFactorRequired } = await adminLogin(email.trim(), pw);
+      if (!twoFactorRequired) {
+        router.replace(next);
+        router.refresh();
+        return;
+      }
       setStep("code");
       setBusy(false);
     } catch (x) {

@@ -1,4 +1,5 @@
 import "server-only";
+import { STAFF_TWO_FACTOR } from "./two-factor";
 import type { Prisma, User } from "@prisma/client";
 import { prisma } from "@/server/db";
 import type { IssuedTokens } from "./cookies";
@@ -62,7 +63,7 @@ export async function createSession(user: Pick<User, "id" | "kind">, opts: { rem
       absoluteExpiresAt: new Date(now + (user.kind === "STAFF" ? LIMITS.adminAbsoluteMs : LIMITS.absoluteMs)),
       userAgent: opts.userAgent?.slice(0, 300) ?? null,
       ipHash: opts.ipHash ?? null,
-      twoFactorPassed: user.kind !== "STAFF",
+      twoFactorPassed: user.kind !== "STAFF" || !STAFF_TWO_FACTOR,
     },
   });
   return issue(s, user, refreshToken);
