@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { Redis } from "ioredis";
 import sharp from "sharp";
 import { codeAt } from "../src/server/auth/otp-math";
+import { STAFF_TWO_FACTOR } from "../src/server/auth/two-factor";
 
 const LOG = process.env.E2E_SERVER_LOG ?? "e2e/.server.log";
 
@@ -56,8 +57,10 @@ export async function loginAsAdmin(page: Page, next = "/admin") {
   await page.fill("#a-email", ADMIN.email);
   await page.fill("#a-pw", ADMIN.password);
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.fill("#a-code", codeAt(ADMIN.totpSecret, Math.floor(Date.now() / 30_000)));
-  await page.getByRole("button", { name: "Sign in" }).click();
+  if (STAFF_TWO_FACTOR) {
+    await page.fill("#a-code", codeAt(ADMIN.totpSecret, Math.floor(Date.now() / 30_000)));
+    await page.getByRole("button", { name: "Sign in" }).click();
+  }
   await expect(page).toHaveURL(new RegExp(next.replace(/[?]/g, "\\?") + "$"), { timeout: 30_000 });
   await page.waitForLoadState("networkidle");
 }

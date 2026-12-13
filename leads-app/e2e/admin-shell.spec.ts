@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { loginAsAdmin } from "./helpers";
 
 test.describe("admin shell", () => {
-  test("signs in with the code and lands on the overview", async ({ page }) => {
+  test("signs in and lands on the overview", async ({ page }) => {
     await loginAsAdmin(page);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(/Good (morning|afternoon|evening), Soban/);
     const rail = page.getByRole("complementary", { name: "Admin menu" });
