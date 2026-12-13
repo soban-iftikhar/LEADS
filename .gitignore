@@ -11,3 +11,7 @@ leads-design/
 
 # Third-party reference manuals (not ours to publish)
 design/*.pdf
+
+# Trained models and evaluation reports (python-service/leads/ml)
+leads-app/python-service/models/
+leads-app/python-service/reports/

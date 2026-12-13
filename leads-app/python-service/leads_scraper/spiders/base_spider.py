@@ -66,6 +66,7 @@ class BaseSpider(scrapy.Spider):
         self.dispatched = 0
         self.pages_fetched = 0
         self.errors = []
+        self.blocked_count = 0  # requests the portal still refused after antiblock retries
         self.auth_failed = False  # set when a portal token is rejected; run ends `partial`
 
     @classmethod
@@ -151,6 +152,8 @@ class BaseSpider(scrapy.Spider):
         """Why this run is degraded, for master.crawl_run_portals.error."""
         if self.auth_failed:
             return "token expired: login refused, listings saved without phone numbers"
+        if self.blocked_count and self.pages_fetched == 0:
+            return f"blocked by portal: {self.blocked_count} requests refused (403/challenge) after retries"
         if self.pages_fetched == 0 and self.errors:
             return f"no listing page could be fetched ({len(self.errors)} errors, e.g. {self.errors[0].get('error', '')[:160]})"
         if len(self.errors) > max(self.records_collected, 10):
@@ -169,7 +172,7 @@ class BaseSpider(scrapy.Spider):
             f"[{self.platform_name}] finished ({reason}): collected={self.records_collected} "
             f"new={self.items_new} updated={self.items_updated} rejected={self.records_rejected} "
             f"old_skipped={self.skipped_old} pages={self.pages_fetched} errors={len(self.errors)} "
-            f"auth_failed={self.auth_failed}"
+            f"blocked={self.blocked_count} auth_failed={self.auth_failed}"
         )
         if self.run_id:
             self._record_run()

@@ -1573,6 +1573,8 @@ model MasterListing {
   prospectOutreach       ProspectOutreach?
   campaignTargets        CampaignTarget[]
   score                  ListingScore?
+  priceSignal            ListingPriceSignal?
+  prediction             ListingPrediction?
   sellerLinks            SellerContactLink[]
   archivedAt             DateTime?           @map("archived_at") @db.Timestamptz(6) // soft delete: hidden from admin lists, restorable
 
@@ -1643,4 +1645,47 @@ model CrawlRunPortal {
   @@id([runId, platform])
   @@map("crawl_run_portals")
   @@schema("master")
+}
+
+// Where each active portal listing's asking price sits against its area's 30-day median
+// (python-service leads/intel). Replaced whole on every market refresh.
+model ListingPriceSignal {
+  masterListingId  String        @id @map("master_listing_id") @db.Uuid
+  localityId       String        @map("locality_id") @db.Uuid
+  category         String // HOUSE | PLOT
+  sizeBand         String        @map("size_band") // 5 | 10 | 20 | all (locality-wide fallback)
+  pricePerMarla    Decimal       @map("price_per_marla") @db.Decimal(16, 2)
+  baselinePerMarla Decimal       @map("baseline_per_marla") @db.Decimal(16, 2)
+  deviationPct     Decimal       @map("deviation_pct") @db.Decimal(8, 2)
+  label            String // below_market | fair | above_market | suspect
+  confidence       String // high | medium | low
+  sampleSize       Int           @map("sample_size")
+  day              DateTime      @db.Date
+  computedAt       DateTime      @default(now()) @map("computed_at") @db.Timestamptz(6)
+  masterListing    MasterListing @relation(fields: [masterListingId], references: [id], onDelete: Cascade)
+
+  @@index([label, confidence])
+  @@index([localityId, category, sizeBand])
+  @@map("listing_price_signals")
+  @@schema("intel")
+}
+
+// Model output per active portal listing (python-service leads/ml). Only promoted models
+// write here; a NULL exit_prob_30d means the hot model has not passed its gate yet.
+model ListingPrediction {
+  masterListingId   String        @id @map("master_listing_id") @db.Uuid
+  predictedPricePkr BigInt?       @map("predicted_price_pkr")
+  priceLowPkr       BigInt?       @map("price_low_pkr")
+  priceHighPkr      BigInt?       @map("price_high_pkr")
+  priceDeviationPct Decimal?      @map("price_deviation_pct") @db.Decimal(10, 2)
+  exitProb30d       Decimal?      @map("exit_prob_30d") @db.Decimal(5, 4)
+  hotLabel          String?       @map("hot_label") // hot | warm | cool
+  priceModelVersion String?       @map("price_model_version")
+  hotModelVersion   String?       @map("hot_model_version")
+  computedAt        DateTime      @default(now()) @map("computed_at") @db.Timestamptz(6)
+  masterListing     MasterListing @relation(fields: [masterListingId], references: [id], onDelete: Cascade)
+
+  @@index([hotLabel])
+  @@map("listing_predictions")
+  @@schema("intel")
 }

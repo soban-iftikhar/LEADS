@@ -46,6 +46,26 @@ class Settings(BaseSettings):
     )
     robotstxt_obey: bool = True
 
+    # Anti-block (leads_scraper.antiblock). Portals return 403 to plain Python TLS
+    # fingerprints, so requests go out with a real browser's TLS/HTTP2 fingerprint.
+    # Still one fixed identity: the impersonated browser. Empty string disables it.
+    scraper_impersonate: str = "chrome"
+    # Optional comma-separated proxy URLs (http://user:pass@host:port). Empty = direct.
+    # On a block, the next proxy in the pool is used for the retry.
+    scraper_proxy_urls: str = ""
+    scraper_block_retries: int = Field(default=3, ge=0, le=10)
+    scraper_block_backoff_seconds: float = Field(default=20.0, ge=0)
+
+    # Exit tracker (leads.lifecycle): stale active listings re-checked per portal per run.
+    exit_check_per_platform: int = Field(default=400, ge=1, le=5000)
+    exit_check_hour: int = Field(default=14, ge=0, le=23)
+    # Trained model files (leads.ml). Mount a volume here in production.
+    ml_model_dir: Path = SERVICE_DIR / "models"
+
+    @property
+    def scraper_proxy_pool(self) -> list[str]:
+        return [p.strip() for p in self.scraper_proxy_urls.split(",") if p.strip()]
+
     phone_hash_pepper: str
     phone_enc_key: str
 
