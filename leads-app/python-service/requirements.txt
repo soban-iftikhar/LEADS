@@ -5,7 +5,7 @@ Automat==25.4.16
 billiard==4.3.2
 Brotli==1.1.0
 celery==5.4.0
-certifi==2026.7.22
+certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.4.9
 click-didyoumean==0.3.1
