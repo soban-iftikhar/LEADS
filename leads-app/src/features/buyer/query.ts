@@ -1,7 +1,8 @@
 // Search filters live in the URL (DESIGN_GUIDE 6.2), so a search survives refresh, back and sharing.
+// The filters are the fields of the listing form (type, area, price, size, beds, baths), nothing else.
 // Parsing is forgiving: an unknown or malformed value is dropped, never an error page.
 import { z } from "zod";
-import { CATEGORY_SLUGS, KIND_SLUGS, kindBySlug, type CategorySlug } from "./catalog";
+import { CATEGORY_SLUGS, KIND_SLUGS, kindBySlug, nested, type CategorySlug } from "./catalog";
 
 export const SORTS = ["new", "price-asc", "price-desc", "ppm-asc", "size-desc"] as const;
 export type Sort = (typeof SORTS)[number];
@@ -15,19 +16,9 @@ export const SORT_LABELS: Record<Sort, string> = {
   "ppm-asc": "Price per marla: low to high",
 };
 
-export const PAPERS = { allotment: "Allotment letter", file: "File", registry: "Registry", transfer: "Transfer letter" } as const;
-export const APPROVALS = { cda: "CDA", noc: "Society NOC", rda: "RDA" } as const;
-export const FLAGS = { boulevard: "Main boulevard", corner: "Corner", "park-facing": "Park facing" } as const;
-export const FURNISHING = { furnished: "Furnished", semi: "Semi-furnished", unfurnished: "Unfurnished" } as const;
-export const UNITS = { kanal: "Kanal", marla: "Marla", sqft: "Sq ft" } as const;
+export const UNITS = { kanal: "Kanal", marla: "Marla", sqft: "Sq ft", sqyd: "Sq yd" } as const;
 
 const keysOf = <T extends Record<string, string>>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
-
-const list = <T extends string>(allowed: readonly T[]) =>
-  z
-    .string()
-    .optional()
-    .transform((v) => [...new Set((v ?? "").split(",").map((s) => s.trim().toLowerCase()))].filter((s): s is T => (allowed as readonly string[]).includes(s)));
 
 const num = (max: number) =>
   z
@@ -43,11 +34,6 @@ const oneOf = <T extends string>(allowed: readonly T[]) =>
     .string()
     .optional()
     .transform((v) => ((allowed as readonly string[]).includes(v ?? "") ? (v as T) : undefined));
-
-const flag = z
-  .string()
-  .optional()
-  .transform((v) => v === "1" || undefined);
 
 const AREA_SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
 
@@ -65,12 +51,6 @@ export const filterSchema = z.object({
   unit: oneOf(keysOf(UNITS)),
   beds: num(10),
   baths: num(10),
-  papers: list(keysOf(PAPERS)),
-  approved: list(keysOf(APPROVALS)),
-  possession: flag,
-  inst: flag,
-  flags: list(keysOf(FLAGS)),
-  furnished: list(keysOf(FURNISHING)),
   sort: oneOf(SORTS),
   view: oneOf(["list", "map"] as const),
   within: z
@@ -103,15 +83,20 @@ export function parseFilters(raw: Raw): Filters {
   const k = kindBySlug(f.kind);
   if (k && f.type && k.category.slug !== f.type) f.kind = undefined;
   else if (k && !f.type) f.type = k.category.slug as CategorySlug;
+  if (k && !nested(k.category).length) f.kind = undefined; // the group says it already
+  if (!hasRooms(f)) f.beds = f.baths = undefined;
   return f;
 }
+
+/** Plots and commercial property have no bedrooms to filter by. */
+export const hasRooms = (f: Pick<Filters, "type">) => !f.type || f.type === "residential";
 
 /** Query string for a filter set; empty and default values are left out. */
 export function toSearch(f: Partial<Filters>): string {
   const p = new URLSearchParams();
-  const set = (k: string, v: string | number | boolean | undefined | string[]) => {
-    if (v === undefined || v === false || v === "" || (Array.isArray(v) && !v.length)) return;
-    p.set(k, Array.isArray(v) ? v.join(",") : v === true ? "1" : String(v));
+  const set = (k: string, v: string | number | undefined | string[]) => {
+    if (v === undefined || v === "" || (Array.isArray(v) && !v.length)) return;
+    p.set(k, Array.isArray(v) ? v.join(",") : String(v));
   };
   set("type", f.type);
   set("kind", f.kind);
@@ -123,12 +108,6 @@ export function toSearch(f: Partial<Filters>): string {
   if (f.size_min || f.size_max) set("unit", f.unit);
   set("beds", f.beds);
   set("baths", f.baths);
-  set("papers", f.papers);
-  set("approved", f.approved);
-  set("possession", f.possession);
-  set("inst", f.inst);
-  set("flags", f.flags);
-  set("furnished", f.furnished);
   if (f.sort && f.sort !== "new") set("sort", f.sort);
   if (f.view === "map") set("view", "map");
   set("within", f.within);
@@ -144,7 +123,7 @@ export function searchHref(city: string, f: Partial<Filters> = {}): string {
 
 /** Number of filters set beyond group and type (for the "Filters · 3" badge). */
 export function activeCount(f: Filters): number {
-  return [f.area.length, f.min, f.max, f.size_min, f.size_max, f.beds, f.baths, f.papers.length, f.approved.length, f.possession, f.inst, f.flags.length, f.furnished.length, f.within].filter(Boolean).length;
+  return [f.area.length, f.min, f.max, f.size_min, f.size_max, f.beds, f.baths, f.within].filter(Boolean).length;
 }
 
 // ------------------------------------------------------------------ drawn map areas (from TurkRealtors)

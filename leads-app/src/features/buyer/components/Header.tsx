@@ -6,62 +6,84 @@ import { useEffect, useRef } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { buyerLogout } from "@/lib/api";
 import { siteUrl } from "@/lib/sites";
-import { entryOf } from "../catalog";
+import { entryOf, nested } from "../catalog";
+import { phoneE164, whatsappHref } from "../format";
 import { searchHref } from "../query";
-import type { City, NavData } from "../types";
+import type { City, FooterData, NavData } from "../types";
 import { useBuyer } from "./BuyerProvider";
 import { Logo } from "./Logo";
+import { SocialLinks } from "./SocialLinks";
 import { useCity } from "./useCity";
 
 /** True on a city's search page (/<city>). */
 const onSearch = (cities: City[], path: string) => cities.some((c) => path === `/${c.slug}`);
 
-/** Top bar: promise, city switch, seller link (DESIGN_GUIDE 4.1). */
-export function TopBar({ cities }: { cities: City[] }) {
+/** Top bar: how to reach us, the city switch and our social pages. All of it comes from Website Settings > Home Page > Header. */
+export function TopBar({ cities, contact: c, social, message }: { cities: City[]; contact: FooterData["contact"]; social: FooterData["social"]; message: string }) {
   const city = useCity(cities);
   const path = usePathname();
   const params = useSearchParams();
-  const hrefFor = (c: City) => {
+  const hrefFor = (to: City) => {
     if (onSearch(cities, path)) {
       const qs = new URLSearchParams(params.toString());
       qs.delete("area");
       qs.delete("within");
       qs.delete("page");
       const s = qs.toString();
-      return `/${c.slug}${s ? `?${s}` : ""}`;
+      return `/${to.slug}${s ? `?${s}` : ""}`;
     }
-    return `/?city=${c.slug}`;
+    return `/?city=${to.slug}`;
   };
   return (
     <div className="b-top">
       <div className="b-wrap">
-        <span className="msg">
-          <Icon name="check" size={15} strokeWidth={2.6} />
-          Free for buyers. Every listing is visited and its papers checked.
-        </span>
+        <address className="reach">
+          {c.phone && (
+            <a href={`tel:${phoneE164(c.phone)}`} aria-label={`Call LEADS on ${c.phone}`}>
+              <Icon name="phone" size={14} strokeWidth={2.2} />
+              <span>{c.phone}</span>
+            </a>
+          )}
+          {c.whatsapp && (
+            <a href={whatsappHref(c.whatsapp, message)} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp LEADS on ${c.whatsapp}`}>
+              <Icon name="whatsapp" size={15} strokeWidth={2.2} />
+              <span>{c.whatsapp}</span>
+            </a>
+          )}
+          {c.email && (
+            <a href={`mailto:${c.email}`} aria-label={`Email LEADS at ${c.email}`}>
+              <Icon name="mail" size={14} strokeWidth={2.2} />
+              <span>{c.email}</span>
+            </a>
+          )}
+        </address>
         <span className="right">
           <nav className="b-cities" aria-label="City">
-            {cities.map((c) => (
-              <Link key={c.id} href={hrefFor(c)} aria-current={city?.id === c.id ? "true" : undefined}>
-                {c.name}
+            {cities.map((x) => (
+              <Link key={x.id} href={hrefFor(x)} aria-current={city?.id === x.id ? "true" : undefined}>
+                {x.name}
               </Link>
             ))}
           </nav>
-          <Link href={siteUrl("sell")} className="sell b-hide-m">
-            List your property →
-          </Link>
+          {social.length > 0 && (
+            <nav className="soc" aria-label="LEADS on social media">
+              <SocialLinks items={social} size={15} />
+            </nav>
+          )}
         </span>
       </div>
     </div>
   );
 }
 
-const STATIC = [
-  { label: "About us", href: "/about" },
-  { label: "Contact", href: "/contact" },
-];
+type MenuText = Record<"map" | "blog" | "about" | "contact" | "sell" | "signIn", string>;
 
-export function Header({ nav }: { nav: NavData }) {
+export function Header({ nav, text }: { nav: NavData; text: MenuText }) {
+  const pages = [
+    { label: text.blog, href: "/blog" },
+    { label: text.about, href: "/about" },
+    { label: text.contact, href: "/contact" },
+  ];
   const city = useCity(nav.cities);
   const path = usePathname();
   const params = useSearchParams();
@@ -99,7 +121,16 @@ export function Header({ nav }: { nav: NavData }) {
                     <span className="n">{cat.count}</span>
                   </Link>
                 </div>
-                {cat.kinds.map((k) => (
+                {!nested(cat).length &&
+                  cat.kinds[0]?.byCity.map(({ city: c, count }) => (
+                    <div key={c.id} className="b-mi">
+                      <Link href={searchHref(c.slug, { type: cat.slug })} role="menuitem">
+                        In {c.name}
+                        <span className="n">{count}</span>
+                      </Link>
+                    </div>
+                  ))}
+                {nested(cat).map((k) => (
                   <div key={k.slug} className="b-mi">
                     <Link href={searchHref(slug, { type: cat.slug, kind: k.slug })} role="menuitem" aria-haspopup="true">
                       {k.plural}
@@ -123,10 +154,10 @@ export function Header({ nav }: { nav: NavData }) {
             </div>
           ))}
           <Link href={searchHref(slug, { view: "map" })} className="b-navl" aria-current={onMap ? "true" : undefined}>
-            Map search
+            {text.map}
           </Link>
-          {STATIC.map((s) => (
-            <Link key={s.href} href={s.href} className="b-navl" aria-current={path === s.href ? "page" : undefined}>
+          {pages.map((s) => (
+            <Link key={s.href} href={s.href} className="b-navl" aria-current={path === s.href || path.startsWith(`${s.href}/`) ? "page" : undefined}>
               {s.label}
             </Link>
           ))}
@@ -134,7 +165,7 @@ export function Header({ nav }: { nav: NavData }) {
 
         <div className="b-hright">
           <Link href={siteUrl("sell")} className="b-btn sm o2 b-hide-xl">
-            Sell with LEADS
+            {text.sell}
           </Link>
           <Link href="/saved" className="b-btn sm o2 b-saved" aria-label={`Saved homes, ${state.saved.length}`}>
             <Icon name="heart" size={16} strokeWidth={2.2} />
@@ -153,7 +184,7 @@ export function Header({ nav }: { nav: NavData }) {
             </button>
           ) : (
             <button type="button" className="b-btn sm k b-hide-m" onClick={() => need("signin")}>
-              Sign in
+              {text.signIn}
             </button>
           )}
           <details ref={mobile} className="b-mnav">
@@ -172,7 +203,7 @@ export function Header({ nav }: { nav: NavData }) {
                       All {cat.label.toLowerCase()}
                       <span className="n">{cat.count}</span>
                     </Link>
-                    {cat.kinds.map((k) => (
+                    {nested(cat).map((k) => (
                       <Link key={k.slug} href={searchHref(slug, { type: cat.slug, kind: k.slug })}>
                         {k.plural}
                         <span className="n">{k.count}</span>
@@ -181,16 +212,16 @@ export function Header({ nav }: { nav: NavData }) {
                   </div>
                 </details>
               ))}
-              <Link href={searchHref(slug, { view: "map" })}>Map search</Link>
-              {STATIC.map((s) => (
+              <Link href={searchHref(slug, { view: "map" })}>{text.map}</Link>
+              {pages.map((s) => (
                 <Link key={s.href} href={s.href}>
                   {s.label}
                 </Link>
               ))}
-              <Link href={siteUrl("sell")}>Sell with LEADS</Link>
+              <Link href={siteUrl("sell")}>{text.sell}</Link>
               {!state.signedIn && (
                 <button type="button" className="b-btn k wide" style={{ marginTop: 16 }} onClick={() => need("signin")}>
-                  Sign in
+                  {text.signIn}
                 </button>
               )}
             </div>

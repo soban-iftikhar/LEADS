@@ -10,7 +10,7 @@ export function propertyTitle(p: Pick<PropertyDetail, "h1" | "title">): string {
 export function propertyDescription(p: Pick<PropertyDetail, "priceText" | "sizeText" | "bedrooms" | "locality" | "city">): string {
   const beds = p.bedrooms ? `${p.bedrooms} bed` : "";
   const facts = [p.priceText, p.sizeText, beds].filter(Boolean).join(", ");
-  return `${facts} in ${p.locality.name}, ${p.city.name}. Checked by LEADS: visited, papers seen.`;
+  return `${facts} in ${p.locality.name}, ${p.city.name}. Photos, location and the seller's contact on LEADS.`;
 }
 
 /** Sold pages leave the index after 30 days; until then they can still lead a buyer to similar homes. */

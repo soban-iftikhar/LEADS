@@ -16,7 +16,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   view: "View",
   viewAll: "View all",
   create: "Create",
-  update: "Update",
+  update: "Edit",
   delete: "Delete",
   approve: "Approve",
   publish: "Publish",
@@ -37,8 +37,8 @@ type ModuleDef = {
   href: string;
   actions: readonly Action[];
   /**
-   * Rows belong to a customer (listings, leads, orders…). Owners, agents and agencies may only
-   * hold ownable modules, and never `viewAll`. Non-ownable modules are staff-only.
+   * Rows belong to a customer (listings, leads, orders…): without `viewAll` a person only works
+   * with their own, in their own panel.
    */
   ownable: boolean;
   /** One line under the module name in the permissions modal. */
@@ -47,20 +47,20 @@ type ModuleDef = {
 
 export const MODULES = {
   overview: { label: "Overview", group: "Home", icon: "tiles", href: "/dashboard", actions: ["view"], ownable: true, hint: "Home dashboard" },
+  users: { label: "Users", group: "System", icon: "users", href: "/admin/users", actions: ["view", "create", "update", "delete", "approve", "managePermissions", "export"], ownable: false, hint: "Accounts, approvals and permissions" },
   market: { label: "Market intelligence", group: "Intelligence", icon: "trend", href: "/admin/market", actions: ["view", "export"], ownable: false, hint: "Prices, demand and hot areas" },
   properties: { label: "Scraped properties", group: "Intelligence", icon: "map", href: "/admin/properties", actions: ["view", "export"], ownable: false, hint: "Data from the portals" },
   selection: { label: "Property selection", group: "Intelligence", icon: "plot", href: "/admin/properties/selection", actions: ["view", "create", "update", "delete"], ownable: false, hint: "Pick properties for outreach" },
   listings: { label: "Listings", group: "Listings", icon: "house", href: "/listings", actions: ["view", "viewAll", "create", "update", "delete", "approve", "export"], ownable: true, hint: "Listings and the review queue" },
-  packages: { label: "Packages", group: "Leads", icon: "box", href: "/packages", actions: ["view", "viewAll", "create", "update", "export"], ownable: true, hint: "Packages, orders and payments" },
-  leads: { label: "Leads", group: "Leads", icon: "tray", href: "/leads", actions: ["view", "viewAll", "update", "export"], ownable: true, hint: "Lead inbox" },
+  packages: { label: "Packages", group: "Leads", icon: "box", href: "/packages", actions: ["view", "viewAll", "create", "update", "delete", "export"], ownable: true, hint: "Packages, orders and payments" },
+  leads: { label: "Leads", group: "Leads", icon: "tray", href: "/leads", actions: ["view", "viewAll", "update", "delete", "export"], ownable: true, hint: "Lead inbox" },
   reports: { label: "Bad-lead reports", group: "Leads", icon: "flag", href: "/admin/leads/reports", actions: ["view", "viewAll", "create", "approve"], ownable: true, hint: "Reports and cashback" },
   prospects: { label: "Prospects", group: "Outreach", icon: "users", href: "/admin/outreach/contacts", actions: ["view", "create", "update", "delete", "export"], ownable: false, hint: "People we reach out to" },
   campaigns: { label: "Campaigns", group: "Outreach", icon: "send", href: "/admin/outreach/campaigns", actions: ["view", "create", "update", "delete", "run"], ownable: false, hint: "Campaigns and templates" },
   sendQueue: { label: "Send queue", group: "Outreach", icon: "msg", href: "/admin/outreach/queue", actions: ["view", "send"], ownable: false, hint: "WhatsApp messages waiting to go" },
   replies: { label: "Replies", group: "Outreach", icon: "inbox", href: "/admin/outreach/replies", actions: ["view", "update"], ownable: false, hint: "Review replies" },
-  buyers: { label: "Buyers", group: "Buyers", icon: "people", href: "/admin/buyers", actions: ["view", "update", "export"], ownable: false, hint: "Buyer accounts, visits, complaints" },
+  buyers: { label: "Buyers", group: "Buyers", icon: "people", href: "/admin/buyers", actions: ["view", "update", "delete", "export"], ownable: false, hint: "Buyer accounts, visits, complaints" },
   website: { label: "Website", group: "Website", icon: "doc", href: "/admin/website", actions: ["view", "create", "update", "delete", "publish"], ownable: false, hint: "Site content and contact details" },
-  users: { label: "Users", group: "System", icon: "users", href: "/admin/users", actions: ["view", "create", "update", "delete", "approve", "managePermissions", "export"], ownable: false, hint: "Accounts, approvals and permissions" },
   settings: { label: "Settings", group: "System", icon: "sliders", href: "/admin/settings", actions: ["view", "update"], ownable: false, hint: "Cities, plans, WhatsApp, keys" },
   crawl: { label: "Crawlers", group: "System", icon: "globe", href: "/admin/crawlers/sources", actions: ["view", "update", "run"], ownable: false, hint: "Sources and schedules" },
   audit: { label: "Audit log", group: "System", icon: "shield", href: "/admin/settings/activity", actions: ["view", "export"], ownable: false, hint: "Who changed what" },
@@ -82,12 +82,10 @@ export type Grants = Partial<Record<Module, readonly Action[]>>;
 /** Panel user types (DR-48). Buyers never reach the panel. */
 export const PANEL_KINDS = ["STAFF", "OWNER", "AGENT", "AGENCY"] as const;
 export type PanelKind = (typeof PANEL_KINDS)[number];
+export const KIND_LABEL: Record<PanelKind, string> = { STAFF: "Staff", OWNER: "Owner", AGENT: "Agent", AGENCY: "Agency" };
 export const isCustomerKind = (k: PanelKind): boolean => k !== "STAFF";
 
-/**
- * What owners, agents and agencies start with, and also the most they can ever hold: approving a
- * listing, confirming a payment or seeing other people's rows is staff work, whatever is saved.
- */
+/** What owners, agents and agencies start with. An admin can switch on anything else per person (DR-53). */
 const CUSTOMER_DEFAULTS: Grants = {
   overview: ["view"],
   listings: ["view", "create", "update"],
@@ -108,30 +106,19 @@ export function defaultGrants(kind: PanelKind): Grants {
   return isCustomerKind(kind) ? CUSTOMER_DEFAULTS : STAFF_DEFAULTS;
 }
 
-/** The actions of a module that an account of `kind` may be given (none = the module isn't for them). */
-export function allowedActions(kind: PanelKind, m: Module): readonly Action[] {
-  return isCustomerKind(kind) ? (CUSTOMER_DEFAULTS[m] ?? []) : MODULES[m].actions;
-}
-
 /** Every grant there is: what the hidden super admin holds. */
 export const ALL_GRANTS: Grants = Object.fromEntries(MODULE_KEYS.map((m) => [m, MODULES[m].actions]));
 
 /**
- * The grants a user can really hold, whatever was saved:
- * - unknown modules and actions a module doesn't have are dropped
- * - `view` is added wherever another action is on (you can't edit a screen you can't open)
- * - owners, agents and agencies keep only what `allowedActions` gives them (the server cap, DR-47)
+ * Saved grants, cleaned: unknown modules and actions a module doesn't have are dropped, and `view`
+ * is added wherever another action is on (you can't edit a screen you can't open).
  */
-export function normalizeGrants(kind: PanelKind, input: Readonly<Record<string, readonly string[]>>): Grants {
+export function normalizeGrants(input: Readonly<Record<string, readonly string[]>>): Grants {
   const out: Grants = {};
   for (const m of MODULE_KEYS) {
-    const raw = input[m];
-    if (!raw?.length) continue;
-    const allowed = allowedActions(kind, m);
-    const set = new Set(allowed.filter((a) => raw.includes(a)));
-    if (set.size) set.add("view");
-    const actions = allowed.filter((a) => set.has(a));
-    if (actions.length) out[m] = actions;
+    const raw = input[m] ?? [];
+    const actions = MODULES[m].actions.filter((a) => a === "view" || raw.includes(a));
+    if (MODULES[m].actions.some((a) => raw.includes(a))) out[m] = actions;
   }
   return out;
 }
@@ -167,4 +154,16 @@ export function scopeOf(grants: Grants, module: Module): "own" | "all" {
 export function parsePermission(p: Permission): [Module, Action] {
   const [m, a] = p.split(":") as [Module, Action];
   return [m, a];
+}
+
+/**
+ * May this person use an admin screen or action that asks for `p`? Admin screens work on every
+ * customer's rows, so in a module with owners `viewAll` is needed too: "edit listings" alone only
+ * ever means your own. The console's own overview is for staff.
+ */
+export function canInConsole(kind: PanelKind, grants: Grants, p: Permission): boolean {
+  const [m, a] = parsePermission(p);
+  if (!can(grants, m, a)) return false;
+  if (!MODULES[m].ownable) return true;
+  return hasAction(m, "viewAll") ? can(grants, m, "viewAll") : kind === "STAFF";
 }

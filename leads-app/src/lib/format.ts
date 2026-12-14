@@ -127,6 +127,11 @@ function dayNumber(d: Date): number {
   return Date.UTC(year, month - 1, day) / 86_400_000;
 }
 
+/** "14 Dec 2026", always with the year: dates in tables and exports. */
+export function formatDay(d: Date | null | undefined): string | null {
+  return d ? new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "numeric", month: "short", year: "numeric" }).format(d) : null;
+}
+
 /** "13 Nov", or "13 Nov 2025" when not this year. */
 export function formatDate(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);

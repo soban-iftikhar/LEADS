@@ -9,10 +9,12 @@ type Props = {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** For forms and records with many fields. */
+  wide?: boolean;
 };
 
 /** Dialog with focus trap; Esc and the overlay close it and focus returns to the trigger. */
-export function Modal({ title, onClose, children, footer }: Props) {
+export function Modal({ title, onClose, children, footer, wide }: Props) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const host = useDialog(panel, onClose);
@@ -20,7 +22,7 @@ export function Modal({ title, onClose, children, footer }: Props) {
   if (!host) return null;
   return createPortal(
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={panel} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+      <div ref={panel} className={wide ? "modal wide" : "modal"} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className="sec-h">
           <h2 id={titleId}>{title}</h2>
           <button type="button" className="mini" aria-label="Close" onClick={onClose}>

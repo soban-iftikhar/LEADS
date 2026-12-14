@@ -2,11 +2,15 @@ import "server-only";
 import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
-import { CATEGORIES, categoryBySlug, kindBySlug, kindOf, soldBySqft, type CategorySlug } from "@/features/buyer/catalog";
-import { ageBucket, listingRef, marlaOf, ordinal, perMarlaText, perSqftText, priceLong, priceShort, sizeText, sizeWithSqft, type SizeFacts } from "@/features/buyer/format";
-import { inArea, parseArea, type Filters, type Sort } from "@/features/buyer/query";
-import type { Benchmark, CardListing, CategoryCount, City, DetailGroup, FeatureGroup, FooterData, NavData, PropertyDetail } from "@/features/buyer/types";
+import { ON_SITE } from "@/server/db/soft-delete";
+import { CATEGORIES, categoryBySlug, kindBySlug, kindOf, soldBySqft } from "@/features/buyer/catalog";
+import { listingRef, marlaOf, perMarlaText, perSqftText, plural, priceLong, priceShort, sizeText, sizeWithSqft, type SizeFacts } from "@/features/buyer/format";
+import { distanceMetres, inArea, parseArea, type Filters, type Sort } from "@/features/buyer/query";
+import type { AreaNode, Benchmark, CardListing, CategoryCount, City, Fact, FooterData, NavData, PropertyDetail } from "@/features/buyer/types";
+import { toSqft } from "@/server/modules/listings/rules";
 import { setting } from "@/server/modules/settings/service";
+import { officeDetails } from "@/server/modules/site/content";
+import type { SizeUnit } from "@/types/api";
 
 /**
  * The public buyer catalog (DESIGN_GUIDE 4, 6, 7). Only APPROVED listings are listed; SOLD and
@@ -14,8 +18,7 @@ import { setting } from "@/server/modules/settings/service";
  */
 
 export const PAGE_SIZE = 12;
-const LIVE: Prisma.ListingWhereInput = { status: "APPROVED", archivedAt: null, pricePkr: { not: null } };
-const LEGACY_DEFAULT: Record<string, string> = { HOUSE: "house", FLAT: "apartment", PLOT: "residential-plot", COMMERCIAL: "shop" };
+const LIVE: Prisma.ListingWhereInput = { status: "APPROVED", ...ON_SITE, pricePkr: { not: null } };
 
 const CARD = {
   id: true,
@@ -28,20 +31,12 @@ const CARD = {
   bedrooms: true,
   bathrooms: true,
   category: true,
-  subType: true,
-  isCorner: true,
-  isParkFacing: true,
-  isBoulevard: true,
-  possession: true,
-  furnishing: true,
-  floor: true,
   lat: true,
   lng: true,
   publishedAt: true,
   locality: { select: { name: true, slug: true, lat: true, lng: true, parent: { select: { name: true, slug: true, lat: true, lng: true } } } },
   region: { select: { name: true, slug: true } },
   images: { select: { url: true }, orderBy: { position: "asc" as const }, take: 1 },
-  documents: { select: { kind: true } },
 } satisfies Prisma.ListingSelect;
 
 type CardRow = Prisma.ListingGetPayload<{ select: typeof CARD }>;
@@ -58,35 +53,18 @@ function coords(r: { lat: unknown; lng: unknown; locality: { lat: unknown; lng: 
   return pick(r) ?? pick(r.locality) ?? pick(r.locality?.parent) ?? { lat: null, lng: null };
 }
 
-const PAPER_TEXT: Record<string, string> = { REGISTRY: "Registry + intiqal", TRANSFER_LETTER: "Transfer letter", ALLOTMENT_LETTER: "Allotment letter" };
-
-function papersText(docs: { kind: string }[], kind: string): string | null {
-  const kinds = [...new Set(docs.map((d) => d.kind))];
-  const best = ["REGISTRY", "TRANSFER_LETTER", "ALLOTMENT_LETTER"].find((k) => kinds.includes(k));
-  if (best) return PAPER_TEXT[best]!;
-  return kind === "plot-file" ? "File" : null;
+/** Type and size: every listing has both, so every card reads the same. */
+function factsOf(kindLabel: string, size: SizeFacts): Fact[] {
+  return [
+    { icon: "type", text: kindLabel },
+    { icon: "size", text: sizeText(size) },
+  ];
 }
 
 function cardOf(r: CardRow): CardListing {
   const { kind, category } = kindOf(r);
   const price = Number(r.pricePkr ?? 0);
   const size = sizeOf(r);
-  const features: CardListing["features"] = [];
-  const sz = sizeText(size);
-  if (sz) features.push({ icon: "size", text: sz });
-  if (category.slug === "residential") {
-    if (r.bedrooms) features.push({ icon: "bed", text: `${r.bedrooms} ${r.bedrooms === 1 ? "bed" : "beds"}` });
-    if (r.bathrooms) features.push({ icon: "bath", text: `${r.bathrooms} ${r.bathrooms === 1 ? "bath" : "baths"}` });
-  } else if (category.slug === "commercial") {
-    if (r.floor !== null) features.push({ icon: "floor", text: r.floor === 0 ? "Ground floor" : `${ordinal(r.floor)} floor` });
-    if (r.bathrooms) features.push({ icon: "bath", text: `${r.bathrooms} ${r.bathrooms === 1 ? "washroom" : "washrooms"}` });
-  } else {
-    const p = papersText(r.documents, kind.slug);
-    if (p) features.push({ icon: "doc", text: p.replace(" + intiqal", "") });
-    if (r.possession) features.push({ icon: "flag", text: "Possession" });
-  }
-  const flag = r.isCorner ? "Corner" : r.isParkFacing ? "Park facing" : r.isBoulevard ? "Boulevard" : null;
-  if (flag && features.length < 4) features.push({ icon: "flag", text: flag });
   const at = coords(r);
   return {
     id: r.id,
@@ -103,7 +81,7 @@ function cardOf(r: CardRow): CardListing {
     locality: r.locality?.name ?? "",
     city: r.region.name,
     image: r.images[0]?.url ?? null,
-    features: features.slice(0, 4),
+    facts: factsOf(kind.label, size),
     lat: at.lat,
     lng: at.lng,
   };
@@ -121,18 +99,9 @@ export async function cityBySlug(slug: string): Promise<City | null> {
 
 // ---------------------------------------------------------------- type filters
 
-/** Listings saved before types existed have no sub_type: they count as their category's default type. */
-function kindsWhere(slugs: string[]): Prisma.ListingWhereInput {
-  const legacy = Object.entries(LEGACY_DEFAULT)
-    .filter(([, kind]) => slugs.includes(kind))
-    .map(([cat]) => cat);
-  return { OR: [{ subType: { in: slugs } }, ...(legacy.length ? [{ subType: null, category: { in: legacy } }] : [])] };
-}
-
 function typeWhere(f: Partial<Pick<Filters, "type" | "kind">>): Prisma.ListingWhereInput | null {
-  if (f.kind) return kindsWhere([f.kind]);
-  const c = categoryBySlug(f.type);
-  return c ? kindsWhere(c.kinds.map((k) => k.slug)) : null;
+  const kinds = f.kind ? [kindBySlug(f.kind)!.kind] : categoryBySlug(f.type)?.kinds;
+  return kinds ? { category: { in: kinds.map((k) => k.value) } } : null;
 }
 
 // ---------------------------------------------------------------- counts (header menus, chips, footer)
@@ -140,7 +109,7 @@ function typeWhere(f: Partial<Pick<Filters, "type" | "kind">>): Prisma.ListingWh
 type Counts = Map<string, Map<string, number>>; // regionId -> kind -> n
 
 const liveCounts = cache(async (): Promise<Counts> => {
-  const rows = await prisma.listing.groupBy({ by: ["regionId", "subType", "category"], where: LIVE, _count: { _all: true } });
+  const rows = await prisma.listing.groupBy({ by: ["regionId", "category"], where: LIVE, _count: { _all: true } });
   const out: Counts = new Map();
   for (const r of rows) {
     const kind = kindOf(r).kind.slug;
@@ -178,10 +147,11 @@ export const navData = cache(async (): Promise<NavData> => {
 const SOCIAL_ORDER = ["Facebook", "Instagram", "LinkedIn", "TikTok", "X", "YouTube"];
 
 export const footerData = cache(async (): Promise<FooterData> => {
-  const [cities, counts, social, areaRows] = await Promise.all([
+  const [cities, counts, social, contact, areaRows] = await Promise.all([
     buyerCities(),
     liveCounts(),
     setting("site.social"),
+    officeDetails(),
     prisma.listing.groupBy({ by: ["localityId"], where: { ...LIVE, localityId: { not: null } }, _count: { _all: true } }),
   ]);
   const ids = areaRows.map((a) => a.localityId!).filter(Boolean);
@@ -206,6 +176,7 @@ export const footerData = cache(async (): Promise<FooterData> => {
       areas: [...(areas.get(city.id)?.values() ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
     })),
     social: social.filter((s) => s.href).sort((a, b) => SOCIAL_ORDER.indexOf(a.name) - SOCIAL_ORDER.indexOf(b.name)),
+    contact,
   };
 });
 
@@ -226,7 +197,12 @@ async function areaIds(cityId: string, slugs: string[]): Promise<string[] | null
   return rows.map((r) => r.id);
 }
 
-const PAPER_KIND = { registry: "REGISTRY", transfer: "TRANSFER_LETTER", allotment: "ALLOTMENT_LETTER" } as const;
+/** Listings keep their own unit, so sizes compare in sq ft; 1 sq ft of slack covers rounding. */
+function sizeWhere(f: Filters): Prisma.ListingWhereInput | null {
+  if (!f.size_min && !f.size_max) return null;
+  const unit = (f.unit ?? "marla").toUpperCase() as SizeUnit;
+  return { sizeSqft: { ...(f.size_min ? { gte: toSqft(f.size_min, unit) - 1 } : {}), ...(f.size_max ? { lte: toSqft(f.size_max, unit) + 1 } : {}) } };
+}
 
 async function searchWhere(cityId: string, f: Filters): Promise<Prisma.ListingWhereInput> {
   const and: Prisma.ListingWhereInput[] = [LIVE, { regionId: cityId }];
@@ -235,33 +211,10 @@ async function searchWhere(cityId: string, f: Filters): Promise<Prisma.ListingWh
   const ids = await areaIds(cityId, f.area);
   if (ids) and.push({ localityId: { in: ids } });
   if (f.min || f.max) and.push({ pricePkr: { ...(f.min ? { gte: BigInt(Math.round(f.min)) } : {}), ...(f.max ? { lte: BigInt(Math.round(f.max)) } : {}) } });
-  if (f.size_min || f.size_max) {
-    const unit = f.unit ?? "marla";
-    if (unit === "sqft") and.push({ sizeSqft: { ...(f.size_min ? { gte: f.size_min } : {}), ...(f.size_max ? { lte: f.size_max } : {}) } });
-    else {
-      const k = unit === "kanal" ? 20 : 1;
-      const lo = f.size_min ? f.size_min * k : undefined;
-      const hi = f.size_max ? f.size_max * k : undefined;
-      const range = (div: number) => ({ ...(lo ? { gte: lo / div } : {}), ...(hi ? { lte: hi / div } : {}) });
-      and.push({ OR: [{ sizeUnit: "MARLA", sizeValue: range(1) }, { sizeUnit: "KANAL", sizeValue: range(20) }] });
-    }
-  }
+  const size = sizeWhere(f);
+  if (size) and.push(size);
   if (f.beds) and.push({ bedrooms: f.beds >= 5 ? { gte: 5 } : f.beds });
-  if (f.baths) and.push({ bathrooms: f.baths >= 4 ? { gte: 4 } : f.baths });
-  if (f.papers.length) {
-    const or: Prisma.ListingWhereInput[] = [];
-    const kinds = f.papers.filter((p): p is keyof typeof PAPER_KIND => p in PAPER_KIND).map((p) => PAPER_KIND[p]);
-    if (kinds.length) or.push({ documents: { some: { kind: { in: kinds } } } });
-    if (f.papers.includes("file")) or.push({ subType: "plot-file" });
-    and.push({ OR: or });
-  }
-  if (f.approved.length) and.push({ approvedBy: { in: f.approved.map((a) => a.toUpperCase()) } });
-  if (f.possession) and.push({ possession: true });
-  if (f.inst) and.push({ installments: true });
-  if (f.flags.includes("corner")) and.push({ isCorner: true });
-  if (f.flags.includes("park-facing")) and.push({ isParkFacing: true });
-  if (f.flags.includes("boulevard")) and.push({ isBoulevard: true });
-  if (f.furnished.length) and.push({ furnishing: { in: f.furnished.map((x) => x.toUpperCase()) } });
+  if (f.baths) and.push({ bathrooms: f.baths >= 5 ? { gte: 5 } : f.baths });
   return { AND: and };
 }
 
@@ -308,24 +261,36 @@ export async function searchListings(city: City, f: Filters): Promise<SearchResu
   return { items: rows.map(cardOf), total, page, pages, points: null };
 }
 
-/** Areas of a city for the area filter, matched by name or alias, A to Z. */
-export async function cityAreas(cityId: string): Promise<{ slug: string; name: string; parent: string | null; aliases: string[] }[]> {
-  const rows = await prisma.locality.findMany({
-    where: { regionId: cityId, active: true, archivedAt: null },
-    select: { slug: true, name: true, aliases: true, parent: { select: { name: true } } },
-    orderBy: { name: "asc" },
-  });
-  return rows.map((r) => ({ slug: r.slug, name: r.name, parent: r.parent?.name ?? null, aliases: r.aliases }));
+/** Areas of a city with live listings, as a two-level tree, A to Z. Chosen ones stay even when empty. */
+export async function cityAreas(cityId: string, chosen: readonly string[] = []): Promise<AreaNode[]> {
+  const [rows, counts] = await Promise.all([
+    prisma.locality.findMany({ where: { regionId: cityId, active: true, archivedAt: null }, select: { id: true, slug: true, name: true, aliases: true, parentId: true }, orderBy: { name: "asc" } }),
+    prisma.listing.groupBy({ by: ["localityId"], where: { ...LIVE, regionId: cityId }, _count: { _all: true } }),
+  ]);
+  const count = new Map(counts.map((c) => [c.localityId, c._count._all]));
+  const known = new Set(rows.map((r) => r.id));
+  const own = (r: (typeof rows)[number]) => ({ slug: r.slug, name: r.name, aliases: r.aliases, count: count.get(r.id) ?? 0 });
+  const shown = (a: { slug: string; count: number }) => a.count > 0 || chosen.includes(a.slug);
+  return rows
+    .filter((r) => !r.parentId || !known.has(r.parentId))
+    .map((r) => {
+      const children = rows.filter((c) => c.parentId === r.id).map(own).filter(shown);
+      const node = own(r);
+      return { ...node, count: children.reduce((n, c) => n + c.count, node.count), children };
+    })
+    .filter((a) => shown(a) || a.children.length > 0);
 }
 
 // ---------------------------------------------------------------- home
+
+/** Cards in one row of the home page; the row scrolls sideways. */
+const HOME_ROW = 8;
 
 export type HomeData = {
   city: City;
   total: number;
   areas: number;
   sections: (CategoryCount & { cards: CardListing[] })[];
-  popular: { label: string; href: string; count: number }[];
   pins: CardListing[];
 };
 
@@ -333,25 +298,13 @@ export async function homeData(city: City): Promise<HomeData> {
   const counts = await cityCounts(city.id);
   const sections = await Promise.all(
     counts.map(async (c) => {
-      const rows = await prisma.listing.findMany({ where: { AND: [LIVE, { regionId: city.id }, typeWhere({ type: c.slug })!] }, select: CARD, orderBy: ORDER.new, take: 4 });
+      const rows = await prisma.listing.findMany({ where: { AND: [LIVE, { regionId: city.id }, typeWhere({ type: c.slug })!] }, select: CARD, orderBy: ORDER.new, take: HOME_ROW });
       return { ...c, cards: rows.map(cardOf) };
     }),
   );
 
-  const byArea = await prisma.listing.groupBy({ by: ["localityId", "subType", "category"], where: { ...LIVE, regionId: city.id, localityId: { not: null } }, _count: { _all: true } });
-  const locs = await prisma.locality.findMany({ where: { id: { in: byArea.map((a) => a.localityId!) } }, select: { id: true, name: true, slug: true, parent: { select: { name: true, slug: true } } } });
-  const locById = new Map(locs.map((l) => [l.id, l.parent ?? l]));
-  const pairs = new Map<string, { label: string; href: string; count: number }>();
-  for (const a of byArea) {
-    const top = locById.get(a.localityId!);
-    if (!top) continue;
-    const { kind, category } = kindOf(a);
-    const key = `${kind.slug}|${top.slug}`;
-    const cur = pairs.get(key) ?? { label: `${kind.plural} for sale in ${top.name}`, href: `/${city.slug}?type=${category.slug}&kind=${kind.slug}&area=${top.slug}`, count: 0 };
-    cur.count += a._count._all;
-    pairs.set(key, cur);
-  }
-  const popular = [...pairs.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, 9);
+  const byArea = await prisma.listing.groupBy({ by: ["localityId"], where: { ...LIVE, regionId: city.id, localityId: { not: null } } });
+  const locs = await prisma.locality.findMany({ where: { id: { in: byArea.map((a) => a.localityId!) } }, select: { slug: true, parent: { select: { slug: true } } } });
 
   // hero: four recent homes in different areas sit on the yellow houses
   const recent = await prisma.listing.findMany({ where: { AND: [LIVE, { regionId: city.id }, typeWhere({ type: "residential" })!] }, select: CARD, orderBy: ORDER.new, take: 24 });
@@ -365,14 +318,14 @@ export async function homeData(city: City): Promise<HomeData> {
     if (pins.length === 4) break;
   }
 
-  return { city, total: counts.reduce((s, c) => s + c.count, 0), areas: new Set(locs.map((l) => (l.parent ?? l).slug)).size, sections, popular, pins };
+  return { city, total: counts.reduce((s, c) => s + c.count, 0), areas: new Set(locs.map((l) => (l.parent ?? l).slug)).size, sections, pins };
 }
 
 // ---------------------------------------------------------------- saved
 
 export async function cardsByIds(ids: string[]): Promise<CardListing[]> {
   if (!ids.length) return [];
-  const rows = await prisma.listing.findMany({ where: { id: { in: ids }, archivedAt: null, status: { in: ["APPROVED", "SOLD", "PAUSED"] } }, select: CARD });
+  const rows = await prisma.listing.findMany({ where: { id: { in: ids }, ...ON_SITE, status: { in: ["APPROVED", "SOLD", "PAUSED"] } }, select: CARD });
   const order = new Map(ids.map((id, i) => [id, i]));
   return rows.map(cardOf).sort((a, b) => order.get(a.id)! - order.get(b.id)!);
 }
@@ -387,24 +340,16 @@ const DETAIL = {
   status: true,
   soldAt: true,
   updatedAt: true,
-  yearBuilt: true,
-  storeys: true,
-  totalFloors: true,
-  approvedBy: true,
-  installments: true,
   localityId: true,
   regionId: true,
   images: { select: { url: true }, orderBy: { position: "asc" as const } },
+  media: { select: { id: true, kind: true, title: true, url: true }, orderBy: { createdAt: "asc" as const } },
   region: { select: { id: true, name: true, slug: true } },
   customer: { select: { fullName: true, kind: true, customer: { select: { displayName: true } } } },
 } satisfies Prisma.ListingSelect;
 
 type DetailRow = Prisma.ListingGetPayload<{ select: typeof DETAIL }>;
 
-const UTIL = /\b(gas|electric|iesco|water|bore|sewer|internet|fibre|fiber|solar)/i;
-const NEAR = /\b(masjid|mosque|school|market|park|hospital|clinic|transport|metro|bus|university|college)/i;
-
-const yn = (v: boolean | null | undefined) => (v === null || v === undefined ? "" : v ? "Yes" : "No");
 const initials = (name: string) =>
   name
     .split(/\s+/)
@@ -415,7 +360,7 @@ const initials = (name: string) =>
 
 /** Live, sold or paused listings have a page; anything else is not found. */
 export const propertyBySlug = cache(async (slug: string): Promise<PropertyDetail | null> => {
-  const r = await prisma.listing.findFirst({ where: { slug, archivedAt: null, status: { in: ["APPROVED", "SOLD", "PAUSED"] }, pricePkr: { not: null } }, select: DETAIL });
+  const r = await prisma.listing.findFirst({ where: { slug, ...ON_SITE, status: { in: ["APPROVED", "SOLD", "PAUSED"] }, pricePkr: { not: null } }, select: DETAIL });
   if (!r) return null;
   return detailOf(r, await benchmarkFor(r));
 });
@@ -425,91 +370,29 @@ function detailOf(r: DetailRow, benchmark: Benchmark | null): PropertyDetail {
   const { kind, category } = kindOf(r);
   const size = sizeOf(r);
   const price = Number(r.pricePkr);
-  const land = category.slug === "land";
-  const built = !land;
   const locality = r.locality ? { name: r.locality.name, slug: r.locality.slug } : { name: r.region.name, slug: "" };
   const address = [r.addressText, locality.name, r.region.name].filter(Boolean).join(", ");
-  const papers = papersText(r.documents, kind.slug);
-  const ref = listingRef(r.id);
-  const amen = r.amenities.map((a) => a.trim()).filter(Boolean);
-  const utility = (re: RegExp) => amen.find((a) => re.test(a)) ?? "";
-  const furnishing = { FURNISHED: "Furnished", SEMI: "Semi-furnished", UNFURNISHED: "Unfurnished" }[r.furnishing ?? ""] ?? "";
-  const approvedBy = { CDA: "CDA", RDA: "RDA", NOC: "Society NOC" }[r.approvedBy ?? ""] ?? "";
-  const storeys = r.floor !== null && soldBySqft(kind.slug) ? (r.floor === 0 ? "Ground floor" : `${ordinal(r.floor)}${r.totalFloors ? ` of ${r.totalFloors}` : ""}`) : r.storeys ? String(r.storeys) : "";
-  const rows = (list: [string, string | number | null | undefined][]) => list.filter(([, v]) => v !== null && v !== undefined && v !== "").map(([label, v]) => ({ label, value: String(v) }));
-
-  const details: DetailGroup[] = [
-    {
-      title: "General",
-      rows: rows([
-        ["Listing no.", ref],
-        ["Property type", `${category.label} · ${kind.label}`],
-        ["Address", [r.addressText, locality.name].filter(Boolean).join(", ")],
-        ["City", r.region.name],
-        ["Area", sizeWithSqft(size)],
-        ["Bedrooms", land ? null : r.bedrooms],
-        ["Bathrooms", land ? null : r.bathrooms],
-        ["Furnishing", land ? null : furnishing],
-      ]),
-    },
-    built
-      ? {
-          title: "Building",
-          rows: rows([
-            ["Year built", r.yearBuilt],
-            ["Building age", r.yearBuilt ? ageBucket(r.yearBuilt) : null],
-            [soldBySqft(kind.slug) ? "Floor" : "Storeys", storeys],
-            ["Gas", utility(/gas/i)],
-            ["Electricity", utility(/electric|iesco/i)],
-            ["Water", utility(/water|bore/i)],
-          ]),
-        }
-      : {
-          title: "Plot",
-          rows: rows([
-            ["Possession", yn(r.possession)],
-            ["Corner", yn(r.isCorner)],
-            ["Park facing", yn(r.isParkFacing)],
-            ["Main boulevard", yn(r.isBoulevard)],
-            ["Utilities in street", utility(UTIL) ? "Yes" : ""],
-          ]),
-        },
-    {
-      title: "Legal",
-      rows: rows([
-        ["Papers", papers],
-        ["Approved by", approvedBy],
-        ["Possession", built ? yn(r.possession) : null],
-        ["Installments", r.installments === null ? null : r.installments ? "Available" : "No"],
-      ]),
-    },
-  ].filter((g) => g.rows.length);
-
-  const flags = [r.isCorner && "Corner", r.isParkFacing && "Park facing", r.isBoulevard && "Main boulevard", r.possession && "Possession ready", r.installments && "Installments available"].filter(Boolean) as string[];
-  const features: FeatureGroup[] = [
-    { title: land ? "Plot" : "Home", items: [...flags, ...amen.filter((a) => !UTIL.test(a) && !NEAR.test(a))] },
-    { title: "Utilities", items: amen.filter((a) => UTIL.test(a)) },
-    { title: "Nearby", items: amen.filter((a) => NEAR.test(a) && !UTIL.test(a)) },
-  ]
-    .map((g) => ({ ...g, items: [...new Set(g.items)].sort((a, b) => a.localeCompare(b)) }))
-    .filter((g) => g.items.length);
-
-  const transferAt = { CDA: "CDA", RDA: "RDA", NOC: "Society office" }[r.approvedBy ?? ""] ?? (papers?.startsWith("Registry") ? "Registrar office" : "");
-  const payment = rows([
-    ["Asking price", priceLong(price)],
+  const rooms = category.slug === "residential";
+  const rows: [string, string | number | null][] = [
+    ["Type", kind.label],
+    ["Size", sizeWithSqft(size)],
+    ["Price", priceLong(price)],
     [soldBySqft(kind.slug) ? "Price per sq ft" : "Price per marla", card.perUnit],
-    ["Installments", r.installments === null ? null : r.installments ? "Available" : "No"],
-    ["Transfer at", transferAt],
-  ]);
+    ["Bedrooms", rooms ? r.bedrooms : null],
+    ["Bathrooms", rooms ? r.bathrooms : null],
+    ["Area", locality.name],
+    ["City", r.region.name],
+    ["Address", r.addressText],
+  ];
+  const files = (k: "VIDEO" | "DOCUMENT") => r.media.filter((m) => m.kind === k).map(({ id, title, url }) => ({ id, title, url }));
 
-  const chips = [kind.label, sizeText(size), !land && r.bedrooms ? `${r.bedrooms} beds` : null, r.yearBuilt ? ageBucket(r.yearBuilt) : r.possession ? "Possession ready" : null].filter(Boolean) as string[];
   const sellerName = r.customer.customer?.displayName ?? r.customer.fullName;
   const status = r.status === "SOLD" ? "SOLD" : r.status === "PAUSED" ? "PAUSED" : "LIVE";
 
   return {
     id: r.id,
     slug: r.slug,
-    ref,
+    ref: listingRef(r.id),
     status,
     soldAt: r.soldAt?.toISOString() ?? null,
     title: r.title,
@@ -525,7 +408,6 @@ function detailOf(r: DetailRow, benchmark: Benchmark | null): PropertyDetail {
     perUnit: card.perUnit,
     sizeText: sizeText(size),
     sizeLong: sizeWithSqft(size),
-    papers,
     address,
     locality,
     city: { id: r.region.id, name: r.region.name, slug: r.region.slug },
@@ -533,10 +415,15 @@ function detailOf(r: DetailRow, benchmark: Benchmark | null): PropertyDetail {
     lng: card.lng,
     exactPin: r.lat !== null && r.lng !== null,
     images: r.images.map((img, i) => ({ url: img.url, alt: `${r.title} in ${locality.name}, photo ${i + 1}` })),
-    chips,
-    details,
-    features,
-    payment,
+    videos: files("VIDEO"),
+    documents: files("DOCUMENT"),
+    specs: [
+      ...card.facts,
+      ...(rooms && r.bedrooms ? [{ icon: "bed" as const, text: plural(r.bedrooms, "bed") }] : []),
+      ...(rooms && r.bathrooms ? [{ icon: "bath" as const, text: plural(r.bathrooms, "bath") }] : []),
+    ],
+    details: rows.flatMap(([label, v]) => (v === null || v === "" ? [] : [{ label, value: String(v) }])),
+    features: [...new Set(r.amenities.map((a) => a.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
     benchmark,
     seller: { kind: r.customer.kind === "AGENCY" || r.customer.kind === "AGENT" ? r.customer.kind : "OWNER", name: sellerName, initials: initials(sellerName) },
     bedrooms: r.bedrooms,
@@ -555,20 +442,20 @@ const quantile = (sorted: number[], q: number) => {
 /** Price per marla against the area's daily medians of the last 90 days; null without enough data. */
 async function benchmarkFor(r: DetailRow): Promise<Benchmark | null> {
   const { kind } = kindOf(r);
-  const legacy = kind.legacy === "HOUSE" || kind.legacy === "PLOT" ? kind.legacy : null;
+  const type = kind.value === "HOUSE" || kind.value === "PLOT" ? kind.value : null;
   const marla = marlaOf(sizeOf(r));
-  if (!legacy || !marla || !r.locality) return null;
+  if (!type || !marla || !r.locality || !(await setting("site.price_compare"))) return null;
   const top = r.locality.parent ?? r.locality;
   const ids = await prisma.locality.findMany({ where: { OR: [{ slug: top.slug, regionId: r.regionId }, { parent: { slug: top.slug }, regionId: r.regionId }] }, select: { id: true } });
   const since = new Date(Date.now() - 90 * 86_400_000);
-  const snaps = await prisma.areaPriceSnapshot.findMany({ where: { localityId: { in: ids.map((i) => i.id) }, category: legacy, day: { gte: since } }, select: { medianPerMarla: true } });
+  const snaps = await prisma.areaPriceSnapshot.findMany({ where: { localityId: { in: ids.map((i) => i.id) }, category: type, day: { gte: since } }, select: { medianPerMarla: true } });
   if (snaps.length < 3) return null;
   const values = snaps.map((s) => Number(s.medianPerMarla) / 100_000).sort((a, b) => a - b);
   const median = quantile(values, 0.5);
   const thisLac = Number(r.pricePkr) / marla / 100_000;
   return {
     area: top.name,
-    kindPlural: legacy === "HOUSE" ? "Houses" : "Plots",
+    kindPlural: type === "HOUSE" ? "Houses" : "Plots",
     medianLac: Number(median.toFixed(1)),
     p25Lac: Number(quantile(values, 0.25).toFixed(1)),
     p75Lac: Number(quantile(values, 0.75).toFixed(1)),
@@ -587,10 +474,23 @@ export async function similarTo(p: PropertyDetail, take = 12): Promise<CardListi
     .slice(0, take);
 }
 
+const NEAR_M = 5000;
+
+/** Other live listings within 5 km, nearest first: the price pins on the property's map. */
+export async function listingsNear(p: PropertyDetail, take = 24): Promise<CardListing[]> {
+  if (p.lat === null || p.lng === null) return [];
+  const at = { lat: p.lat, lng: p.lng };
+  const rows = await prisma.listing.findMany({ where: { AND: [LIVE, { regionId: p.city.id, id: { not: p.id } }] }, select: CARD, orderBy: ORDER.new, take: 1000 });
+  return rows
+    .map(cardOf)
+    .flatMap((c) => (c.lat === null || c.lng === null ? [] : [{ c, metres: distanceMetres(at, { lat: c.lat, lng: c.lng }) }]))
+    .filter((x) => x.metres <= NEAR_M)
+    .sort((a, b) => a.metres - b.metres)
+    .slice(0, take)
+    .map((x) => x.c);
+}
+
 /** Slugs for the sitemap: live listings only. */
 export async function liveSlugs(): Promise<{ slug: string; updatedAt: Date }[]> {
   return prisma.listing.findMany({ where: LIVE, select: { slug: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 5000 });
 }
-
-export { categoryBySlug, kindBySlug };
-export type { CategorySlug };

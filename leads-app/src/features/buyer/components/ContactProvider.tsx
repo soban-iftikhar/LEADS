@@ -8,6 +8,41 @@ import type { ContactKind, ContactReveal } from "../types";
 import { useBuyer } from "./BuyerProvider";
 import { VisitDialog } from "./VisitDialog";
 
+/**
+ * Asks the server for a seller's number after the phone check, then opens WhatsApp, an email or
+ * shows the number. Used by the property page and by every card.
+ */
+export function useSellerContact(listing: ContactListing) {
+  const { need, fail, toast } = useBuyer();
+  const [revealed, setRevealed] = useState<ContactReveal | null>(null);
+  const [busy, setBusy] = useState<ContactKind | null>(null);
+  const { id, title, ref } = listing;
+
+  const contact = useCallback(
+    (kind: ContactKind) => {
+      const run = async () => {
+        setBusy(kind);
+        try {
+          const r = await buyerContact(id, kind);
+          setRevealed(r);
+          if (kind === "whatsapp" && !window.open(r.whatsapp, "_blank")) window.location.assign(r.whatsapp);
+          if (kind === "email") {
+            if (r.email) window.location.assign(`mailto:${r.email}?subject=${encodeURIComponent(`${title} (${ref})`)}`);
+            else toast("This seller has no email. Try WhatsApp or a call.");
+          }
+        } catch (e) {
+          fail(e, run);
+        } finally {
+          setBusy(null);
+        }
+      };
+      need("contact", run);
+    },
+    [id, title, ref, need, fail, toast],
+  );
+  return { revealed, busy, contact };
+}
+
 export type ContactListing = { id: string; title: string; ref: string };
 
 type Ctx = {
@@ -21,7 +56,7 @@ type Ctx = {
 
 const ContactCtx = createContext<Ctx | null>(null);
 
-function useContact(): Ctx {
+export function useContact(): Ctx {
   const ctx = useContext(ContactCtx);
   if (!ctx) throw new Error("useContact must be used inside <ContactProvider>");
   return ctx;
@@ -32,34 +67,11 @@ function useContact(): Ctx {
  * never in the page: it comes from the server after the buyer's verified phone is checked.
  */
 export function ContactProvider({ listing, live, days, slots, children }: { listing: ContactListing; live: boolean; days: string[]; slots: readonly string[]; children: ReactNode }) {
-  const { need, fail, toast } = useBuyer();
-  const [revealed, setRevealed] = useState<ContactReveal | null>(null);
-  const [busy, setBusy] = useState<ContactKind | null>(null);
+  const { need, toast } = useBuyer();
+  const { revealed, busy, contact } = useSellerContact(listing);
   const [visiting, setVisiting] = useState(false);
   const [requested, setRequested] = useState(false);
 
-  const contact = useCallback(
-    (kind: ContactKind) => {
-      const run = async () => {
-        setBusy(kind);
-        try {
-          const r = await buyerContact(listing.id, kind);
-          setRevealed(r);
-          if (kind === "whatsapp" && !window.open(r.whatsapp, "_blank")) window.location.assign(r.whatsapp);
-          if (kind === "email") {
-            if (r.email) window.location.assign(`mailto:${r.email}?subject=${encodeURIComponent(`${listing.title} (${listing.ref})`)}`);
-            else toast("This seller has no email. Try WhatsApp or a call.");
-          }
-        } catch (e) {
-          fail(e, run);
-        } finally {
-          setBusy(null);
-        }
-      };
-      need("contact", run);
-    },
-    [listing, need, fail, toast],
-  );
   const bookVisit = useCallback(() => need("visit", () => setVisiting(true)), [need]);
 
   const value = useMemo(() => ({ live, revealed, busy, requested, contact, bookVisit }), [live, revealed, busy, requested, contact, bookVisit]);
@@ -83,38 +95,36 @@ export function ContactProvider({ listing, live, days, slots, children }: { list
   );
 }
 
-/** Sidebar buttons (DESIGN_GUIDE 7.2): Schedule a Visit, then Show number, Email and WhatsApp. */
+/** Contact card buttons: WhatsApp and the number, then a visit and email. */
 export function ContactButtons() {
   const { live, revealed, busy, requested, contact, bookVisit } = useContact();
   if (!live) return <p className="b-muted">This property is not on sale right now, so the seller can&apos;t be contacted.</p>;
   return (
-    <>
-      <button type="button" className="b-btn y lg wide" onClick={bookVisit} disabled={requested}>
-        <Icon name={requested ? "check" : "cal"} size={18} strokeWidth={2.2} />
-        {requested ? "Visit requested" : "Schedule a Visit"}
+    <div className="b-cbtns">
+      <button type="button" className="b-btn y lg" onClick={() => contact("whatsapp")} disabled={busy !== null}>
+        <Icon name="whatsapp" size={19} strokeWidth={2.2} />
+        {busy === "whatsapp" ? "Opening…" : "WhatsApp"}
       </button>
-      <div className="b-sbtns">
-        {revealed ? (
-          <a className="b-sbtn done" href={`tel:${phoneE164(revealed.phone)}`}>
-            <Icon name="phone" size={18} strokeWidth={2.2} />
-            {revealed.phoneLocal}
-          </a>
-        ) : (
-          <button type="button" className="b-sbtn" onClick={() => contact("number")} disabled={busy !== null}>
-            <Icon name="phone" size={18} strokeWidth={2.2} />
-            {busy === "number" ? "Loading…" : "Show number"}
-          </button>
-        )}
-        <button type="button" className="b-sbtn" onClick={() => contact("email")} disabled={busy !== null}>
-          <Icon name="mail" size={18} strokeWidth={2.2} />
-          Email
+      {revealed ? (
+        <a className="b-btn k lg" href={`tel:${phoneE164(revealed.phone)}`}>
+          <Icon name="phone" size={18} strokeWidth={2.2} />
+          {revealed.phoneLocal}
+        </a>
+      ) : (
+        <button type="button" className="b-btn k lg" onClick={() => contact("number")} disabled={busy !== null}>
+          <Icon name="phone" size={18} strokeWidth={2.2} />
+          {busy === "number" ? "Loading…" : "Show number"}
         </button>
-        <button type="button" className="b-sbtn" onClick={() => contact("whatsapp")} disabled={busy !== null}>
-          <Icon name="whatsapp" size={18} strokeWidth={2.2} />
-          WhatsApp
-        </button>
-      </div>
-    </>
+      )}
+      <button type="button" className="b-btn o2 lg full" onClick={bookVisit} disabled={requested}>
+        <Icon name={requested ? "check" : "cal"} size={18} strokeWidth={2.2} />
+        {requested ? "Visit requested" : "Schedule a visit"}
+      </button>
+      <button type="button" className="b-btn q sm full" onClick={() => contact("email")} disabled={busy !== null}>
+        <Icon name="mail" size={16} strokeWidth={2.2} />
+        Email the seller
+      </button>
+    </div>
   );
 }
 

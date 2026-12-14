@@ -4,8 +4,11 @@ import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { ApiError, buyerSupport } from "@/lib/api";
+import { byLabel } from "@/lib/options";
 
 type Kind = "MESSAGE" | "COMPLAINT";
+
+const sorted = (names: readonly string[]) => byLabel(names.map((label) => ({ label }))).map((o) => o.label);
 
 function Field({ id, label, required, children }: { id: string; label: string; required?: boolean; children: ReactNode }) {
   return (
@@ -19,8 +22,8 @@ function Field({ id, label, required, children }: { id: string; label: string; r
   );
 }
 
-/** Contact page form (DESIGN_GUIDE 8): a message or a complaint, answered with a reference number. */
-export function SupportForm({ complaint, listingRef, topics, reasons }: { complaint: boolean; listingRef: string; topics: readonly string[]; reasons: readonly string[] }) {
+/** Contact form (DESIGN_GUIDE 8): a message or a complaint, answered with a reference number. `tabs={false}` is the message form alone, for the home page. */
+export function SupportForm({ complaint = false, listingRef = "", topics, reasons = [], tabs = true }: { complaint?: boolean; listingRef?: string; topics: readonly string[]; reasons?: readonly string[]; tabs?: boolean }) {
   const kind: Kind = complaint ? "COMPLAINT" : "MESSAGE";
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -66,14 +69,16 @@ export function SupportForm({ complaint, listingRef, topics, reasons }: { compla
 
   return (
     <div className="b-formcard">
-      <nav className="b-seg" aria-label="What do you want to do" style={{ alignSelf: "flex-start" }}>
-        <Link href="/contact" replace scroll={false} aria-current={!complaint ? "true" : undefined}>
-          Send a message
-        </Link>
-        <Link href="/contact?tab=complaint" replace scroll={false} aria-current={complaint ? "true" : undefined}>
-          File a complaint
-        </Link>
-      </nav>
+      {tabs && (
+        <nav className="b-seg" aria-label="What do you want to do" style={{ alignSelf: "flex-start" }}>
+          <Link href="/contact" replace scroll={false} aria-current={!complaint ? "true" : undefined}>
+            Send a message
+          </Link>
+          <Link href="/contact?tab=complaint" replace scroll={false} aria-current={complaint ? "true" : undefined}>
+            File a complaint
+          </Link>
+        </nav>
+      )}
       <form key={kind} className="b-form" onSubmit={submit} noValidate>
         <div className="b-fgrid2">
           <Field id="s-name" label="Your name" required>
@@ -94,7 +99,7 @@ export function SupportForm({ complaint, listingRef, topics, reasons }: { compla
               <option value="" disabled>
                 Choose one
               </option>
-              {(complaint ? reasons : topics).map((t) => (
+              {sorted(complaint ? reasons : topics).map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </select>

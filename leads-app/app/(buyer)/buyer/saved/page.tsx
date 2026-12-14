@@ -6,18 +6,20 @@ import { SignIn } from "@/features/buyer/components/SignIn";
 import { currentBuyerAuth } from "@/server/auth/current";
 import { savedPage } from "@/server/modules/buyer/account";
 import { cardsByIds } from "@/server/modules/buyer/catalog";
+import { siteContent } from "@/server/modules/site/content";
 
 export const metadata: Metadata = { title: "Saved homes", robots: { index: false, follow: false } };
 
 /** Saved homes, requested visits and contacted sellers of the signed-in buyer. */
 export default async function SavedPage() {
+  const { saved } = await siteContent("listings");
   const auth = await currentBuyerAuth();
   if (!auth?.user.phoneVerifiedAt) {
     return (
       <div className="b-wrap b-pane">
         <div className="b-auth">
-          <h1>Saved homes</h1>
-          <p className="b-muted">Sign in with your phone to see the homes you saved and the visits you asked for.</p>
+          <h1>{saved.title}</h1>
+          <p className="b-muted">{saved.signedOut}</p>
           <SignIn />
         </div>
       </div>
@@ -29,7 +31,7 @@ export default async function SavedPage() {
   return (
     <div className="b-wrap b-pane">
       <header className="b-shead" style={{ paddingTop: 48 }}>
-        <h1>Saved homes</h1>
+        <h1>{saved.title}</h1>
       </header>
       {cards.length ? (
         <div className="b-grid">
@@ -39,8 +41,8 @@ export default async function SavedPage() {
         </div>
       ) : (
         <div className="b-empty">
-          <b>No saved homes yet</b>
-          <span className="b-muted">Press the heart on a property to keep it here.</span>
+          <b>{saved.emptyTitle}</b>
+          <span className="b-muted">{saved.emptyText}</span>
           <Link href="/" className="b-btn k sm">
             Browse properties
           </Link>

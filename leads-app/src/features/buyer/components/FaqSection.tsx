@@ -2,31 +2,32 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { FAQ_TOPICS, FAQS, type FaqTopic } from "../faq";
+import type { Faq } from "../faq";
 
 /** FAQs with a topic switch. Every answer stays in the page, so search engines and Ctrl+F find them. */
-export function FaqSection() {
-  const [topic, setTopic] = useState<FaqTopic>(FAQ_TOPICS[0]!);
+export function FaqSection({ items, text }: { items: Faq[]; text: { title: string; more: string; button: string } }) {
+  const topics = [...new Set(items.map((f) => f.topic))];
+  const [topic, setTopic] = useState(topics[0]);
   return (
     <section id="faq" className="b-faqgrid" aria-labelledby="faq-title">
       <div className="side">
-        <h2 id="faq-title">Questions buyers ask</h2>
+        <h2 id="faq-title">{text.title}</h2>
         <div className="b-seg" role="group" aria-label="Topic">
-          {FAQ_TOPICS.map((t) => (
+          {topics.map((t) => (
             <button key={t} type="button" aria-pressed={t === topic} aria-current={t === topic ? "true" : undefined} onClick={() => setTopic(t)}>
               {t}
             </button>
           ))}
         </div>
         <p className="b-muted">
-          Didn&apos;t find it?{" "}
+          {text.more}{" "}
           <Link href="/contact" className="b-lnk">
-            Ask our team
+            {text.button}
           </Link>
         </p>
       </div>
       <div className="b-faq">
-        {FAQS.map((f) => (
+        {items.map((f) => (
           <details key={f.q} hidden={f.topic !== topic}>
             <summary>
               {f.q}

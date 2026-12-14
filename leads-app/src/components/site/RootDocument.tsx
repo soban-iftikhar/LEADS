@@ -12,7 +12,7 @@ const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono"
  */
 export function RootDocument({ children, site, className = "" }: { children: React.ReactNode; site: "buyer" | "sell" | "panel"; className?: string }) {
   return (
-    <html lang="en" className={`${geist.variable} ${geistMono.variable} ${className}`.trim()} suppressHydrationWarning>
+    <html lang="en" data-scroll-behavior="smooth" className={`${geist.variable} ${geistMono.variable} ${className}`.trim()} suppressHydrationWarning>
       <head>
         {/* Sets data-theme before paint so there is no flash of the wrong theme. */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />

@@ -1,5 +1,6 @@
 import type { IconName } from "@/components/ui/icons";
-import { can, parsePermission, type Grants, type Permission } from "@/lib/access/modules";
+import { navFor } from "@/features/admin/shell/nav";
+import { can, parsePermission, type Grants, type PanelKind, type Permission } from "@/lib/access/modules";
 
 /** The customer menu (owners, agents, agencies). `perm` is also what the page itself asks for. */
 export type CustomerNavItem = { key: string; label: string; href: string; icon: IconName; perm: Permission; match: string[]; badge?: "leads" | "unread" };
@@ -16,4 +17,9 @@ export const CUSTOMER_NAV: CustomerNavItem[] = [
 
 export const mayDo = (grants: Grants, p: Permission) => can(grants, ...parsePermission(p));
 
-export const customerNav = (grants: Grants) => CUSTOMER_NAV.filter((i) => mayDo(grants, i.perm));
+/** Their own screens, then one link to the admin screens an admin opened for them (DR-53). */
+export function customerNav(grants: Grants, kind: PanelKind): CustomerNavItem[] {
+  const own = CUSTOMER_NAV.filter((i) => mayDo(grants, i.perm));
+  const admin = navFor(grants, kind)[0]?.items[0];
+  return admin ? [...own, { key: "admin", label: "Admin", href: admin.href, icon: "shield", perm: admin.perm, match: ["/admin"] }] : own;
+}

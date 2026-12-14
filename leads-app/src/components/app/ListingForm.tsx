@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { byLabel } from "@/lib/options";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { Button, Icon, Modal, Segmented, useToast } from "@/components/ui";
@@ -457,7 +458,7 @@ export function ListingForm({ listing, regions, defaultRegionId, now, agency }: 
                     Unit
                   </label>
                   <select id={`${fid}-unit`} value={f.sizeUnit} onChange={(e) => set("sizeUnit", e.target.value as SizeUnit, { sizeUnit: e.target.value as SizeUnit })}>
-                    {UNITS.map((u) => (
+                    {byLabel(UNITS).map((u) => (
                       <option key={u.value} value={u.value}>
                         {u.label}
                       </option>

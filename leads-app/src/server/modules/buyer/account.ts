@@ -6,6 +6,7 @@ import type { Auth } from "@/server/auth/session";
 import { createSession } from "@/server/auth/session";
 import { phoneHashOf, protectPhone, revealPhone, sealPhone } from "@/server/crypto/phone";
 import { prisma } from "@/server/db";
+import { ON_SITE } from "@/server/db/soft-delete";
 import { hashIp } from "@/server/http/client-ip";
 import { AppError, conflict, isUniqueViolation, notFound } from "@/server/http/errors";
 import { deliverSecret } from "@/server/modules/auth/delivery";
@@ -89,7 +90,7 @@ function requireVerified(auth: Auth | null): asserts auth is Auth {
 
 async function liveListing(id: string) {
   const l = await prisma.listing.findFirst({
-    where: { id, status: "APPROVED", archivedAt: null },
+    where: { id, status: "APPROVED", ...ON_SITE },
     select: { id: true, title: true, customer: { select: { id: true, email: true, phoneEnc: true } }, locality: { select: { name: true } }, region: { select: { name: true } } },
   });
   if (!l) throw notFound("This property is no longer on sale.");

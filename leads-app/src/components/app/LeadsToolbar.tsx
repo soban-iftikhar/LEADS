@@ -1,5 +1,6 @@
 "use client";
 
+import { byLabel } from "@/lib/options";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
@@ -56,7 +57,7 @@ export function LeadsToolbar({ counts, stage, listing, q, listings }: Props) {
           <span className="sr-only">Listing</span>
           <select value={listing} onChange={(e) => router.replace(href({ listing: e.target.value }), { scroll: false })}>
             <option value="">All listings</option>
-            {listings.map((l) => (
+            {byLabel(listings).map((l) => (
               <option key={l.id} value={l.id}>
                 {l.label}
               </option>

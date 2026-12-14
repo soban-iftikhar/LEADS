@@ -5,6 +5,7 @@ import { MarketingFooter } from "@/components/marketing/MarketingFooter";
 import { MarketingHeader } from "@/components/marketing/MarketingHeader";
 import { areaBySlugs } from "@/server/modules/catalog/service";
 import { siteUrl } from "@/lib/sites";
+import { siteContentOr } from "@/server/modules/site/content";
 
 type Params = { city: string; area: string };
 
@@ -27,6 +28,7 @@ export default async function AreaPage({ params }: { params: Promise<Params> }) 
   const { city, area } = await params;
   const loc = await areaBySlugs(city, area);
   if (!loc) notFound();
+  const { hero, header } = await siteContentOr("sell");
   return (
     <>
       <MarketingHeader home={false} />
@@ -41,14 +43,14 @@ export default async function AreaPage({ params }: { params: Promise<Params> }) 
               Sell your property in <span className="mk go">{loc.name}.</span>
             </h1>
             <p className="lead">
-              List your house or plot. We message people who might buy it, and send you only the ones who say <b style={{ color: "var(--ink)" }}>&quot;yes, I&apos;m interested.&quot;</b>
+              {hero.text} <b style={{ color: "var(--ink)" }}>{hero.quote}</b>
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
               <Link href={siteUrl("panel", "/signup")} className="btn b-m np">
-                List your property
+                {hero.primary}
               </Link>
               <Link href="/#how" className="btn np">
-                How it works
+                {header.how}
               </Link>
             </div>
           </div>

@@ -4,6 +4,8 @@ import type { CategorySlug } from "./catalog";
 
 export type City = { id: string; name: string; slug: string };
 
+export type Fact = { icon: "type" | "size" | "bed" | "bath"; text: string };
+
 /** A listing as a card, a map pin or a similar-homes item. */
 export type CardListing = {
   id: string;
@@ -21,8 +23,8 @@ export type CardListing = {
   locality: string;
   city: string;
   image: string | null;
-  /** 3 or 4 short facts: "10 Marla", "5 beds", "6 baths", "Corner" */
-  features: { icon: "size" | "bed" | "bath" | "flag" | "doc" | "floor"; text: string }[];
+  /** The same two on every card, from fields every listing must have: its type and size. */
+  facts: Fact[];
   lat: number | null;
   lng: number | null;
 };
@@ -39,11 +41,16 @@ export type NavData = {
 export type FooterData = {
   cities: { city: City; categories: CategoryCount[]; areas: { name: string; slug: string; count: number }[] }[];
   social: { name: string; href: string }[];
+  contact: { phone: string; whatsapp: string; email: string; office: string; hours: string };
 };
 
 export type DetailRow = { label: string; value: string };
-export type DetailGroup = { title: string; rows: DetailRow[] };
-export type FeatureGroup = { title: string; items: string[] };
+
+/** Uploaded for buyers to see: a video, or a floor plan, brochure or payment plan. Never ownership papers. */
+export type PublicFile = { id: string; title: string; url: string };
+
+/** One area in the nested location filter, with how many live listings it and its sub-areas hold. */
+export type AreaNode = { slug: string; name: string; aliases: string[]; count: number; children: Omit<AreaNode, "children">[] };
 
 export type Benchmark = {
   area: string;
@@ -75,7 +82,6 @@ export type PropertyDetail = {
   perUnit: string | null;
   sizeText: string;
   sizeLong: string;
-  papers: string | null;
   address: string;
   locality: { name: string; slug: string };
   city: City;
@@ -84,10 +90,13 @@ export type PropertyDetail = {
   /** false when the pin is the centre of the area, because the seller set no exact spot */
   exactPin: boolean;
   images: { url: string; alt: string }[];
-  chips: string[];
-  details: DetailGroup[];
-  features: FeatureGroup[];
-  payment: DetailRow[];
+  videos: PublicFile[];
+  documents: PublicFile[];
+  /** Facts of the contact card: type, size, and beds and baths when the seller gave them. */
+  specs: Fact[];
+  /** The listing form's fields, in its order. */
+  details: DetailRow[];
+  features: string[];
   benchmark: Benchmark | null;
   seller: { kind: "OWNER" | "AGENT" | "AGENCY"; name: string; initials: string };
   bedrooms: number | null;
@@ -106,5 +115,12 @@ export type BuyerState = {
 export type ContactKind = "number" | "whatsapp" | "email";
 export type ContactReveal = { phone: string; phoneLocal: string; whatsapp: string; email: string | null };
 
-export type NearbyCategory = "banks" | "bus-stops" | "hospitals" | "markets" | "masjids" | "parks" | "pharmacies" | "schools";
+export const NEARBY_KEYS = ["banks", "bus-stops", "hospitals", "markets", "masjids", "parks", "pharmacies", "schools"] as const;
+export type NearbyCategory = (typeof NEARBY_KEYS)[number];
 export type NearbyPlace = { id: string; name: string; sub: string; lat: number; lng: number; metres: number };
+/** A place picked in the map search. */
+export type FoundPlace = Omit<NearbyPlace, "metres">;
+
+export type BlogCard = { slug: string; href: string; title: string; excerpt: string; category: string; author: string; cover: string | null; coverAlt: string; date: string; minutes: number };
+/** `body` is clean HTML (lib/rich-text). */
+export type BlogArticle = BlogCard & { body: string; seoTitle: string; keywords: string[]; cta: { title: string; href: string; text: string } | null; publishedAt: string; updatedAt: string };

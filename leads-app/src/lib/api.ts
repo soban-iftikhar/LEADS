@@ -22,7 +22,7 @@ import type {
  VisitStatus,
 } from "@/types/api";
 import type { SignupSlug } from "./signup";
-import type { BuyerState, ContactKind, ContactReveal, NearbyCategory, NearbyPlace } from "@/features/buyer/types";
+import type { BuyerState, ContactKind, ContactReveal, FoundPlace, NearbyCategory, NearbyPlace } from "@/features/buyer/types";
 
 /** Error with the contract's status, human message and per-field errors. */
 export class ApiError extends Error {
@@ -185,4 +185,11 @@ export const buyerSave = (listingId: string, saved: boolean) => post<{ saved: st
 export const buyerContact = (listingId: string, kind: ContactKind) => post<ContactReveal>("/api/buyer/contact", { listingId, kind });
 export const buyerVisit = (b: { listingId: string; day: string; slot: string; note?: string }) => post<{ ok: true }>("/api/buyer/visits", b);
 export const buyerNearby = (listing: string, q: { cat?: NearbyCategory; q?: string }) => get<{ label: string; places: NearbyPlace[] }>("/api/buyer/nearby", { listing, ...q });
+export const buyerPlaces = (city: string, q: string) => get<{ places: FoundPlace[] }>("/api/buyer/places", { city, q });
 export const buyerSupport = (b: Record<string, unknown>) => post<{ ref: string }>("/api/buyer/support", b);
+
+// ---------------------------------------------------------------- admin
+
+export const addListingMediaAsAdmin = (listingId: string, file: File) => upload<{ file: { id: string; kind: "VIDEO" | "DOCUMENT"; title: string; url: string } }>(`/api/admin/listings/${listingId}/media`, { file });
+export const addSiteImage = (file: File) => upload<{ url: string }>("/api/admin/website/images", { file });
+export const addListingPhotoAsAdmin = (listingId: string, file: File) => upload<{ image: { id: string; url: string } }>(`/api/admin/listings/${listingId}/images`, { file });

@@ -1,8 +1,8 @@
 // The buyer site's property groups and types. One list drives the header menus, the home sections,
 // the filters and the footer, so every place shows the same groups in the same order.
 //
-// Groups keep this fixed order (the nav order). Types inside a group, and every other option list,
-// are shown alphabetically (see `alpha`).
+// The types are exactly the four of the listing form (listings.category): a buyer can only filter
+// by what a seller or our team filled in. A group with one type has no second level.
 
 export type CategorySlug = "residential" | "commercial" | "land";
 
@@ -12,8 +12,8 @@ export type Kind = {
   label: string;
   /** "Houses", for "Houses for sale in G-13" */
   plural: string;
-  /** Seller-side category the type maps to (listings.category). */
-  legacy: "HOUSE" | "FLAT" | "PLOT" | "COMMERCIAL";
+  /** The form's type (listings.category). */
+  value: "HOUSE" | "FLAT" | "PLOT" | "COMMERCIAL";
 };
 
 export type Category = {
@@ -31,47 +31,30 @@ export function alpha<T>(items: readonly T[], label: (t: T) => string): T[] {
   return [...items].sort((a, b) => Number(last(a)) - Number(last(b)) || label(a).localeCompare(label(b), "en", { sensitivity: "base" }));
 }
 
-const kinds = (list: Kind[]) => alpha(list, (k) => k.label);
-
 export const CATEGORIES: readonly Category[] = [
   {
     slug: "residential",
     label: "Residential",
     title: "Residential properties",
-    sub: "Houses, flats and portions our team has visited",
-    kinds: kinds([
-      { slug: "house", label: "House", plural: "Houses", legacy: "HOUSE" },
-      { slug: "villa", label: "Villa", plural: "Villas", legacy: "HOUSE" },
-      { slug: "apartment", label: "Apartment", plural: "Apartments", legacy: "FLAT" },
-      { slug: "upper-portion", label: "Upper portion", plural: "Upper portions", legacy: "HOUSE" },
-      { slug: "lower-portion", label: "Lower portion", plural: "Lower portions", legacy: "HOUSE" },
-      { slug: "penthouse", label: "Penthouse", plural: "Penthouses", legacy: "FLAT" },
-      { slug: "farm-house", label: "Farm house", plural: "Farm houses", legacy: "HOUSE" },
-    ]),
+    sub: "Flats and houses, newest first",
+    kinds: [
+      { slug: "flat", label: "Flat", plural: "Flats", value: "FLAT" },
+      { slug: "house", label: "House", plural: "Houses", value: "HOUSE" },
+    ],
   },
   {
     slug: "commercial",
     label: "Commercial",
     title: "Commercial properties",
-    sub: "Shops, offices and buildings with papers seen",
-    kinds: kinds([
-      { slug: "shop", label: "Shop", plural: "Shops", legacy: "COMMERCIAL" },
-      { slug: "office", label: "Office", plural: "Offices", legacy: "COMMERCIAL" },
-      { slug: "warehouse", label: "Warehouse", plural: "Warehouses", legacy: "COMMERCIAL" },
-      { slug: "building", label: "Building", plural: "Buildings", legacy: "COMMERCIAL" },
-    ]),
+    sub: "Shops, offices and buildings, newest first",
+    kinds: [{ slug: "commercial", label: "Commercial", plural: "Commercial properties", value: "COMMERCIAL" }],
   },
   {
     slug: "land",
-    label: "Land",
-    title: "Plots & land",
-    sub: "Plots and files with the allotment or transfer letter seen",
-    kinds: kinds([
-      { slug: "residential-plot", label: "Residential plot", plural: "Residential plots", legacy: "PLOT" },
-      { slug: "commercial-plot", label: "Commercial plot", plural: "Commercial plots", legacy: "PLOT" },
-      { slug: "agricultural-land", label: "Agricultural land", plural: "Agricultural land", legacy: "PLOT" },
-      { slug: "plot-file", label: "Plot file", plural: "Plot files", legacy: "PLOT" },
-    ]),
+    label: "Plots",
+    title: "Plots",
+    sub: "Residential and commercial plots, newest first",
+    kinds: [{ slug: "plot", label: "Plot", plural: "Plots", value: "PLOT" }],
   },
 ];
 
@@ -88,17 +71,17 @@ export function kindBySlug(slug: string | null | undefined): { kind: Kind; categ
   return (slug && KIND.get(slug)) || null;
 }
 
-/** The type of a listing, falling back to the seller-side category for listings saved before types existed. */
-export function kindOf(listing: { subType: string | null; category: string }): { kind: Kind; category: Category } {
-  const found = kindBySlug(listing.subType);
-  if (found) return found;
-  const fallback = { HOUSE: "house", FLAT: "apartment", PLOT: "residential-plot", COMMERCIAL: "shop" }[listing.category] ?? "house";
-  return KIND.get(fallback)!;
+const BY_VALUE = new Map([...KIND.values()].map((x) => [x.kind.value as string, x]));
+
+export function kindOf(listing: { category: string }): { kind: Kind; category: Category } {
+  return BY_VALUE.get(listing.category) ?? KIND.get("house")!;
 }
 
-export const isLand = (c: CategorySlug) => c === "land";
-/** Flats and shops are sold by covered area, not by marla. */
-export const soldBySqft = (kind: string) => ["apartment", "penthouse", "shop", "office"].includes(kind);
+/** The types below a group; none when the group is itself one type. */
+export const nested = <T>(c: { kinds: readonly T[] }): readonly T[] => (c.kinds.length > 1 ? c.kinds : []);
+
+/** Flats and commercial property are sold by covered area, not by marla. */
+export const soldBySqft = (kind: string) => kind === "flat" || kind === "commercial";
 
 // ------------------------------------------------------------------ readable search addresses
 
@@ -110,12 +93,13 @@ export function entryOf(segment: string): Entry | null {
   const s = segment === "plots" ? "land" : segment;
   const group = categoryBySlug(s);
   if (group) return { type: group.slug, kind: undefined };
-  for (const { kind, category } of KIND.values()) if (kind.slug === s || segmentOf(kind) === s) return { type: category.slug, kind: kind.slug };
+  for (const { kind, category } of KIND.values()) if (kind.slug === s || segmentOf(kind) === s) return { type: category.slug, kind: nested(category).length ? kind.slug : undefined };
   return null;
 }
 
 /** /islamabad/houses, /islamabad/land, or /islamabad without a group. */
 export function entryPath(city: string, e: Entry): string {
   const k = kindBySlug(e.kind);
+  if (k && !nested(k.category).length) return `/${city}/${k.category.slug}`;
   return `/${[city, k ? segmentOf(k.kind) : e.type].filter(Boolean).join("/")}`;
 }

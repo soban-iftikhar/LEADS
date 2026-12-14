@@ -1,147 +1,167 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useRef, useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Icon } from "@/components/ui/Icon";
+import type { IconName } from "@/components/ui/icons";
 import { ApiError, buyerNearby } from "@/lib/api";
-import { distanceText } from "../query";
-import type { NearbyCategory, NearbyPlace } from "../types";
+import type { CardListing, NearbyCategory, NearbyPlace } from "../types";
+import type { PlaceLayer } from "./LocationMap";
+import type { Located } from "./mapkit";
 
-const PropertyMap = dynamic(() => import("./PropertyMap").then((m) => m.PropertyMap), { ssr: false, loading: () => <div className="b-lmap" aria-busy="true" /> });
+const LocationMap = dynamic(() => import("./LocationMap").then((m) => m.LocationMap), { ssr: false, loading: () => <div className="b-lmap" aria-busy="true" /> });
 
-const CHIPS: { key: NearbyCategory; label: string }[] = [
-  { key: "banks", label: "Banks" },
-  { key: "bus-stops", label: "Bus stops" },
-  { key: "hospitals", label: "Hospitals" },
-  { key: "markets", label: "Markets" },
-  { key: "masjids", label: "Masjids" },
-  { key: "parks", label: "Parks" },
-  { key: "pharmacies", label: "Pharmacies" },
-  { key: "schools", label: "Schools" },
+const KINDS: { key: NearbyCategory; label: string; icon: IconName }[] = [
+  { key: "banks", label: "Banks", icon: "bank" },
+  { key: "bus-stops", label: "Bus stops", icon: "bus" },
+  { key: "hospitals", label: "Hospitals", icon: "hospital" },
+  { key: "markets", label: "Markets", icon: "cart" },
+  { key: "masjids", label: "Masjids", icon: "masjid" },
+  { key: "parks", label: "Parks", icon: "tree" },
+  { key: "pharmacies", label: "Pharmacies", icon: "pill" },
+  { key: "schools", label: "Schools", icon: "school" },
 ];
+const ERROR = "Nearby places are not available right now.";
 
-type Result = { label: string; places: NearbyPlace[] };
+type Places = Partial<Record<NearbyCategory, NearbyPlace[]>>;
+type Search = { label: string; places: NearbyPlace[] };
+// answers kept while the page is open, so coming back to the tab shows them at once
+const seen = new Map<string, Places>();
 
-/** Location tab (DESIGN_GUIDE 7.3): the property on a map and what is near it, nearest first. */
-export function LocationTab({ listingId, address, lat, lng, exact }: { listingId: string; address: string; lat: number; lng: number; exact: boolean }) {
-  const [cat, setCat] = useState<NearbyCategory | null>(null);
+/** Location tab: the property on the map. Homes for sale and places nearby are added one group at a time, by choice. */
+export function LocationTab({ listingId, address, lat, lng, exact, near }: { listingId: string; address: string; lat: number; lng: number; exact: boolean; near: CardListing[] }) {
+  const [places, setPlaces] = useState<Places>(() => seen.get(listingId) ?? {});
+  const [on, setOn] = useState<ReadonlySet<NearbyCategory>>(new Set());
+  const [homesOn, setHomesOn] = useState(false);
+  const [failed, setFailed] = useState<ReadonlySet<NearbyCategory>>(new Set());
+  const [focus, setFocus] = useState<NearbyPlace[] | null>(null);
   const [text, setText] = useState("");
-  const [result, setResult] = useState<Result | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const call = useRef(0);
+  const [search, setSearch] = useState<Search | null>(null);
+  const [note, setNote] = useState("");
 
-  async function find(q: { cat?: NearbyCategory; q?: string }, label: string) {
-    const id = ++call.current; // a slower earlier answer must not replace a newer one
-    setBusy(true);
-    setError("");
-    setPicked(null);
+  const homes = useMemo(() => near.filter((c): c is Located => c.lat !== null && c.lng !== null), [near]);
+  const layers = useMemo<PlaceLayer[]>(
+    () => [
+      ...KINDS.filter((k) => on.has(k.key)).map((k) => ({ ...k, places: places[k.key] ?? [] })),
+      ...(search ? [{ key: "search", label: search.label, icon: "star" as const, places: search.places }] : []),
+    ],
+    [on, places, search],
+  );
+
+  async function load(key: NearbyCategory): Promise<NearbyPlace[] | null> {
+    const have = seen.get(listingId)?.[key];
+    if (have) return have;
     try {
-      const r = await buyerNearby(listingId, q);
-      if (id === call.current) setResult({ label, places: r.places });
+      const r = await buyerNearby(listingId, { cat: key });
+      seen.set(listingId, { ...seen.get(listingId), [key]: r.places });
+      setPlaces((cur) => ({ ...cur, [key]: r.places }));
+      return r.places;
     } catch (e) {
-      if (id !== call.current) return;
-      setResult(null);
-      setError(e instanceof ApiError ? e.message : "Nearby places are not available right now.");
-    } finally {
-      if (id === call.current) setBusy(false);
+      setFailed((cur) => new Set(cur).add(key));
+      setNote(e instanceof ApiError ? e.message : ERROR);
+      return null;
     }
   }
 
-  const clear = () => {
-    call.current++;
-    setCat(null);
-    setText("");
-    setResult(null);
-    setPicked(null);
-    setError("");
-    setBusy(false);
-  };
-  const at = `${lat},${lng}`;
+  async function toggle(key: NearbyCategory) {
+    setNote("");
+    const next = new Set(on);
+    if (on.has(key) && !failed.has(key)) {
+      next.delete(key);
+      setOn(next);
+      return;
+    }
+    setOn(next.add(key));
+    setFailed((cur) => new Set([...cur].filter((k) => k !== key)));
+    const found = await load(key);
+    if (found) {
+      setFocus(found);
+      if (!found.length) setNote(`No ${KINDS.find((k) => k.key === key)!.label.toLowerCase()} found close by.`);
+    }
+  }
 
+  async function find(e: FormEvent) {
+    e.preventDefault();
+    const q = text.trim();
+    if (q.length < 2) return;
+    setNote("Searching…");
+    try {
+      const r = await buyerNearby(listingId, { q });
+      setSearch({ label: q, places: r.places });
+      setFocus(r.places);
+      setNote(r.places.length ? `${r.places.length} found for “${q}”.` : `Nothing found near this property for “${q}”.`);
+    } catch (err) {
+      setNote(err instanceof ApiError ? err.message : ERROR);
+    }
+  }
+
+  const at = `${lat},${lng}`;
   return (
-    <>
-      <p className="b-addr" style={{ marginBottom: 16 }}>
-        <Icon name="pin" size={17} strokeWidth={2.2} />
-        {address}
-      </p>
-      <div className="b-loc">
-        <PropertyMap lat={lat} lng={lng} exact={exact} places={result?.places ?? []} picked={picked} onPick={setPicked} />
-        <section className="b-near" aria-labelledby="near-title">
-          <h3 id="near-title">What is nearby</h3>
-          <form
-            className="b-nsearch"
-            role="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const q = text.trim();
-              if (q.length < 2) return;
-              setCat(null);
-              void find({ q }, q);
-            }}
-          >
-            <Icon name="search" size={17} strokeWidth={2.2} />
-            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={40} placeholder="Search nearby: masjid, school, market…" aria-label="Search nearby" />
-          </form>
-          <div className="b-chips">
-            {CHIPS.map((c) => (
-              <button
-                key={c.key}
-                type="button"
-                className="b-nchip"
-                aria-pressed={cat === c.key}
-                onClick={() => {
-                  setCat(c.key);
-                  setText("");
-                  void find({ cat: c.key }, c.label);
-                }}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
-          {error && (
-            <span className="b-err" role="alert">
-              {error}
-            </span>
+    <section aria-label="Location">
+      <div className="b-loctools">
+        <form className="b-nsearch" role="search" onSubmit={find}>
+          <Icon name="search" size={17} strokeWidth={2.2} />
+          <input value={text} onChange={(e) => setText(e.target.value)} maxLength={40} enterKeyHint="search" placeholder="Search nearby, e.g. gym or petrol" aria-label="Search near this property" />
+          {search && (
+            <button
+              type="button"
+              className="clear"
+              aria-label="Clear search"
+              onClick={() => {
+                setSearch(null);
+                setText("");
+                setNote("");
+              }}
+            >
+              <Icon name="x" size={15} strokeWidth={2.4} />
+            </button>
           )}
-          {(busy || result) && (
-            <div className="b-nnote">
-              <span role="status">{busy ? "Looking around the property…" : `${result!.places.length} ${result!.places.length === 1 ? "result" : "results"} for “${result!.label}”, nearest first (straight-line distance)`}</span>
-              <button type="button" onClick={clear}>
-                × Show the property
-              </button>
-            </div>
+          <button type="submit" className="b-btn k sm">
+            Find
+          </button>
+        </form>
+        <div className="b-chips" role="group" aria-label="Show on the map">
+          {homes.length > 0 && (
+            <button type="button" className="b-mkey" aria-pressed={homesOn} onClick={() => setHomesOn(!homesOn)}>
+              <Icon name="home" size={16} strokeWidth={2} />
+              For sale nearby <small>{homes.length}</small>
+            </button>
           )}
-          <ol className="b-nlist">
-            {!busy &&
-              result?.places.map((p, i) => (
-                <li key={p.id}>
-                  <button type="button" className="b-nrow" aria-pressed={picked === p.id} onClick={() => setPicked(p.id)}>
-                    <span className="num">{i + 1}</span>
-                    <span className="nm">
-                      <b>{p.name}</b>
-                      {p.sub && <span>{p.sub}</span>}
-                    </span>
-                    <span className="d">{distanceText(p.metres)}</span>
-                  </button>
-                </li>
-              ))}
-          </ol>
-          {!exact && <span className="b-muted">The pin shows the area, not the exact spot.</span>}
-          <div className="b-two">
-            <a className="b-btn sm o2" href={`https://www.google.com/maps/search/?api=1&query=${at}`} target="_blank" rel="noopener noreferrer">
-              <Icon name="map" size={15} />
-              Google Maps
-            </a>
-            <a className="b-btn sm o2" href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${at}`} target="_blank" rel="noopener noreferrer">
-              <Icon name="street" size={15} />
-              Street View
-            </a>
-          </div>
-        </section>
+          {KINDS.map((k) => {
+            const active = on.has(k.key);
+            const found = places[k.key];
+            return (
+              <button key={k.key} type="button" className="b-mkey" aria-pressed={active} aria-busy={active && !found && !failed.has(k.key)} onClick={() => void toggle(k.key)}>
+                <Icon name={k.icon} size={16} strokeWidth={2} />
+                {k.label} {active && found && <small>{found.length}</small>}
+              </button>
+            );
+          })}
+        </div>
       </div>
-    </>
+      <p className="b-muted" role="status">
+        {note}
+      </p>
+      <LocationMap lat={lat} lng={lng} exact={exact} layers={layers} homes={homesOn ? homes : []} focus={focus} />
+      <div className="b-locfoot">
+        <p>
+          <Icon name="pin" size={17} strokeWidth={2.2} />
+          <span>
+            {address}
+            {!exact && <small>The pin shows the area, not the exact spot.</small>}
+          </span>
+        </p>
+        <div className="b-row">
+          <a className="b-btn sm o2" href={`https://www.google.com/maps/search/?api=1&query=${at}`} target="_blank" rel="noopener noreferrer">
+            <Icon name="map" size={15} />
+            Google Maps
+          </a>
+          <a className="b-btn sm o2" href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${at}`} target="_blank" rel="noopener noreferrer">
+            <Icon name="street" size={15} />
+            Street View
+          </a>
+        </div>
+      </div>
+    </section>
   );
 }

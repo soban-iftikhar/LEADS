@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NEARBY_KEYS } from "@/features/buyer/types";
 import { phone } from "@/server/modules/auth/schema";
 
 // Request bodies of the buyer-site API (DESIGN_GUIDE 5.12, 5.13, 8).
@@ -61,7 +62,9 @@ export type SupportInput = z.infer<typeof supportSchema>;
 export const nearbyQuerySchema = z
   .object({
     listing: uuid,
-    cat: z.enum(["banks", "bus-stops", "hospitals", "markets", "masjids", "parks", "pharmacies", "schools"]).optional(),
+    cat: z.enum(NEARBY_KEYS).optional(),
     q: z.string().trim().min(2).max(40).optional(),
   })
   .refine((v) => v.cat || v.q, { message: "Pick a category or type a place." });
+
+export const placesQuerySchema = z.object({ city: z.string().trim().min(1).max(60), q: z.string().trim().min(2).max(60) });

@@ -2,12 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
-import { DarkBand, Kpis, SectionHead, SeeAll, TrustStrip } from "@/features/buyer/components/Blocks";
+import { Kpis, SeeAll, TrustBand } from "@/features/buyer/components/Blocks";
+import { BlogSection } from "@/features/buyer/components/Blog";
+import { ContactSection } from "@/features/buyer/components/ContactSection";
 import { HeroScene } from "@/features/buyer/components/HeroScene";
 import { ListingCard } from "@/features/buyer/components/ListingCard";
+import { Rail } from "@/features/buyer/components/Rail";
+import { Reveal } from "@/features/buyer/components/Reveal";
+import { nested } from "@/features/buyer/catalog";
 import { searchHref } from "@/features/buyer/query";
-import { siteUrl } from "@/lib/sites";
+import { fill } from "@/lib/site-content/fields";
+import { latestPosts } from "@/server/modules/buyer/blog";
 import { buyerCities, homeData } from "@/server/modules/buyer/catalog";
+import { siteContent } from "@/server/modules/site/content";
 
 type Props = { searchParams: Promise<{ city?: string }> };
 
@@ -20,18 +27,25 @@ async function cityFrom(searchParams: Props["searchParams"]) {
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const city = await cityFrom(searchParams);
   if (!city) return {};
+  const { seo } = await siteContent("home");
   return {
-    title: { absolute: `Checked property for sale in ${city.name} | LEADS` },
-    description: `Houses, flats, plots and shops for sale in ${city.name}. Every listing visited by our team and its papers seen. Free for buyers.`,
+    title: { absolute: fill(seo.title, { city: city.name }) },
+    description: fill(seo.description, { city: city.name }),
     alternates: { canonical: city.slug === (await buyerCities())[0]?.slug ? "/" : `/?city=${city.slug}` },
   };
 }
 
-/** Buyer home (DESIGN_GUIDE 4): hero, trust strip, one section per group in nav order, how it works, popular searches. */
+/** Buyer home (DESIGN_GUIDE 4): hero, one row per group in nav order, four reasons to use LEADS, articles, contact form. */
 export default async function BuyerHome({ searchParams }: Props) {
   const city = await cityFrom(searchParams);
   if (!city) notFound();
-  const home = await homeData(city);
+  const [home, posts, c] = await Promise.all([homeData(city), latestPosts(4), siteContent("home")]);
+  const facts = { city: city.name, count: home.total, properties: home.total, areas: home.areas, cities: (await buyerCities()).length };
+  const heading = {
+    residential: { title: c.headings.residentialTitle, sub: c.headings.residentialSub },
+    commercial: { title: c.headings.commercialTitle, sub: c.headings.commercialSub },
+    land: { title: c.headings.landTitle, sub: c.headings.landSub },
+  };
 
   return (
     <div className="b-pane">
@@ -40,115 +54,81 @@ export default async function BuyerHome({ searchParams }: Props) {
           <div className="copy">
             <span className="b-eyebrow">
               <i />
-              {home.total} checked listings in {city.name}
+              {fill(c.hero.eyebrow, facts)}
             </span>
             <h1>
-              Buy property in {city.name}, <span className="b-hl">checked</span> before you visit.
+              {fill(c.hero.title, facts)} <span className="b-hl">{fill(c.hero.highlight, facts)}</span>
             </h1>
-            <p className="b-lead">Houses, apartments, plots and shops. Our team visits every listing and sees the papers first. Browse free and talk to the seller directly.</p>
+            <p className="b-lead">{fill(c.hero.text, facts)}</p>
             <div className="b-row" style={{ gap: 12 }}>
               <Link href={searchHref(city.slug)} className="b-btn y lg">
-                Browse properties
+                {c.hero.primary}
                 <Icon name="arrow" size={16} strokeWidth={2.4} />
               </Link>
               <Link href={searchHref(city.slug, { view: "map" })} className="b-btn lg" style={{ background: "transparent" }}>
                 <Icon name="map" size={17} strokeWidth={2.2} />
-                Explore the map
+                {c.hero.secondary}
               </Link>
             </div>
             <div style={{ marginTop: 8 }}>
-              <Kpis
-                items={[
-                  { value: String(home.total), label: "Checked listings" },
-                  { value: String(home.areas), label: "Areas covered" },
-                  { value: "PKR 0", label: "Fee for buyers" },
-                ]}
-              />
+              <Kpis items={c.stats.items.map((k) => ({ value: fill(k.value, facts), label: k.label }))} />
             </div>
           </div>
           <HeroScene pins={home.pins} cityName={city.name} />
         </section>
 
-        <TrustStrip />
-
         {home.sections.map((sec) => (
-          <section key={sec.slug} className="b-sec" aria-labelledby={`sec-${sec.slug}`}>
-            <SectionHead id={`sec-${sec.slug}`} title={sec.title} sub={sec.sub} action={sec.count > 0 && <SeeAll href={searchHref(city.slug, { type: sec.slug })}>See all {sec.count}</SeeAll>} />
-            <nav className="b-chips scroll" aria-label={`${sec.label} types`}>
-              <Link href={searchHref(city.slug, { type: sec.slug })} className="b-chip on" aria-current="true">
-                All <span className="n">{sec.count}</span>
-              </Link>
-              {sec.kinds.map((k) => (
-                <Link key={k.slug} href={searchHref(city.slug, { type: sec.slug, kind: k.slug })} className="b-chip">
-                  {k.plural} <span className="n">{k.count}</span>
-                </Link>
-              ))}
-            </nav>
-            {sec.cards.length ? (
-              <div className="b-grid">
+          <Reveal key={sec.slug}>
+            <section className="b-sec" aria-labelledby={`sec-${sec.slug}`}>
+              <Rail
+                label={heading[sec.slug].title}
+                head={
+                  <div>
+                    <h2 id={`sec-${sec.slug}`}>{heading[sec.slug].title}</h2>
+                    {heading[sec.slug].sub && <p>{heading[sec.slug].sub}</p>}
+                  </div>
+                }
+                actions={sec.count > 0 && <SeeAll href={searchHref(city.slug, { type: sec.slug })}>{fill(c.headings.seeAll, { ...facts, count: sec.count })}</SeeAll>}
+                below={
+                  nested(sec).length > 0 && <nav className="b-chips scroll" aria-label={`${sec.label} types`}>
+                    {nested(sec).map((k) => (
+                      <Link key={k.slug} href={searchHref(city.slug, { type: sec.slug, kind: k.slug })} className="b-chip">
+                        {k.plural} <span className="n">{k.count}</span>
+                      </Link>
+                    ))}
+                  </nav>
+                }
+              >
                 {sec.cards.map((c) => (
                   <ListingCard key={c.id} c={c} />
                 ))}
-              </div>
-            ) : (
-              <div className="b-empty">
-                <b>No checked {sec.label.toLowerCase()} listings in {city.name} yet</b>
-                <span className="b-muted">New listings go live as soon as our team has visited them.</span>
-              </div>
-            )}
-          </section>
+              </Rail>
+              {!sec.cards.length && (
+                <div className="b-empty">
+                  <b>
+                    No {sec.title.toLowerCase()} in {city.name} yet
+                  </b>
+                  <span className="b-muted">{c.headings.empty}</span>
+                </div>
+              )}
+            </section>
+          </Reveal>
         ))}
+      </div>
 
-        <section className="b-sec" aria-labelledby="how">
-          <SectionHead id="how" title="How buying on LEADS works" action={<SeeAll href="/about">How we check a listing</SeeAll>} />
-          <div className="b-howto">
-            <div>
-              <em>01</em>
-              <b>Search for free</b>
-              <span>Filter by sector, marla, budget and papers. Use the map to draw the exact streets you want.</span>
-            </div>
-            <div>
-              <em>02</em>
-              <b>Every home is checked</b>
-              <span>Our team visits, sees the registry or file and compares the price with the area before a listing goes live.</span>
-            </div>
-            <div>
-              <em>03</em>
-              <b>Talk to the seller</b>
-              <span>Verify your phone once. Then see the number, WhatsApp them or book a visit in two taps.</span>
-            </div>
-          </div>
-          <div>
-            <Link href={searchHref(city.slug)} className="b-btn y">
-              Start browsing
-              <Icon name="arrow" size={16} strokeWidth={2.4} />
-            </Link>
-          </div>
-        </section>
+      {c.reasons.show && <TrustBand items={c.reasons.items} />}
 
-        {home.popular.length > 0 && (
-          <section className="b-sec" aria-labelledby="popular">
-            <SectionHead id="popular" title={`Popular searches in ${city.name}`} sub="What buyers look for most this month" />
-            <div className="b-pop">
-              {home.popular.map((q) => (
-                <Link key={q.href} href={q.href}>
-                  <span>{q.label}</span>
-                  <span className="n">{q.count}</span>
-                </Link>
-              ))}
-            </div>
-          </section>
+      <div className="b-wrap">
+        {c.blog.show && posts.length > 0 && (
+          <Reveal>
+            <BlogSection posts={posts} text={c.blog} />
+          </Reveal>
         )}
-
-        <DarkBand
-          title="Selling a house or plot?"
-          text="LEADS finds people who want to buy it and sends you the ones who say yes."
-          action={
-            <Link href={siteUrl("sell")} className="b-btn y lg">
-              List with LEADS
-            </Link>
-          }
-        />
+        {c.cta.show && (
+          <Reveal>
+            <ContactSection />
+          </Reveal>
+        )}
       </div>
     </div>
   );

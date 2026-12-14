@@ -5,20 +5,16 @@ import type { IconName } from "@/components/ui/icons";
 
 // Small building blocks every buyer page shares, so headings, strips and bands look the same everywhere.
 
-const TRUST: { icon: IconName; title: string; text: string }[] = [
-  { icon: "pin", title: "Visited in person", text: "Our field team stands at the gate before a listing goes live." },
-  { icon: "doc", title: "Papers seen", text: "Registry, transfer letter or file checked with the seller." },
-  { icon: "trend", title: "Price compared", text: "Every price is set against the area average per marla." },
-  { icon: "shield", title: "Free for buyers", text: "No fee, no commission. Talk to the seller directly." },
-];
+/** Website Settings > Home Page > Why LEADS; the icon is one of the names offered there. */
+type Reason = { icon: string; title: string; text: string };
 
-export function TrustStrip({ label = "Why buy on LEADS" }: { label?: string }) {
+export function TrustStrip({ items, label }: { items: Reason[]; label: string }) {
   return (
     <section className="b-trust" aria-label={label}>
-      {TRUST.map((t) => (
+      {items.map((t) => (
         <div key={t.title}>
           <span className="ti">
-            <Icon name={t.icon} size={20} strokeWidth={2.2} />
+            <Icon name={t.icon as IconName} size={20} strokeWidth={2.2} />
           </span>
           <span>
             <b>{t.title}</b>
@@ -26,6 +22,23 @@ export function TrustStrip({ label = "Why buy on LEADS" }: { label?: string }) {
           </span>
         </div>
       ))}
+    </section>
+  );
+}
+
+/** Full-width dark band with the same points: the break between listings and articles on the home page. */
+export function TrustBand({ items }: { items: Reason[] }) {
+  return (
+    <section className="b-tband" aria-label="Why buy on LEADS">
+      <div className="b-wrap">
+        {items.map((t) => (
+          <div key={t.title}>
+            <Icon name={t.icon as IconName} size={26} strokeWidth={1.9} />
+            <b>{t.title}</b>
+            <p>{t.text}</p>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

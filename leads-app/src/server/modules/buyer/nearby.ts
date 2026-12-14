@@ -3,120 +3,162 @@ import crypto from "node:crypto";
 import { Redis } from "ioredis";
 import { z } from "zod";
 import { prisma } from "@/server/db";
+import { ON_SITE } from "@/server/db/soft-delete";
 import { env } from "@/server/env";
 import { AppError, notFound } from "@/server/http/errors";
+import { nearestPlaces } from "@/features/buyer/nearest";
 import { distanceMetres } from "@/features/buyer/query";
-import type { NearbyCategory, NearbyPlace } from "@/features/buyer/types";
+import type { FoundPlace, NearbyCategory, NearbyPlace } from "@/features/buyer/types";
 
 /**
- * "What is nearby" on the Location tab (DESIGN_GUIDE 7.3). OpenStreetMap Overpass is asked from the
- * server only, within 3 km of the listing, and the answer is kept in Redis for 7 days per listing
- * and category, so the free service sees each question about once a week.
+ * Places from OpenStreetMap's Nominatim, for the property map ("What is nearby") and the map
+ * search. Asked from the server only. The free service allows one request a second for the whole
+ * site, so every request waits for its turn in Redis, and answers are kept for 30 days. Nearby
+ * answers are stored per ~500 m square, so listings in one street share them.
  */
 
-const ENDPOINT = "https://overpass-api.de/api/interpreter";
-const RADIUS_M = 3000;
-const LIMIT = 12;
-const TTL_SEC = 7 * 86_400;
+const ENDPOINT = "https://nominatim.openstreetmap.org/search";
+const PAGE_FULL = 40;
+const LIMIT = 20;
+const TTL_SEC = 30 * 86_400;
+const TURN_MS = 1100;
+const TURN_TRIES = 50;
+const KM_PER_DEGREE = 111.32;
+const CELL = 0.005;
 
-/** OSM tag filters per category; several filters are OR-ed. */
-const TAGS: Record<NearbyCategory, { filters: string[]; label: string }> = {
-  banks: { filters: ['["amenity"="bank"]', '["amenity"="atm"]'], label: "Bank" },
-  "bus-stops": { filters: ['["highway"="bus_stop"]', '["public_transport"="station"]'], label: "Bus stop" },
-  hospitals: { filters: ['["amenity"="hospital"]', '["amenity"="clinic"]'], label: "Hospital" },
-  markets: { filters: ['["shop"="supermarket"]', '["shop"="mall"]', '["amenity"="marketplace"]'], label: "Market" },
-  masjids: { filters: ['["amenity"="place_of_worship"]["religion"="muslim"]'], label: "Masjid" },
-  parks: { filters: ['["leisure"="park"]'], label: "Park" },
-  pharmacies: { filters: ['["amenity"="pharmacy"]', '["shop"="chemist"]'], label: "Pharmacy" },
-  schools: { filters: ['["amenity"="school"]', '["amenity"="college"]'], label: "School" },
+const TAGS: Record<NearbyCategory, { q: string; label: string }> = {
+  banks: { q: "[amenity=bank]", label: "Bank" },
+  "bus-stops": { q: "[highway=bus_stop]", label: "Bus stop" },
+  hospitals: { q: "[amenity=hospital]", label: "Hospital" },
+  markets: { q: "[shop=supermarket]", label: "Market" },
+  masjids: { q: "[amenity=place_of_worship]", label: "Masjid" },
+  parks: { q: "[leisure=park]", label: "Park" },
+  pharmacies: { q: "[amenity=pharmacy]", label: "Pharmacy" },
+  schools: { q: "[amenity=school]", label: "School" },
 };
 
-/** Free text maps to a category when it names one ("masjid", "school", "atm"…). */
-const WORDS: [RegExp, NearbyCategory][] = [
-  [/^(masjid|masjids|mosque|mosques)$/i, "masjids"],
-  [/^(school|schools|college|colleges)$/i, "schools"],
-  [/^(hospital|hospitals|clinic|clinics)$/i, "hospitals"],
-  [/^(market|markets|supermarket|mall|bazaar|store)$/i, "markets"],
-  [/^(pharmacy|pharmacies|chemist|medical store)$/i, "pharmacies"],
-  [/^(park|parks|green belt)$/i, "parks"],
-  [/^(bank|banks|atm|atms)$/i, "banks"],
-  [/^(bus|bus stop|bus stops|metro|wagon)$/i, "bus-stops"],
-];
+const answerSchema = z.array(
+  z.object({
+    osm_type: z.string().optional(),
+    osm_id: z.number().optional(),
+    name: z.string().nullish(),
+    display_name: z.string(),
+    lat: z.coerce.number(),
+    lon: z.coerce.number(),
+    extratags: z.record(z.string(), z.string()).nullish(),
+  }),
+);
+const storedSchema = z.array(z.object({ id: z.string(), name: z.string(), sub: z.string(), lat: z.number(), lng: z.number() }));
 
-const answerSchema = z.object({
-  elements: z.array(
-    z.object({
-      type: z.string(),
-      id: z.number(),
-      lat: z.number().optional(),
-      lon: z.number().optional(),
-      center: z.object({ lat: z.number(), lon: z.number() }).optional(),
-      tags: z.record(z.string(), z.string()).optional(),
-    }),
-  ),
-});
+type Point = { lat: number; lng: number };
+type Box = { west: number; north: number; east: number; south: number };
 
 let client: Redis | undefined;
 const redis = () => (client ??= new Redis(env().REDIS_URL, { maxRetriesPerRequest: 2, lazyConnect: false }));
+const unavailable = () => new AppError(503, "Nearby places are not available right now. Try again in a minute.");
 
-const escape = (s: string) => s.replace(/[\\"]/g, "").replace(/[.*+?^${}()|[\]]/g, "\\$&");
-
-function query(at: { lat: number; lng: number }, filters: string[]): string {
-  const around = `(around:${RADIUS_M},${at.lat.toFixed(5)},${at.lng.toFixed(5)})`;
-  return `[out:json][timeout:20];(${filters.map((f) => `nwr${f}${around};`).join("")});out center 80;`;
-}
-
-async function ask(at: { lat: number; lng: number }, filters: string[], fallbackName: string): Promise<NearbyPlace[]> {
-  const res = await fetch(ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "property-site/1.0" },
-    body: new URLSearchParams({ data: query(at, filters) }),
-    signal: AbortSignal.timeout(20_000),
-    cache: "no-store",
-  });
-  if (!res.ok) throw new AppError(503, "Nearby places are not available right now. Try again in a minute.");
-  const { elements } = answerSchema.parse(await res.json());
-  const places = new Map<string, NearbyPlace>();
-  for (const e of elements) {
-    const lat = e.lat ?? e.center?.lat;
-    const lng = e.lon ?? e.center?.lon;
-    if (lat === undefined || lng === undefined) continue;
-    const t = e.tags ?? {};
-    const name = t["name:en"] || t.name || fallbackName;
-    const sub = [t["addr:street"], t["addr:suburb"] || t["addr:city"]].filter(Boolean).join(", ") || t.operator || "";
-    const metres = distanceMetres(at, { lat, lng });
-    // the same place mapped as a point and a building: keep one
-    const key = `${name.toLowerCase()}|${Math.round(lat * 2000)}|${Math.round(lng * 2000)}`;
-    if (!places.has(key)) places.set(key, { id: `${e.type[0]}${e.id}`, name, sub, lat, lng, metres });
+/** Waits until this request may go out: one a second across every server process. */
+async function turn(): Promise<void> {
+  for (let i = 0; i < TURN_TRIES; i++) {
+    if (await redis().set("nominatim:turn", "1", "PX", TURN_MS, "NX")) return;
+    await new Promise((r) => setTimeout(r, 200));
   }
-  return [...places.values()].sort((a, b) => a.metres - b.metres).slice(0, LIMIT);
+  throw unavailable();
 }
+
+async function ask(q: string, box: Box, limit: number, keep: (tags: Record<string, string>) => boolean = () => true): Promise<{ places: FoundPlace[]; full: boolean }> {
+  const url = new URL(ENDPOINT);
+  url.search = new URLSearchParams({
+    q,
+    format: "jsonv2",
+    limit: String(limit),
+    bounded: "1",
+    extratags: "1",
+    viewbox: [box.west, box.north, box.east, box.south].map((n) => n.toFixed(5)).join(","),
+    "accept-language": "en",
+  }).toString();
+  try {
+    await turn();
+    const res = await fetch(url, { headers: { "User-Agent": "property-site/1.0" }, signal: AbortSignal.timeout(8000), cache: "no-store" });
+    if (!res.ok) throw new Error(`nominatim answered ${res.status}`);
+    const found = answerSchema.parse(await res.json());
+    const places = found
+      .filter((x) => keep(x.extratags ?? {}))
+      .map((x) => {
+        const [first = "", ...rest] = x.display_name.split(", ");
+        return { id: `${x.osm_type ?? ""}${x.osm_id ?? x.display_name}`, name: x.name ?? "", sub: (x.name ? rest : [first, ...rest]).slice(0, 2).join(", "), lat: x.lat, lng: x.lon };
+      });
+    return { places, full: found.length >= limit };
+  } catch (e) {
+    if (e instanceof AppError) throw e;
+    console.warn("[nearby]", e instanceof Error ? e.message : e);
+    throw unavailable();
+  }
+}
+
+async function cached(key: string, load: () => Promise<FoundPlace[]>): Promise<FoundPlace[]> {
+  try {
+    const hit = await redis().get(key);
+    const parsed = hit ? storedSchema.safeParse(JSON.parse(hit)) : null;
+    if (parsed?.success) return parsed.data;
+  } catch {
+    // Redis down or an unreadable value: ask again
+  }
+  const places = await load();
+  redis()
+    .set(key, JSON.stringify(places), "EX", TTL_SEC)
+    .catch(() => {});
+  return places;
+}
+
+const hash = (text: string) => crypto.createHash("sha1").update(text.toLowerCase()).digest("hex").slice(0, 16);
+const boxAround = (at: Point, km: number): Box => {
+  const dLat = km / KM_PER_DEGREE;
+  const dLng = km / (KM_PER_DEGREE * Math.cos((at.lat * Math.PI) / 180));
+  return { west: at.lng - dLng, north: at.lat + dLat, east: at.lng + dLng, south: at.lat - dLat };
+};
 
 export async function nearbyPlaces(listingId: string, input: { cat?: NearbyCategory; q?: string }): Promise<{ label: string; places: NearbyPlace[] }> {
   const l = await prisma.listing.findFirst({
-    where: { id: listingId, archivedAt: null, status: { in: ["APPROVED", "SOLD", "PAUSED"] } },
+    where: { id: listingId, ...ON_SITE, status: { in: ["APPROVED", "SOLD", "PAUSED"] } },
     select: { lat: true, lng: true, locality: { select: { lat: true, lng: true, parent: { select: { lat: true, lng: true } } } } },
   });
   if (!l) throw notFound();
   const src = [l, l.locality, l.locality?.parent].find((o) => o && o.lat !== null && o.lng !== null);
   if (!src) throw new AppError(404, "This property has no map location yet.");
   const at = { lat: Number(String(src.lat)), lng: Number(String(src.lng)) };
+  const cell = { lat: Math.round(at.lat / CELL) * CELL, lng: Math.round(at.lng / CELL) * CELL };
 
-  const text = input.q?.trim();
-  const cat = input.cat ?? (text ? WORDS.find(([re]) => re.test(text))?.[1] : undefined);
-  const filters = cat ? TAGS[cat].filters : [`["name"~"${escape(text ?? "")}",i]`];
-  const label = cat ? TAGS[cat].label : (text ?? "");
-  const key = `nearby:v1:${listingId}:${cat ?? `q:${crypto.createHash("sha1").update((text ?? "").toLowerCase()).digest("hex").slice(0, 16)}`}`;
+  const text = (input.q ?? "").trim();
+  const tag = input.cat ? TAGS[input.cat] : null;
+  // square brackets are the service's tag syntax, not something to search for
+  const q = tag?.q ?? text.replace(/[[\]]/g, " ").trim();
+  const label = tag?.label ?? text;
+  if (!q) return { label, places: [] };
+  // places of worship include other faiths; untagged ones are kept, as most masjids here are untagged
+  const keep = input.cat === "masjids" ? (t: Record<string, string>) => !t.religion || t.religion === "muslim" : undefined;
 
-  try {
-    const hit = await redis().get(key);
-    if (hit) return { label, places: JSON.parse(hit) as NearbyPlace[] };
-  } catch {
-    // Redis down: ask Overpass directly
-  }
-  const places = await ask(at, filters, label);
-  redis()
-    .set(key, JSON.stringify(places), "EX", TTL_SEC)
-    .catch(() => {});
-  return { label, places };
+  const places = await cached(`nearby:v2:${cell.lat.toFixed(3)},${cell.lng.toFixed(3)}:${input.cat ?? `q:${hash(q)}`}`, () => nearestPlaces((km) => ask(q, boxAround(cell, km), PAGE_FULL, keep)));
+  return {
+    label,
+    places: places
+      .map((p) => ({ ...p, name: p.name || label, metres: distanceMetres(at, p) }))
+      .sort((a, b) => a.metres - b.metres)
+      .slice(0, LIMIT),
+  };
+}
+
+const CITY_MARGIN = 0.05; // degrees, about 5 km around the known areas
+
+/** Places in a city by name ("Centaurus", "Street 41"), for the map search box. */
+export async function findPlaces(citySlug: string, q: string): Promise<FoundPlace[]> {
+  const city = await prisma.region.findFirst({ where: { slug: citySlug, active: true }, select: { id: true } });
+  if (!city) throw notFound();
+  const { _min: min, _max: max } = await prisma.locality.aggregate({ where: { regionId: city.id, lat: { not: null }, lng: { not: null } }, _min: { lat: true, lng: true }, _max: { lat: true, lng: true } });
+  if (min.lat === null || min.lng === null || max.lat === null || max.lng === null) return [];
+  const box = { west: Number(min.lng) - CITY_MARGIN, north: Number(max.lat) + CITY_MARGIN, east: Number(max.lng) + CITY_MARGIN, south: Number(min.lat) - CITY_MARGIN };
+  const text = q.replace(/[[\]]/g, " ").trim();
+  if (text.length < 2) return [];
+  const places = await cached(`places:v1:${city.id}:${hash(text)}`, async () => (await ask(text, box, 6)).places);
+  return places.map((p) => ({ ...p, name: p.name || p.sub.split(", ")[0] || text }));
 }

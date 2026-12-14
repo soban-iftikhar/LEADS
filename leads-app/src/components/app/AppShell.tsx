@@ -57,8 +57,6 @@ export function SetCrumb({ title }: { title: string }) {
   return null;
 }
 
-const COUNT_SELECTOR = ".stat .v, .hero .big b, .callc .big, .hrow .v";
-
 // ---------------------------------------------------------------- the shell
 
 export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
@@ -75,12 +73,12 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   };
   const { newLeads, unread } = useBadges();
   const { collapsed, setCollapsed, toggle } = useRailCollapsed(RAIL_STORAGE_KEY);
-  const { out, go, stage, onClickCapture } = usePageTransition({ countSelector: COUNT_SELECTOR });
+  const { out, go, onClickCapture } = usePageTransition();
   const [crumb, setCrumb] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
 
   // only what this person may open (DR-47); phones show the first four and an Account tab
-  const rail = customerNav(me.grants);
+  const rail = customerNav(me.grants, me.user.kind);
   const tabs = [...rail.filter((r) => ["overview", "leads", "listings", "visits"].includes(r.key)), { key: "account", label: "Account", href: "/settings", icon: "user" as const, match: ["/settings", "/notifications", "/packages", "/checkout"] }];
   const idx = Math.max(0, rail.findIndex((r) => isOn(path, r.match)));
   const activeKnown = rail.some((r) => isOn(path, r.match));
@@ -209,7 +207,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             <LampToggle />
           </header>
           <main className="content2">
-            <div ref={stage} className={`stage2 ${out ? "out" : ""}`}>
+            <div className={`stage2 ${out ? "out" : ""}`}>
               <div className="pane" key={paneKey(path)}>
                 {children}
               </div>

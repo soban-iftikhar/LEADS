@@ -1,32 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { ALL_GRANTS, applyGrants, can, defaultGrants, MODULE_KEYS, MODULES, normalizeGrants, scopeOf } from "./modules";
+import { ALL_GRANTS, applyGrants, can, defaultGrants, MODULE_KEYS, MODULES, canInConsole, normalizeGrants, scopeOf } from "./modules";
 
 describe("normalizeGrants", () => {
   it("drops unknown modules and actions a module doesn't have", () => {
-    expect(normalizeGrants("STAFF", { nope: ["view"], market: ["view", "delete", "fly"] })).toEqual({ market: ["view"] });
+    expect(normalizeGrants({ nope: ["view"], market: ["view", "delete", "fly"] })).toEqual({ market: ["view"] });
   });
 
   it("adds view wherever another action is on", () => {
-    expect(normalizeGrants("STAFF", { campaigns: ["run"] })).toEqual({ campaigns: ["view", "run"] });
+    expect(normalizeGrants({ campaigns: ["run"] })).toEqual({ campaigns: ["view", "run"] });
   });
 
-  it("caps owners, agents and agencies: own rows only, no staff modules", () => {
-    for (const kind of ["OWNER", "AGENT", "AGENCY"] as const) {
-      const g = normalizeGrants(kind, { leads: ["view", "viewAll", "update"], market: ["view"], users: ["view", "managePermissions"] });
-      expect(g).toEqual({ leads: ["view", "update"] });
-      expect(scopeOf(g, "leads")).toBe("own");
-    }
-  });
-
-  it("never lets a customer approve listings or confirm payments", () => {
-    for (const kind of ["OWNER", "AGENT", "AGENCY"] as const) {
-      const g = normalizeGrants(kind, { listings: ["view", "create", "approve"], packages: ["view", "update"], reports: ["create", "approve"] });
-      expect(g).toEqual({ listings: ["view", "create"], packages: ["view"], reports: ["view", "create"] });
-    }
+  it("keeps any action an admin switched on, for any user type", () => {
+    expect(normalizeGrants({ leads: ["viewAll", "delete"], users: ["managePermissions"] })).toEqual({ leads: ["view", "viewAll", "delete"], users: ["view", "managePermissions"] });
   });
 
   it("lets staff hold view all", () => {
-    const g = normalizeGrants("STAFF", { leads: ["viewAll"] });
+    const g = normalizeGrants({ leads: ["viewAll"] });
     expect(g).toEqual({ leads: ["view", "viewAll"] });
     expect(scopeOf(g, "leads")).toBe("all");
   });
@@ -48,7 +37,7 @@ describe("defaults", () => {
     expect(can(g, "leads", "view")).toBe(true);
     expect(can(g, "leads", "viewAll")).toBe(false);
     expect(Object.keys(g).every((m) => MODULES[m as keyof typeof MODULES].ownable)).toBe(true);
-    expect(normalizeGrants("OWNER", g)).toEqual(g);
+    expect(normalizeGrants(g)).toEqual(g);
   });
 
   it("staff start without users, settings and audit", () => {
@@ -77,5 +66,18 @@ describe("applyGrants", () => {
 
   it("lets the super admin change everything", () => {
     expect(applyGrants(ALL_GRANTS, { settings: ["view"] }, { market: ["view"] })).toEqual({ market: ["view"] });
+  });
+});
+
+describe("canInConsole", () => {
+  it("never lets a customer's own screens open everyone's rows", () => {
+    const own = defaultGrants("AGENCY");
+    for (const p of ["overview:view", "listings:view", "listings:update", "packages:create", "leads:view", "leads:export", "reports:view", "profile:update"] as const) expect(canInConsole("AGENCY", own, p)).toBe(false);
+  });
+
+  it("opens what an admin switched on, view all first", () => {
+    expect(canInConsole("AGENT", { buyers: ["view"] }, "buyers:view")).toBe(true);
+    expect(canInConsole("AGENT", { listings: ["view", "viewAll", "update"] }, "listings:update")).toBe(true);
+    expect(canInConsole("AGENT", { listings: ["view", "viewAll"] }, "listings:update")).toBe(false);
   });
 });

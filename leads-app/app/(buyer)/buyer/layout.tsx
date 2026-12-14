@@ -7,6 +7,7 @@ import { Footer } from "@/features/buyer/components/Footer";
 import { Header, TopBar } from "@/features/buyer/components/Header";
 import { siteOrigin } from "@/lib/sites";
 import { footerData, navData } from "@/server/modules/buyer/catalog";
+import { siteContent } from "@/server/modules/site/content";
 import "../../globals.css";
 import "@/styles/buyer.css";
 
@@ -14,24 +15,24 @@ const poppins = Poppins({ subsets: ["latin"], weight: ["400", "500", "600", "700
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin("buyer")),
-  title: { default: "Checked property for sale in Islamabad and Rawalpindi", template: "%s | LEADS" },
-  description: "Houses, flats, plots and shops for sale in Islamabad and Rawalpindi. Every listing visited and its papers seen. Free for buyers.",
+  title: { default: "Property for sale in Islamabad and Rawalpindi", template: "%s | LEADS" },
+  description: "Houses, flats, plots and shops for sale in Islamabad and Rawalpindi. Compare prices and contact sellers directly. Free for buyers.",
 };
 
 /** leads.pk, the buyer site (DESIGN_GUIDE 3): top bar, header with nested menus, footer, buyer tokens. */
 export default async function BuyerLayout({ children }: { children: React.ReactNode }) {
-  const [nav, foot] = await Promise.all([navData(), footerData()]);
+  const [nav, foot, { header, footer, chat }] = await Promise.all([navData(), footerData(), siteContent("home")]);
   return (
     <RootDocument site="buyer" className={poppins.variable}>
       <BuyerProvider>
         <Suspense fallback={<div className="b-top" style={{ height: 40 }} />}>
-          <TopBar cities={nav.cities} />
+          <TopBar cities={nav.cities} contact={foot.contact} social={foot.social} message={chat.message} />
         </Suspense>
         <Suspense fallback={<div className="b-head" style={{ height: 73 }} />}>
-          <Header nav={nav} />
+          <Header nav={nav} text={header} />
         </Suspense>
         <main id="main">{children}</main>
-        <Footer data={foot} nav={nav} />
+        <Footer data={foot} nav={nav} text={footer} message={chat.message} />
       </BuyerProvider>
     </RootDocument>
   );

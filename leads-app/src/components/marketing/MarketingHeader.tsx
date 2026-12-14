@@ -2,12 +2,14 @@ import Link from "next/link";
 import { LampToggle } from "@/components/brand/LampToggle";
 import { LogoMark } from "@/components/brand/Logo";
 import { siteUrl } from "@/lib/sites";
+import { siteContentOr } from "@/server/modules/site/content";
 
 /**
  * Seller-site header: section links, lamp, Log in and the primary CTA. Both go to the panel; the
  * panel cookie is host-only, so this site never knows whether someone is signed in (DR-46).
  */
-export function MarketingHeader({ home = true }: { home?: boolean }) {
+export async function MarketingHeader({ home = true }: { home?: boolean }) {
+  const { header: text } = await siteContentOr("sell");
   const a = (hash: string) => (home ? hash : `/${hash}`);
   return (
     <header style={{ position: "sticky", top: 0, zIndex: 50, background: "var(--bg)", borderBottom: "1px solid var(--line)" }}>
@@ -18,15 +20,15 @@ export function MarketingHeader({ home = true }: { home?: boolean }) {
         </Link>
         <nav aria-label="Main" style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <div className="links" style={{ gap: 2, marginRight: 8 }}>
-            <a href={a("#how")} className="nl">How it works</a>
-            <a href={a("#pricing")} className="nl">Pricing</a>
-            <a href={a("#agencies")} className="nl">For agencies</a>
-            <a href={a("#faq")} className="nl">FAQ</a>
+            <a href={a("#how")} className="nl">{text.how}</a>
+            <a href={a("#pricing")} className="nl">{text.pricing}</a>
+            <a href={a("#agencies")} className="nl">{text.agencies}</a>
+            <a href={a("#faq")} className="nl">{text.faq}</a>
           </div>
           <LampToggle />
-          <a href={siteUrl("panel", "/login")} className="nl">Log in</a>
+          <a href={siteUrl("panel", "/login")} className="nl">{text.login}</a>
           <a href={siteUrl("panel", "/signup")} className="btn b-m b-sm np">
-            List your property
+            {text.button}
           </a>
         </nav>
       </div>

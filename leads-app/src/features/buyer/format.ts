@@ -1,9 +1,10 @@
 // Buyer-site wording for prices, sizes, phones and listing numbers (DESIGN_GUIDE 7.4).
+import { toSqft } from "@/server/modules/listings/rules";
 
 const CRORE = 10_000_000;
 const LAC = 100_000;
 
-const trim = (n: number, digits: number) => n.toFixed(digits).replace(/\.?0+$/, "");
+const trim = (n: number, digits: number) => String(Number(n.toFixed(digits)));
 
 /** "PKR 85 Lac" under one crore, "PKR 1.15 Crore" from one crore up. */
 export function priceLong(pkr: number): string {
@@ -21,22 +22,22 @@ export function priceShort(pkr: number): string {
 
 export type SizeFacts = { sizeValue: number | null; sizeUnit: string; sizeSqft: number | null };
 
-/** Size in marla, from the listing's own unit (1 Kanal = 20 Marla). Null for sq ft listings. */
+const SQFT_PER_MARLA = toSqft(1, "MARLA");
+
+/** Size in marla whatever unit it was listed in, so houses and plots compare. */
 export function marlaOf(s: SizeFacts): number | null {
-  if (s.sizeValue === null) return null;
-  if (s.sizeUnit === "MARLA") return s.sizeValue;
-  if (s.sizeUnit === "KANAL") return s.sizeValue * 20;
-  return null;
+  if (s.sizeValue !== null && s.sizeUnit === "MARLA") return s.sizeValue;
+  if (s.sizeValue !== null && s.sizeUnit === "KANAL") return s.sizeValue * 20;
+  return s.sizeSqft ? s.sizeSqft / SQFT_PER_MARLA : null;
 }
 
-/** "10 Marla", "1 Kanal", "1,650 sq ft". Whole kanals are shown as kanal. */
+/** The size as it was entered: "10 Marla", "1 Kanal", "1,650 sq ft", "250 sq yd". Whole kanals are shown as kanal. */
 export function sizeText(s: SizeFacts): string {
-  const m = marlaOf(s);
-  if (m !== null) return m >= 20 && m % 20 === 0 ? `${m / 20} Kanal` : `${trim(m, 2)} Marla`;
-  const sqft = s.sizeSqft ?? (s.sizeUnit === "SQFT" ? s.sizeValue : null);
-  if (sqft !== null) return `${Math.round(sqft).toLocaleString("en-US")} sq ft`;
-  if (s.sizeValue !== null && s.sizeUnit === "SQYD") return `${trim(s.sizeValue, 0)} sq yd`;
-  return "";
+  if (s.sizeValue === null) return "";
+  if (s.sizeUnit === "SQFT") return `${Math.round(s.sizeValue).toLocaleString("en-US")} sq ft`;
+  if (s.sizeUnit === "SQYD") return `${trim(s.sizeValue, 0)} sq yd`;
+  const m = marlaOf(s)!;
+  return m >= 20 && m % 20 === 0 ? `${m / 20} Kanal` : `${trim(m, 2)} Marla`;
 }
 
 /** "1 Kanal (4,500 sq ft)"; the sq ft figure comes from the database, never a fixed factor. */
@@ -84,22 +85,6 @@ export function whatsappDraft(title: string, locality: string, ref: string): str
 
 export function whatsappHref(phone: string, text: string): string {
   return `https://wa.me/${phoneE164(phone).slice(1)}?text=${encodeURIComponent(text)}`;
-}
-
-/** "New", "1–5 years", "6–10 years", "10+ years". */
-export function ageBucket(yearBuilt: number, now = new Date()): string {
-  const age = now.getFullYear() - yearBuilt;
-  if (age <= 1) return "New";
-  if (age <= 5) return "1–5 years";
-  if (age <= 10) return "6–10 years";
-  return "10+ years";
-}
-
-/** "3rd" */
-export function ordinal(n: number): string {
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`;
 }
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

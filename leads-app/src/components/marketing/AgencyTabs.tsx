@@ -6,13 +6,11 @@ import { useInView } from "@/lib/hooks/useInView";
 
 const AUD = {
   seller: {
-    points: ["List your house in about 10 minutes", "Every buyer who says yes lands in your inbox", "No agent in the middle unless you want one"],
     title: "My property",
     meta: "1 listing",
     rows: [{ name: "10 Marla house", loc: "G-13/2, Islamabad", leads: "12", kind: "HOUSE" as const, hot: true }],
   },
   agency: {
-    points: ["All your listings in one account", "One inbox, every lead tagged by property", "A package per listing, all tracked in one place"],
     title: "Al-Noor Estate · 24 listings",
     meta: "This month",
     rows: [
@@ -32,7 +30,9 @@ const Check = () => (
   </span>
 );
 
-export function AgencyTabs() {
+type Text = { kicker: string; title: string; highlight: string; owner: { text: string }[]; agency: { text: string }[] };
+
+export function AgencyTabs({ text }: { text: Text }) {
   const [aud, setAud] = useState<"seller" | "agency">("agency");
   const a = AUD[aud];
   const { ref, seen } = useInView<HTMLDivElement>();
@@ -40,9 +40,9 @@ export function AgencyTabs() {
   return (
     <div className="card" style={{ padding: "clamp(24px,5vw,64px)", display: "flex", flexWrap: "wrap", gap: "clamp(40px,6vw,96px)", alignItems: "center" }}>
       <div ref={ref} className={`rv${inCls}`} style={{ flex: "1 1 380px", display: "flex", flexDirection: "column", gap: 22 }}>
-        <p className="kicker">For agencies</p>
+        <p className="kicker">{text.kicker}</p>
         <h2 id="ag-h" className="h2" style={{ marginTop: 0 }}>
-          Many listings? <span className="mk">One account.</span>
+          {text.title} <span className="mk">{text.highlight}</span>
         </h2>
         <div role="tablist" aria-label="Account type" style={{ display: "inline-flex", alignSelf: "flex-start", padding: 4, gap: 4, borderRadius: 999, background: "var(--surface-2)" }}>
           <button type="button" className="tab" role="tab" id="aud-seller" aria-controls="aud-panel" aria-selected={aud === "seller"} onClick={() => setAud("seller")}>
@@ -53,7 +53,7 @@ export function AgencyTabs() {
           </button>
         </div>
         <ul id="aud-panel" role="tabpanel" aria-labelledby={`aud-${aud}`} style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 14 }}>
-          {a.points.map((p) => (
+          {(aud === "seller" ? text.owner : text.agency).map(({ text: p }) => (
             <li key={aud + p} className="rise" style={{ display: "flex", gap: 12, fontSize: 17, lineHeight: 1.5, alignItems: "center" }}>
               <Check />
               {p}
