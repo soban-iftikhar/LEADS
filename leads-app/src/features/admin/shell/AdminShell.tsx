@@ -72,7 +72,7 @@ export function AdminShell({ admin, badges, nav, children }: Props) {
       {askLogout && (
         <ConfirmDialog
           title="Log out?"
-          text="You'll need your password and authenticator code to come back."
+          text="You'll need your password to come back."
           confirmLabel="Log out"
           busy={loggingOut}
           onConfirm={onLogout}

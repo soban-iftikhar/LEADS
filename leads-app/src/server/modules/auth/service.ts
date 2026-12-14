@@ -8,7 +8,7 @@ import { checkCode, consumeLinkToken, issueCode, issueLinkToken } from "@/server
 import type { IssuedTokens } from "@/server/auth/cookies";
 import { hashPassword, verifyPassword } from "@/server/auth/password";
 import { audienceOf, createSession, revokeAllSessions, revokeSession } from "@/server/auth/session";
-import { checkTotp } from "@/server/auth/totp";
+// import { checkTotp } from "@/server/auth/totp";
 import { prisma } from "@/server/db";
 import { deliveryIsLogged, env, isProduction } from "@/server/env";
 import { hashIp } from "@/server/http/client-ip";
@@ -134,30 +134,33 @@ export const logout = (sessionId: string) => revokeSession(sessionId, "logout");
 
 // ---------------------------------------------------------------- admin sign-in (DR-38)
 
-/** Step 1: password. The session it creates is unusable until step 2 (TOTP) passes. */
+/** Email and password. With STAFF_TWO_FACTOR on, the session is unusable until step 2 passes. */
 export async function adminLogin(email: string, password: string, ctx: ClientCtx): Promise<IssuedTokens> {
   const user = await authenticate(email, password);
   if (user.kind !== "STAFF" || (STAFF_TWO_FACTOR && (!user.totpSecretEnc || !user.totpEnabledAt))) {
     await audit(prisma, { actorId: user.id, action: "auth.admin_login_failed", entity: "user", entityId: user.id, ip: ctx.ip });
     throw new AppError(401, "That email and password do not match.");
   }
+  await markLoggedIn(user.id);
+  await audit(prisma, { actorId: user.id, action: "auth.admin_login", entity: "user", entityId: user.id, ip: ctx.ip });
   // admin sessions are short and never survive the browser
   return startSession(user, false, ctx);
 }
 
-/** Step 2: the authenticator code. Unlocks the session for admin routes. */
-export async function adminSecondFactor(user: User, sessionId: string, code: string, ctx: ClientCtx): Promise<void> {
-  if (user.kind !== "STAFF" || !user.totpSecretEnc) throw new AppError(403, "You can't do that.");
-  if (!(await checkTotp(user.id, user.totpSecretEnc, code))) {
-    await audit(prisma, { actorId: user.id, action: "auth.admin_login_failed", entity: "user", entityId: user.id, ip: ctx.ip });
-    throw new AppError(422, "That code didn't match.", { code: "That code didn't match." });
-  }
-  await prisma.$transaction([
-    prisma.session.update({ where: { id: sessionId }, data: { twoFactorPassed: true, stepUpAt: new Date() } }),
-    prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() } }),
-  ]);
-  await audit(prisma, { actorId: user.id, action: "auth.admin_login", entity: "user", entityId: user.id, ip: ctx.ip });
-}
+// Two-step sign-in is off for now (see src/server/auth/two-factor.ts).
+// /** Step 2: the authenticator code. Unlocks the session for admin routes. */
+// export async function adminSecondFactor(user: User, sessionId: string, code: string, ctx: ClientCtx): Promise<void> {
+//   if (user.kind !== "STAFF" || !user.totpSecretEnc) throw new AppError(403, "You can't do that.");
+//   if (!(await checkTotp(user.id, user.totpSecretEnc, code))) {
+//     await audit(prisma, { actorId: user.id, action: "auth.admin_login_failed", entity: "user", entityId: user.id, ip: ctx.ip });
+//     throw new AppError(422, "That code didn't match.", { code: "That code didn't match." });
+//   }
+//   await prisma.$transaction([
+//     prisma.session.update({ where: { id: sessionId }, data: { twoFactorPassed: true, stepUpAt: new Date() } }),
+//     prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() } }),
+//   ]);
+//   await audit(prisma, { actorId: user.id, action: "auth.admin_login", entity: "user", entityId: user.id, ip: ctx.ip });
+// }
 
 // ---------------------------------------------------------------- passwords
 

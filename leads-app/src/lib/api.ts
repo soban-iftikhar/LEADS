@@ -103,7 +103,8 @@ export const verifyPhone = (otp: string) => post<{ phoneVerified: true }>("/api/
 export const resendOtp = () => post<{ retryAfterSec: number }>("/api/auth/resend-otp");
 export const logout = () => post<void>("/api/auth/logout");
 export const adminLogin = (email: string, password: string) => post<{ twoFactorRequired: boolean }>("/api/admin/auth/login", { email, password });
-export const adminSecondStep = (code: string) => post<{ ok: true }>("/api/admin/auth/2fa", { code });
+// Two-step sign-in is off for now (see src/server/auth/two-factor.ts)
+// export const adminSecondStep = (code: string) => post<{ ok: true }>("/api/admin/auth/2fa", { code });
 export const forgotPassword = (email: string) => post<{ ok: true }>("/api/auth/forgot-password", { email });
 export const resetPassword = (token: string, password: string) => post<{ ok: true }>("/api/auth/reset-password", { token, password });
 export const completeGoogleSignup = (b: { kind: CustomerKind; agencyName?: string; acceptTerms: true } & OfficeInput) => post<{ ok: true }>("/api/auth/google/complete", b);

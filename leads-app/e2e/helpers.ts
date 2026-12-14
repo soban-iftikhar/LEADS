@@ -56,7 +56,7 @@ export async function loginAsAdmin(page: Page, next = "/admin") {
   await page.goto(`/admin/login?next=${encodeURIComponent(next)}`);
   await page.fill("#a-email", ADMIN.email);
   await page.fill("#a-pw", ADMIN.password);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
   if (STAFF_TWO_FACTOR) {
     await page.fill("#a-code", codeAt(ADMIN.totpSecret, Math.floor(Date.now() / 30_000)));
     await page.getByRole("button", { name: "Sign in" }).click();

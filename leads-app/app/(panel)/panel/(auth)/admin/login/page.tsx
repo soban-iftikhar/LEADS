@@ -13,7 +13,5 @@ export default async function AdminLoginPage({ searchParams }: { searchParams: S
   const next = safeNext((await searchParams).next, "/admin");
   const auth = await currentAuth();
   if (auth?.user.kind === "STAFF" && !needsSecondStep(auth)) redirect(next);
-  // password already accepted in this browser: go straight to the code
-  const startAt = auth?.user.kind === "STAFF" ? "code" : "password";
-  return <AdminLoginForm next={next} startAt={startAt} />;
+  return <AdminLoginForm next={next} />;
 }

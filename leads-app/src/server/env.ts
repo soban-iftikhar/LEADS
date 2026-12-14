@@ -42,6 +42,8 @@ const schema = z.object({
   // Google sign-in. Both empty = the Google button is hidden.
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
+  // Only for local work: Google refuses *.localhost, so it returns to http://localhost:3000 and we hop to the panel
+  GOOGLE_REDIRECT_ORIGIN: z.url().optional(),
 
   // Same values as the Python service (python-service/.env).
   PHONE_HASH_PEPPER: base64Key.optional(),

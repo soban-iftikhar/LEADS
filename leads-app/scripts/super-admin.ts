@@ -4,14 +4,14 @@
 //
 //   SUPER_ADMIN_EMAIL=... SUPER_ADMIN_PASSWORD=... [SUPER_ADMIN_NAME=...] npm run admin:super
 //
-// Staff sign-in needs an authenticator code (DR-38): the first run prints the setup link once.
+// Two-step sign-in is off for now (see src/server/auth/two-factor.ts), so no authenticator secret is made.
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { ALL_GRANTS, permissionRows } from "@/lib/access/modules";
-import { newTotpSecret } from "@/server/auth/totp";
+// import { newTotpSecret } from "@/server/auth/totp";
 
 const input = z
   .object({
@@ -29,9 +29,9 @@ const { SUPER_ADMIN_EMAIL: email, SUPER_ADMIN_PASSWORD: password, SUPER_ADMIN_NA
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
 async function main() {
-  const existing = await prisma.user.findUnique({ where: { email }, select: { id: true, kind: true, totpSecretEnc: true } });
+  const existing = await prisma.user.findUnique({ where: { email }, select: { id: true, kind: true } });
   if (existing && existing.kind !== "STAFF") throw new Error(`${email} belongs to a customer or buyer account. Use another email.`);
-  const totp = existing?.totpSecretEnc ? null : newTotpSecret(email);
+  // const totp = existing?.totpSecretEnc ? null : newTotpSecret(email);
   const data = {
     fullName: name,
     kind: "STAFF" as const,
@@ -43,7 +43,7 @@ async function main() {
     deactivatedAt: null,
     failedLoginCount: 0,
     lockedUntil: null,
-    ...(totp ? { totpSecretEnc: totp.secretEnc, totpEnabledAt: new Date() } : {}),
+    // ...(totp ? { totpSecretEnc: totp.secretEnc, totpEnabledAt: new Date() } : {}),
   };
   await prisma.$transaction(async (tx) => {
     // only one super admin: anyone else who had the flag becomes visible staff with full permissions,
@@ -55,7 +55,7 @@ async function main() {
     await tx.user.upsert({ where: { email }, create: { email, ...data }, update: { ...data, permVersion: { increment: 1 } } });
   });
   console.log(`Super admin ready: ${email}`);
-  if (totp) console.log(`Authenticator setup (shown once; scan as a QR code or enter the secret): ${totp.uri}`);
+  // if (totp) console.log(`Authenticator setup (shown once; scan as a QR code or enter the secret): ${totp.uri}`);
 }
 
 main()

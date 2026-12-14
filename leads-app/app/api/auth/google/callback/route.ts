@@ -1,12 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { setAuthCookies } from "@/server/auth/cookies";
-import { finishAuth, OAUTH_COOKIE_OPTIONS, PENDING_COOKIE, sign, STATE_COOKIE, unsign, type OAuthState } from "@/server/auth/google";
+import { finishAuth, hopToPanel, OAUTH_COOKIE_OPTIONS, PENDING_COOKIE, sign, STATE_COOKIE, unsign, type OAuthState } from "@/server/auth/google";
 import { siteOrigin } from "@/lib/sites";
 import { clientIp } from "@/server/http/client-ip";
 import { findGoogleUser, googleSignIn } from "@/server/modules/auth/service";
 
 // GET /api/auth/google/callback?code&state -> signed in (redirect to next), or /signup/google to pick a type
 export async function GET(request: NextRequest) {
+  const hop = hopToPanel(request.headers.get("host"), request.nextUrl.search);
+  if (hop) return NextResponse.redirect(hop);
   const base = siteOrigin("panel");
   const done = (res: NextResponse) => {
     res.cookies.delete({ name: STATE_COOKIE, path: "/api/auth/google" });

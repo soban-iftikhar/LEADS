@@ -21,7 +21,19 @@ export function googleEnabled(): boolean {
   return !!GOOGLE_CLIENT_ID && !!GOOGLE_CLIENT_SECRET;
 }
 
-export const redirectUri = () => siteUrl("panel", "/api/auth/google/callback");
+const CALLBACK = "/api/auth/google/callback";
+/** The address registered in the Google console: the panel, or GOOGLE_REDIRECT_ORIGIN on a dev machine. */
+export const redirectUri = () => new URL(CALLBACK, env().GOOGLE_REDIRECT_ORIGIN ?? siteUrl("panel")).toString();
+
+/**
+ * Google came back on GOOGLE_REDIRECT_ORIGIN, where our cookies don't exist: the same callback on
+ * the panel host. Null when the request is already there.
+ */
+export function hopToPanel(host: string | null, search: string): string | null {
+  const origin = env().GOOGLE_REDIRECT_ORIGIN;
+  if (!origin || new URL(origin).host !== host || new URL(siteUrl("panel")).host === host) return null;
+  return siteUrl("panel", CALLBACK + search);
+}
 
 const b64u = (b: Buffer) => b.toString("base64url");
 
