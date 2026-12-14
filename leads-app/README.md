@@ -13,6 +13,7 @@ npm install
 npm run db:deploy                          # apply migrations
 (cd python-service && python scripts/seed_config.py)   # cities, areas, portals, package plans
 npm run db:seed:dev                        # demo accounts and data (development only)
+npm run admin:super                        # the super admin, from SUPER_ADMIN_* in .env (safe to re-run)
 npm run dev                                # http://localhost:3000
 ```
 
