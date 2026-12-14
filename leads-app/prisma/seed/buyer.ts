@@ -12,7 +12,6 @@ import { defaultGrants, permissionRows } from "@/lib/access/modules";
 import { encryptPhone, hashPhone } from "@/server/crypto/phone";
 import { mediaStore } from "@/server/integrations/media";
 import { toSqft } from "@/server/modules/listings/rules";
-import { kindBySlug } from "@/features/buyer/catalog";
 import type { SizeUnit } from "@/types/api";
 
 if (process.env.NODE_ENV === "production") {
@@ -96,6 +95,14 @@ const FLAT = ["Sui gas connected", "IESCO meter", "Lift", "Parking", "Backup gen
 const PLOT = ["Electricity in street", "Gas line in street", "Near masjid", "Near park"];
 const SHOP = ["IESCO meter", "Parking", "Backup generator", "Near market"];
 
+/** The form's type behind each finer one used here. */
+const typeOf = (kind: string): { value: "HOUSE" | "FLAT" | "PLOT" | "COMMERCIAL"; group: "residential" | "commercial" | "land"; label: string } => {
+  const label = kind.replace(/-/g, " ");
+  if (/plot|land/.test(kind)) return { value: "PLOT", group: "land", label };
+  if (["shop", "office", "warehouse", "building"].includes(kind)) return { value: "COMMERCIAL", group: "commercial", label };
+  return { value: ["apartment", "penthouse"].includes(kind) ? "FLAT" : "HOUSE", group: "residential", label };
+};
+
 const LISTINGS: Spec[] = [
   // Islamabad, residential
   { kind: "house", area: "g-13-2", size: 10, unit: "MARLA", price: 31_000_000, beds: 5, baths: 6, seller: 0, street: "Street 41", built: 2019, storeys: 2, approved: "CDA", possession: true, corner: true, papers: "REGISTRY", furnishing: "UNFURNISHED", amenities: HOME },
@@ -148,10 +155,10 @@ const LISTINGS: Spec[] = [
 
 const DESCRIPTION: Record<string, string> = {
   residential:
-    "Well-kept home on a quiet street, a short walk from the markaz, the masjid and the sector park. Bright rooms with cross ventilation, a modern kitchen, and tiled floors throughout. Our team visited the property and saw the papers before it went live; the price was compared with recent sales in the block.",
-  land: "Level plot in a developed block with the road carpeted and the electricity and gas lines in the street. Possession status and the papers below were checked by our team on site. Good for building now or holding.",
+    "Well-kept home on a quiet street, a short walk from the markaz, the masjid and the sector park. Bright rooms with cross ventilation, a modern kitchen, and tiled floors throughout.",
+  land: "Level plot in a developed block with the road carpeted and the electricity and gas lines in the street. Good for building now or holding.",
   commercial:
-    "Commercial unit in a busy market with steady footfall and parking in front. Suitable for a showroom, clinic or office. Our team visited the unit and saw the ownership papers before it went live.",
+    "Commercial unit in a busy market with steady footfall and parking in front. Suitable for a showroom, clinic or office.",
 };
 
 const TONES = [
@@ -170,8 +177,8 @@ async function photo(kind: string, seed: number): Promise<Buffer> {
     shop: `<rect x="0" y="720" width="1200" height="180" fill="${fg}"/><rect x="300" y="300" width="600" height="420" fill="#F4F2EC" stroke="#8E8A7E" stroke-width="5"/><rect x="300" y="300" width="600" height="80" fill="#2C2B27"/><rect x="360" y="440" width="480" height="280" fill="${fg}"/>`,
     house: `<rect x="0" y="700" width="1200" height="200" fill="${fg}"/><path d="M300 420 L600 240 L900 420 Z" fill="#2C2B27"/><rect x="340" y="420" width="520" height="280" fill="#F4F2EC" stroke="#8E8A7E" stroke-width="5"/><rect x="400" y="480" width="120" height="90" fill="${fg}"/><rect x="680" y="480" width="120" height="90" fill="${fg}"/><rect x="560" y="560" width="80" height="140" fill="#6B675C"/>`,
   };
-  const k = kindBySlug(kind)!;
-  const shape = k.category.slug === "land" ? "land" : ["apartment", "penthouse", "office", "building"].includes(kind) ? "tall" : ["shop", "warehouse"].includes(kind) ? "shop" : "house";
+  const k = typeOf(kind);
+  const shape = k.group === "land" ? "land" : ["apartment", "penthouse", "office", "building"].includes(kind) ? "tall" : ["shop", "warehouse"].includes(kind) ? "shop" : "house";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900"><rect width="1200" height="900" fill="${bg}"/><circle cx="${980 - (seed % 5) * 60}" cy="160" r="54" fill="#F2C230" opacity=".85"/>${shapes[shape]}</svg>`;
   return sharp(Buffer.from(svg)).jpeg({ quality: 78 }).toBuffer();
 }
@@ -218,14 +225,14 @@ async function main() {
   const store = await mediaStore();
   const marlaPrices = new Map<string, { category: "HOUSE" | "PLOT"; values: number[] }>();
   for (const [n, spec] of LISTINGS.entries()) {
-    const k = kindBySlug(spec.kind)!;
+    const k = typeOf(spec.kind);
     const loc = await prisma.locality.findFirst({ where: { slug: spec.area }, select: { id: true, regionId: true, name: true, lat: true, lng: true, parentId: true } });
     if (!loc) {
       console.warn(`skip ${spec.kind} in ${spec.area}: area not found (run scripts/seed_config.py)`);
       continue;
     }
     const sizeLabel = spec.unit === "SQFT" ? `${spec.size.toLocaleString("en-US")} sq ft` : `${spec.size} ${spec.unit === "KANAL" ? "Kanal" : "Marla"}`;
-    const title = spec.unit === "SQFT" && spec.beds ? `${spec.beds} bed ${k.kind.label.toLowerCase()}` : `${sizeLabel} ${k.kind.label.toLowerCase()}`;
+    const title = spec.unit === "SQFT" && spec.beds ? `${spec.beds} bed ${k.label}` : `${sizeLabel} ${k.label}`;
     const jitter = (seed: number) => ((((seed * 9301 + 49297) % 233280) / 233280) - 0.5) * 0.008;
     const published = new Date(Date.now() - ((n * 37) % 50) * DAY - n * 3_600_000);
     const l = await prisma.listing.create({
@@ -234,8 +241,8 @@ async function main() {
         source: SELLERS[spec.seller]!.kind === "AGENCY" ? "AGENCY_POSTED" : "SELF_POSTED",
         slug: `${spec.kind}-${spec.area}-${n + 1}`,
         title,
-        description: DESCRIPTION[k.category.slug],
-        category: k.kind.legacy,
+        description: DESCRIPTION[k.group],
+        category: k.value,
         subType: spec.kind,
         pricePkr: BigInt(spec.price),
         sizeValue: new Prisma.Decimal(spec.size),
@@ -253,7 +260,7 @@ async function main() {
         storeys: spec.storeys ?? null,
         floor: spec.floor ?? null,
         totalFloors: spec.floors ?? null,
-        furnishing: spec.furnishing ?? (k.category.slug === "residential" ? "UNFURNISHED" : null),
+        furnishing: spec.furnishing ?? (k.group === "residential" ? "UNFURNISHED" : null),
         approvedBy: spec.approved ?? null,
         possession: spec.possession ?? null,
         installments: spec.inst ?? false,
@@ -275,10 +282,10 @@ async function main() {
     }
     await prisma.listingStatusEvent.create({ data: { listingId: l.id, status: "APPROVED", createdAt: published } });
 
-    if ((k.kind.legacy === "HOUSE" || k.kind.legacy === "PLOT") && spec.unit !== "SQFT") {
+    if ((k.value === "HOUSE" || k.value === "PLOT") && spec.unit !== "SQFT") {
       const marla = spec.unit === "KANAL" ? spec.size * 20 : spec.size;
-      const key = `${loc.parentId ?? loc.id}|${k.kind.legacy}`;
-      const cur = marlaPrices.get(key) ?? { category: k.kind.legacy, values: [] };
+      const key = `${loc.parentId ?? loc.id}|${k.value}`;
+      const cur = marlaPrices.get(key) ?? { category: k.value, values: [] };
       cur.values.push(spec.price / marla);
       marlaPrices.set(key, cur);
     }

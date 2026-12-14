@@ -213,6 +213,7 @@ model User {
   fullName          String              @map("full_name")
   passwordHash      String              @map("password_hash") // bcrypt cost 12; random unusable hash when no password is set
   kind              UserKind
+  source            UserSource          @default(WEBSITE) // signed up, or added by an admin
   // the hidden super admin (DR-48): seeded from env, never listed, counted, edited or disabled
   isSuperAdmin      Boolean             @default(false) @map("is_super_admin")
   // bumped whenever this user's permissions change, so stale access tokens re-read them (DR-47)
@@ -254,6 +255,13 @@ model User {
 
   @@index([phoneHash])
   @@map("users")
+  @@schema("app")
+}
+
+enum UserSource {
+  WEBSITE
+  ADMIN
+
   @@schema("app")
 }
 
@@ -375,26 +383,25 @@ model RecoveryCode {
 }
 
 model CustomerProfile {
-  userId            String       @id @map("user_id") @db.Uuid
-  displayName       String       @map("display_name") // person or agency name
-  contactPerson     String?      @map("contact_person") // agency only
+  userId            String   @id @map("user_id") @db.Uuid
+  displayName       String   @map("display_name") // person or agency name
+  contactPerson     String?  @map("contact_person") // agency only
   // agency details (DR-48), checked by an admin before approval
-  officeAddress     String?      @map("office_address")
-  officePhoneEnc    String?      @map("office_phone_enc") // AES-GCM like users.phone_enc
-  officeHours       String?      @map("office_hours") // free text, e.g. "Mon–Sat 10:00–19:00"
+  officeAddress     String?  @map("office_address")
+  officePhoneEnc    String?  @map("office_phone_enc") // AES-GCM like users.phone_enc
+  officeHours       String?  @map("office_hours") // free text, e.g. "Mon–Sat 10:00–19:00"
   areas             String[] // locality ids
-  propertyTypes     String[]     @map("property_types")
+  propertyTypes     String[] @map("property_types")
   // { newLeadWhatsapp, dailySummary, listingUpdates, emailCopies, packageEnding }; missing keys use the defaults in code
-  notificationPrefs Json         @default("{}") @map("notification_prefs")
-  regionId          String?      @map("region_id") @db.Uuid // owner's home city
-  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  region            Region?      @relation(fields: [regionId], references: [id])
+  notificationPrefs Json     @default("{}") @map("notification_prefs")
+  regionId          String?  @map("region_id") @db.Uuid // owner's home city
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  region            Region?  @relation(fields: [regionId], references: [id])
 
   @@map("customer_profiles")
   @@schema("app")
 }
-
 
 model BuyerProfile {
   userId         String   @id @map("user_id") @db.Uuid
@@ -438,8 +445,8 @@ model Listing {
   bedrooms        Int?
   bathrooms       Int?
   amenities       String[]
-  // buyer catalog (DR-50): the precise type; the top group (residential | commercial | land) follows from it
-  subType         String?              @map("sub_type") // house | villa | apartment | upper-portion | lower-portion | penthouse | farm-house | shop | office | warehouse | building | residential-plot | commercial-plot | agricultural-land | plot-file
+  // finer type (shop, villa, plot file); not in the form, so buyers never see it (DR-54)
+  subType         String?              @map("sub_type")
   yearBuilt       Int?                 @map("year_built")
   storeys         Int?
   floor           Int? // flats and shops: the floor it is on (0 = ground)
@@ -460,12 +467,14 @@ model Listing {
   soldAt          DateTime?            @map("sold_at") @db.Timestamptz(6)
   createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  blockedAt       DateTime?            @map("blocked_at") @db.Timestamptz(6) // staff took it off the buyer site
   customer        User                 @relation(fields: [customerId], references: [id])
   region          Region               @relation(fields: [regionId], references: [id])
   locality        Locality?            @relation(fields: [localityId], references: [id])
   masterListing   MasterListing?       @relation(fields: [masterListingId], references: [id])
   images          ListingImage[]
   documents       ListingDocument[]
+  media           ListingMedia[]
   reviews         ListingReview[]
   statusEvents    ListingStatusEvent[]
   savedBy         SavedListing[]
@@ -514,6 +523,29 @@ model ListingImage {
 
   @@unique([listingId, position])
   @@map("listing_images")
+  @@schema("app")
+}
+
+// Videos and documents buyers may open (floor plan, brochure, payment plan). Ownership papers never go here.
+model ListingMedia {
+  id        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId String           @map("listing_id") @db.Uuid
+  kind      ListingMediaKind
+  title     String
+  storedId  String           @map("stored_id")
+  url       String
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  listing   Listing          @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([listingId])
+  @@map("listing_media")
+  @@schema("app")
+}
+
+enum ListingMediaKind {
+  VIDEO
+  DOCUMENT
+
   @@schema("app")
 }
 
@@ -642,6 +674,33 @@ model SupportRequest {
 
   @@index([status, createdAt])
   @@map("support_requests")
+  @@schema("app")
+}
+
+// Articles on the buyer site (home page and /blog), written in the panel under Website > Blog (DR-50).
+model BlogPost {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug          String    @unique
+  title         String
+  excerpt       String // "Meta Description" in the form: search results and the cards
+  body          String // HTML from lib/rich-text cleanHtml; older posts are plain text (features/buyer/article.ts)
+  category      String
+  authorName    String    @map("author_name")
+  coverUrl      String?   @map("cover_url")
+  coverAlt      String?   @map("cover_alt")
+  seoTitle      String?   @map("seo_title")
+  focusKeywords String[]  @default([]) @map("focus_keywords")
+  ctaTitle      String?   @map("cta_title") // the button at the end of the article
+  ctaLink       String?   @map("cta_link")
+  ctaText       String?   @map("cta_text")
+  published     Boolean   @default(false)
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(6) // later than now = scheduled
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  archivedAt    DateTime? @map("archived_at") @db.Timestamptz(6) // soft delete: hidden everywhere, restorable
+
+  @@index([published, publishedAt])
+  @@map("blog_posts")
   @@schema("app")
 }
 
