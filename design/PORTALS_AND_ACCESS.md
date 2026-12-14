@@ -29,7 +29,7 @@ Soban is attaching the TurkRealtors user manuals (customer site + admin panel). 
 3. The UX of the role editor and user management screens: permission matrix, assigning a role, disabling a user.
 
 **Do not copy TurkRealtors concepts into LEADS.** TurkRealtors is a Turkish property agency. LEADS is a Pakistani B2B lead-selling platform with market intelligence. Specifically, do NOT bring over:
-- TurkRealtors modules: Projects, Hotels, Services, Blogs, multi-office/franchise, commissions, currency switching, EN/TR language
+- TurkRealtors modules: Projects, Hotels, Services, multi-office/franchise, commissions, currency switching, EN/TR language
 - TurkRealtors role names, permission names or their agent/office hierarchy
 - any team or CRM pipeline (Jira-style boards, sales teams, team leads). That is out of scope for LEADS.
 - Turkish fields (tapu, m², Alanya…) and TurkRealtors colours or branding
@@ -42,7 +42,7 @@ Wherever the manuals and this file disagree, **this file wins**. Wherever this f
 
 | Site | Domain | Who | What |
 |---|---|---|---|
-| **Buyer site** | `leads.pk` | Public visitors and buyer accounts | Browse checked listings, search + map, property page, save, book a visit, contact the seller (phone OTP first), About, Contact/complaints. Spec: `design/buyer/DESIGN_GUIDE.md`. |
+| **Buyer site** | `leads.pk` | Public visitors and buyer accounts | Browse listings, search + map, property page, save, book a visit, contact the seller (phone OTP first), About, Contact/complaints. Spec: `design/buyer/DESIGN_GUIDE.md`. |
 | **Seller promo** | `sell.leads.pk` | Property owners and agents who might sign up | The existing seller landing (today's `/`), SEO area pages (today's `/sell/[city]/[area]`), how LEADS works, lead packages and pricing, sign up / log in buttons that go to the panel. **No dashboard here.** |
 | **Panel** | `app.leads.pk` | LEADS admin + staff, owners, agents | One panel for everyone. Each user sees only the screens and data their role allows. This merges the old customer app and the admin console. |
 
@@ -179,7 +179,7 @@ Group them in the rail in this order. The default role access comes from §3.2.
 | | `audit` | Audit log | — | admin only |
 | Me | `notifications`, `profile` | Notifications, profile, password, phone | ✓ | ✓ |
 
-**Not in LEADS:** agency team management, sales module, CRM/Jira pipeline, Projects/Hotels/Services/Blogs.
+**Not in LEADS:** agency team management, sales module, CRM/Jira pipeline, Projects/Hotels/Services.
 
 Contact details, FAQ text and homepage blocks on the buyer and promo sites come from the `website` module (DB), not from code.
 

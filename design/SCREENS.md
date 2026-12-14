@@ -163,3 +163,18 @@ PageHeader "Settings" sub "{displayName} · {Agency|Owner} account". Stacked Sec
 
 ### C15. Visits — `/visits`
 PageHeader "Visits" sub "Buyers who want to see your property". **Coming up** (soonest first): when, buyer with phone, property, note, status, Confirm / Cancel. **Past** below, read only. Empty: "No visits coming up."
+
+## D. Admin lists (all 20, one layout: `ResourceTable`)
+
+Top to bottom:
+1. Title, then Export (PDF or CSV) and Add.
+2. Stat boxes: Total first, then the types that add up to it, Active and Blocked at the far right. "More stats" adds the same boxes in the same rows, one per filter choice too, without headings; Active and Blocked stay last.
+3. Tabs with counts; "Deleted" is last on lists that can restore.
+4. Filter card: Search, up to three filters, More Filters, Clear. Filters live in the URL (`f_<key>`).
+5. Columns: tick what to show; greyed ones always stay. Remembered in the browser per list.
+6. Table: tick box, S.No, ID, title, the main fields, Status (a dropdown such as Active / Blocked), Actions fixed on the right. One fact per column. It scrolls sideways when it is wider than the page.
+7. Records count, Records Per Page, page buttons.
+
+Row buttons are the same on every row: Permissions (users) or Photos (listings), View, Edit, the list's own action (Review, Invite, Run), Delete. One that can't be used on a row stays, greyed, and its tooltip says why. View opens every field in a dialog; Edit opens the same form as Add. Dropdown choices are A to Z; number steps (prices, distances) go from small to large.
+
+A new list needs a config in `src/features/admin/<list>/config.ts`, a service that returns `ListResult`, and one line in `src/features/admin/registry.ts`. `test/integration/admin-lists.test.ts` then runs all its tabs, sorts and filters.

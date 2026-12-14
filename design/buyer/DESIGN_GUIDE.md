@@ -4,7 +4,7 @@ Read this whole file before writing any buyer-site code.
 
 ## 0. What you are building, and from which source
 
-The buyer site is the public catalog. Buyers browse checked listings in Islamabad and Rawalpindi for free and contact the seller after verifying their phone. It does **not** sell leads and shows **no** partner pricing. That lives on the seller landing (`sell.leads.pk`).
+The buyer site is the public catalog. Buyers browse listings in Islamabad and Rawalpindi for free and contact the seller after verifying their phone. It does **not** sell leads and shows **no** partner pricing. That lives on the seller landing (`sell.leads.pk`).
 
 | Part | Source of truth | How to use it |
 |---|---|---|
@@ -15,7 +15,7 @@ When you copy from TurkRealtors, **never** carry over:
 - red, the red logo, or the `Become a partner` button
 - EN/TR language switch, EUR currency select
 - Turkish fields (tapu, m², Alanya…)
-- `Projects`, `Hotels`, `Services`, `Blogs` nav items
+- `Projects`, `Hotels`, `Services` nav items (the blog is in, see DR-50)
 
 If a screen exists in neither source, ask before inventing it. That rule is already in `design/README.md`.
 
@@ -97,19 +97,22 @@ Scope everything to the buyer layout with `<body data-site="buyer">` (or a wrapp
 | Page h1 | `clamp(28px, 2.6vw, 38px)` / 700 / -0.025em | property title |
 | Page h1 (About/Contact) | `clamp(34px, 3.4vw, 50px)` / 700 / -0.03em | |
 | Section h2 | 32px / 700 / -0.025em (26px under 860px) | "Residential properties", "Similar homes" |
-| Card price | 20px / 700 / -0.02em, then `<small>` 12.5px/600 `--b-ink3` for "49.0 Lac / marla" | |
+| Card price | 23px / 700 / -0.025em, then `<small>` 13px/500 `--b-ink3` for "49.0 Lac / marla" | |
 | Big price | 32–34px / 700 | sidebar, Overview tab |
-| Card title | 15.5px / 600 | |
+| Card title | 17.5px / 600 | |
 | Body | 15px / 400; lead paragraph 17px, line-height 1.7–1.75 | |
 | Meta / location | 13.5px `--b-ink3` | |
 | Label (uppercase) | 13px / 600 / 0.06em uppercase `--b-ink3` | GENERAL, BUILDING, LEGAL |
 | Field label | 12.5px / 700 `--b-ink2` | |
 
 **Layout:**
-- **Container:** `max-width: 1320px`, padding `0 40px` (28px under 1180px, 16px under 860px).
-- **Breakpoints:** 1400 / 1180 / 860.
+- **Container:** `max-width: 1680px`, padding `0 56px` (48px under 1400px, 28px under 1180px, 16px under 860px).
+- **Breakpoints:** 1500 / 1400 / 1180 / 860 / 640.
 - **Sections:** `padding-top: 80px` (56px mobile), 24px gap between heading and content.
-- **Card grid:** `repeat(auto-fill, minmax(min(260px, 100%), 1fr))`, gap 24px.
+- **Card grid:** `repeat(auto-fill, minmax(min(310px, 100%), 1fr))`, gap 24px. Home rows show 4 / 3 / 2 / 1 cards and scroll sideways.
+- **Home order:** hero, residential, commercial, land, dark band with four reasons to use LEADS, blog, contact form, footer.
+- **Motion:** sections fade in once on scroll, cards lift and zoom on hover, smooth scrolling. All off with reduced motion.
+- **Search:** 300px filter sidebar (a drawer under 1180px) beside the results, in list and map view.
 - **Icons:** 24px viewBox stroke icons, stroke-width 2–2.6, `currentColor`. Use the existing `src/components/ui/Icon.tsx` set and add icons there.
 
 ## 3. Routes (buyer site = `leads.pk`)
@@ -134,8 +137,8 @@ Route group: `app/(buyer)/` with its own `layout.tsx` (top bar, header, footer, 
 Order is fixed. Measurements are at 1440px wide.
 
 1. **Top bar** (40px, `--b-ink` bg, 13px text in `#D9D9D3`):
-   - Left: yellow check icon and "Free for buyers. Every listing is visited and its papers checked."
-   - Right: city toggle (Islamabad | Rawalpindi; active one is a white pill) and the link "List your property →" pointing to the seller site.
+   - Left: phone, WhatsApp and email from Website > Contact in the panel (icons only on a phone). An empty one is not shown.
+   - Right: city toggle (Islamabad | Rawalpindi; active one is a white pill), then the social icons from the same screen (hidden on a phone, the footer has them).
 2. **Header** (72px, sticky, `rgba(255,255,255,.96)` with an 8px backdrop blur, bottom border `--b-line`). Grid is `auto 1fr auto`.
    - **Left:** logo (34px yellow rounded square with the house mark) and the word "leads" (21px/700).
    - **Centre:**
@@ -148,11 +151,11 @@ Order is fixed. Measurements are at 1440px wide.
      - Sign in (black small button)
 3. **Hero.** Two columns `1fr / 1.08fr`, gap 56, padding 44/40. **It must fit above the fold at 1440×900** (top bar + header + hero ≈ 730px).
    - **Left column, top to bottom:**
-     - Eyebrow pill: yellow dot and "{N} checked listings in {City}".
-     - H1: "Buy property in {City}, **checked** before you visit." The word "checked" sits on a yellow highlight with radius 12.
+     - Eyebrow pill: yellow dot and "{N} properties for sale in {City}".
+     - H1: "Find your next property in **{City}.**" The city sits on a yellow highlight with radius 12.
      - Lead paragraph, 17px, max-width 520.
      - CTAs: yellow large "Browse properties →" and outline large "Explore the map".
-     - KPI row with dividers: checked listings / areas covered / "PKR 0 fee for buyers". All numbers come from the DB.
+     - KPI row with dividers: properties for sale / areas covered / "PKR 0 fee for buyers". All numbers come from the DB.
    - **Right column:** rounded-28 `--b-g1` panel holding the isometric street scene (SVG; source in the canvas).
      - Houses that carry a live listing are yellow.
      - Price pins ("6.2 Cr D-12") open the listing.
@@ -180,7 +183,7 @@ The home page has **no FAQ**. FAQs live on `/about`.
 | 5.2 | **Chip** (filters) | 36px pill, 1.5px `--b-line2` border, 13.5/500, optional count in `--b-ink3`. Hover border black; selected = black fill, white text. |
 | 5.3 | **Tag** | 24px pill, 12/600. Variants: `dark` (type tag on photos), `yellow`, `soft` (`--b-ys`), `grey`. On the detail page tags use radius 8 (TurkRealtors style). |
 | 5.4 | **Field / Input / Select / Textarea** | Label 12.5/700 above, then a 48px input with a 1.5px `--b-line2` border, radius 12, 14.5px. Textarea has min-height 132. Errors use a soft-yellow box (`--b-ys`) with black 13/600 text and `role="alert"` (never red). |
-| 5.5 | **Listing card** | Radius 18, 1px `--b-line`; on hover the border clears, `--b-sh-card` appears and it lifts by 4px. Photo is 4:3 with a type tag and "Checked" tag top-left and a save heart (40px white circle) top-right. Body padding 16/18/18 holds: price (+ "/ marla"), title, location, specs row (size · beds · baths · Corner), then actions: outline "Show number" plus a 44px yellow WhatsApp icon button. |
+| 5.5 | **Listing card** | Radius 18, 1px `--b-line`; on hover the border clears, `--b-sh-card` appears and it lifts by 4px. Photo is 4:3 with a save heart (40px white circle) top-right. Body padding 16/18/18 holds: price (+ "/ marla"), title, location, specs row (size · beds · baths · Corner), then actions: outline "Show number" plus a 44px yellow WhatsApp icon button. |
 | 5.6 | **Section heading** | h2 + subline on the left, "See all N" text link (yellow 2px underline) on the right, aligned to the bottom. |
 | 5.7 | **Segmented control** | g1 track with 4px padding and radius 14; items are 40px, 14/600; the selected item is white with a 1px shadow. Used for About FAQ topics and Contact tabs. |
 | 5.8 | **FAQ accordion** | Native `<details>`, row border-bottom, 16/600 question, 30px round "+" icon that turns 45° and fills yellow when open. The FAQ JSON-LD must use the same array the page renders. |
@@ -201,94 +204,76 @@ Copy the TurkRealtors search/list page structure: results grid, sort, list ↔ m
   - Split view, list on the left and the map on the right, as TurkRealtors does it.
   - Price pins ("1.6 Cr") on the map. Hovering a card highlights its pin; clicking a pin highlights the card and scrolls to it.
   - Map is Leaflet (`react-leaflet`) with OpenStreetMap tiles, the same stack TurkRealtors uses, with pins styled in LEADS colours.
-- Empty state: "No checked listings match. Try removing a filter." plus a reset button.
+- Empty state: "No properties match. Try removing a filter." plus a reset button.
 
 ### 6.2 Filter fields (Pakistan) and URL contract
 
 | Param | Field | Values |
 |---|---|---|
 | `type` | Category | `residential` \| `commercial` \| `land` |
-| `kind` | Sub-type | Residential: house, villa, apartment, upper-portion, lower-portion, penthouse, farm-house. Commercial: shop, office, warehouse, building. Land: residential-plot, commercial-plot, agricultural-land, plot-file |
+| `kind` | Type inside a group | Residential: `flat`, `house`. Commercial and plots are one type each, so they have no second level |
 | `area` | Locality (multi) | `Locality.slug`, e.g. `g-13,dha-phase-2` (search-as-you-type over name + aliases) |
 | `min`, `max` | Price PKR | presets: 50 Lac, 1 Cr, 2 Cr, 3 Cr, 5 Cr, 10 Cr+ |
-| `size_min`, `size_max`, `unit` | Size | `unit` ∈ `marla` \| `kanal` \| `sqft`; presets 3, 5, 7, 10 Marla, 1 Kanal, 2 Kanal |
+| `size_min`, `size_max`, `unit` | Size | `unit` ∈ `marla` \| `kanal` \| `sqft` \| `sqyd`; presets 3, 5, 7, 10 Marla, 1 Kanal, 2 Kanal |
 | `beds` | Bedrooms | 1, 2, 3, 4, 5+ |
-| `baths` | Bathrooms | 1, 2, 3, 4+ |
-| `papers` | Papers | `registry`, `transfer`, `allotment`, `file` |
-| `approved` | Approved by | `cda`, `rda`, `noc` |
-| `possession` | Possession ready | `1` |
-| `inst` | Installments | `1` |
-| `flags` | Corner, Park facing, Main boulevard | `corner,park-facing,boulevard` |
-| `furnished` | Furnishing | `furnished`, `semi`, `unfurnished` |
+| `baths` | Bathrooms | 1, 2, 3, 4, 5+ |
 | `sort` | Sort | `new` \| `price-asc` \| `price-desc` \| `ppm-asc` \| `size-desc` |
 | `page` | Page | 1-based |
 
+- **The filters are the fields of the listing form, nothing else** (DR-54). Beds and baths show only for homes.
+- Two filters are nested: type (group, then type) and location (city, then area, then its parts; ticking an area covers its parts). Only areas with live listings are offered.
 - Filters live in the URL, so they survive refresh and back.
 - The server validates them with zod and ignores unknown values.
 
 ## 7. Property detail page `/property/[slug]` (exact TurkRealtors structure)
 
-Reference: the TurkRealtors detail page linked in §0. Container 1320; main column `1fr`, sidebar 380px, gap 32.
+Main column `1fr`, sidebar 400px (360px under 1400px), gap 32. Updated by DR-52.
 
 ### 7.1 Head (full width)
-1. **Breadcrumb**, 14.5px `--b-ink3`, last item `--b-ink` 500: `Home / {Category} / {H1}`. The category links to the search page filtered by it.
-2. **Tags**, radius 8: dark "For sale" · soft "{Sub-type}" · soft "Checked by LEADS".
-3. **H1:** "{Title} for sale in {Locality}", e.g. "1 Kanal house for sale in DHA Phase 2 Sector A".
-4. **Address line:** pin icon and "{Street}, {Locality}, {City}", 16px `--b-ink3`.
-5. **Tab bar:** Photos · Overview · Details · Features · Price · Location.
+1. **Breadcrumb**: `Home / {Category} / {H1}`. The category links to the search page filtered by it.
+2. **H1** "{Title} for sale in {Locality}" and the address line, with Share and the heart on the right.
+3. **Tab bar**, sticky under the header: Photos · Details · Videos · Documents · Price · Location. Videos and Documents appear only when something was uploaded.
    - Buttons are 50px, 15/500 (selected 600); the selected tab gets a 3px yellow underline.
-   - The bar's bottom border spans only the main column width; on the Location tab it spans the full width.
-   - Tabs are hash links (`#photos`, `#overview`…) so they can be shared, and the content swaps without a page load.
+   - Tabs are hash links (`#details`, `#location`…) so they can be shared, and the content swaps without a page load.
 
-### 7.2 Sidebar card (every tab except Location)
-- Sticky (`top: 92px`), radius 22, 1px border, `--b-sh-card`, padding 22.
-- **Price:** 32/700, e.g. "PKR 9.8 Crore", with a divider below.
-- **3 rows** (label `--b-ink3` left, value 600 right, divider between): Area ("1 Kanal") · Papers ("Registry + intiqal") · Listing no. ("LDS-10212").
-- **Seller row:** 48px black rounded-12 avatar with white initials, then "Your agent" (agent account) or "Owner" in 12.5px and the name in 16/600.
-- **Primary button:** yellow, 52px, wide, calendar icon, "Schedule a Visit". It changes to "Visit requested" once requested.
-- **3 equal grey buttons** (58px, radius 12, `--b-g1`, icon above a 12.5/600 label): Show number · Email · WhatsApp. "Show number" turns into the number once revealed.
+### 7.2 Sidebar card (every tab, Location included)
+- Sticky, radius 22, 1px border, padding 24.
+- Tag "For sale", price 32/700, price per unit, boxes with type, size, and beds and baths when given.
+- Seller row: black avatar with initials, "Your agent", "Agency" or "Owner", and the name.
+- WhatsApp (yellow) and Show number (black) side by side, then "Schedule a visit" and "Email the seller". The number replaces its button once revealed.
+- Below the card: "Report this property".
 
 ### 7.3 Tabs
 
 | Tab | Content |
 |---|---|
-| **Photos** | <ul><li>Main image: 500px tall, radius 22.</li><li>Dark pill top-right: "⤢ Enlarge photo", opens a full-screen lightbox.</li><li>White round 42px prev/next arrows centred on each side.</li><li>Dark pill bottom-left: "{Room} · Photo 1 of N".</li><li>Thumbnail row below (112×72, radius 10; the active one has a 2px black border).</li><li>Keyboard ← → in the lightbox. Images via `next/image` from Cloudinary.</li></ul> |
-| **Overview** | Price 34/700 · chips row (1px border, radius 10, 36px): sub-type, size, beds, building age or "Possession ready" · "Description" h2 22/600 · description paragraph 16.5px `--b-ink2`. |
-| **Details** | <ul><li>Groups with an uppercase label (GENERAL / BUILDING or PLOT / LEGAL).</li><li>Each group is a bordered radius-16 table with **2 columns of key → value pairs**, rows 13px/16px padded with a divider between.</li><li>Left-column cells have a `#FAFAF8` fill and a right border.</li><li>The label is `--b-ink3` on the left and the value 600 is right-aligned.</li><li>Rows with no value are hidden. Fields are in §7.4.</li></ul> |
-| **Features** | Uppercase group labels (HOME or PLOT / UTILITIES / NEARBY), each followed by a grid of 46px bordered radius-12 items with a check icon. **Only show what the listing has.** No crossed-out items. |
-| **Price** | <ul><li>Price 34/700 and "{x} Lac per marla" (or PKR per sq ft for flats and shops).</li><li>PAYMENT table, same style as Details: asking price, price per marla, installments, token money, transfer at (CDA/RDA/registrar/society office).</li><li>"COMPARED WITH {AREA}" card: one line ("About 12% below the G-13 median."), a range bar (grey track, darker grey p25–p75 range, a black median tick, a yellow dot for this property), and a note "Lac per marla for Houses in G-13, checked in the last 90 days. Range a to b."</li><li>The numbers come from the market benchmark. Hide the card if there is no benchmark.</li></ul> |
-| **Location** | <ul><li>Full width: address line, then a grid of map `1fr` and a nearby card 380px.</li><li>**Map:** Leaflet + OSM, 620px tall, radius 22, +/− zoom top-left, a yellow pin with a black outline at the property, numbered black pins for the nearby results.</li><li>**"What is nearby" card** (same card style):<ul><li>Search input "Search nearby: masjid, school, market…".</li><li>Category chips (selected one black): Masjids · Schools · Hospitals · Markets · Pharmacies · Parks · Banks · Bus stops.</li><li>A note line "3 results for "Masjids", nearest first (straight-line distance)" with "× Show the property" on the right, which recentres on the property.</li><li>Numbered result rows (radius 14, border): number dot, name 600 with the sub-area under it, distance on the right ("1.3 km" or "450 m").</li><li>Bottom: "Google Maps" and "Street View" small buttons.</li></ul></li><li>**Nearby data:**<ul><li>Query OpenStreetMap Overpass around the listing's lat/lng (radius 3 km) on the server.</li><li>Cache it in Redis for 7 days, keyed by listing id + category.</li><li>Never call Overpass from the browser.</li></ul></li></ul> |
+| **Photos** | One large photo with three beside it; the last one says "+N Show all". A photo opens the full-screen viewer (counter "4 / 14", "See all", arrows, thumbnails, ← → Esc, swipe). "Show all" opens every photo in a grid. Both keep a bar with title, facts, price, Call and WhatsApp. Nothing else on this tab. |
+| **Details** | A grid of facts with icons, then the features, then the seller's description. Only what the listing has. |
+| **Videos** | Uploaded MP4 or WebM clips, one under another, with the browser's own controls. Only when there are any. |
+| **Documents** | Floor plan, brochure, payment plan: a list that opens in a new tab. Only when there are any. **Never ownership papers.** |
+| **Price** | <ul><li>The price, price per marla (per sq ft for flats and commercial) and size, as facts with icons.</li><li>"COMPARED WITH {AREA}" card: one line ("About 12% below the G-13 median."), a range bar (grey track, darker grey p25–p75 range, a black median tick, a yellow dot for this property), and a note "Lac per marla for Houses in G-13, asked in the last 90 days. Range a to b."</li><li>The numbers come from the market benchmark. Hide the card if there is no benchmark.</li></ul> |
+| **Location** | Search box and one chip per kind of place, then the map. **Every chip is off until the buyer turns it on.** The street map is toned down to greys. The property is a black disc with a home icon; homes for sale within 5 km are small white price labels, grouped in black counters; nearby places are small white discs with a line icon, the same style for every kind. Clicking a mark shows the name, distance and directions. Below: address, Google Maps, Street View. Data: Nominatim, server only (DR-51). |
 
 ### 7.4 Pakistani fields (Details tab)
 
-| Group | Label | Source | Format |
-|---|---|---|---|
-| General | Listing no. | `Listing` short id | `LDS-10212` |
-| | Property type | category + sub-type | `Residential · House` |
-| | Address | `addressText`, `Locality.name` | `Street 3, DHA Phase 2 Sector A` |
-| | City | `Region.name` | `Islamabad` |
-| | Area | `sizeValue` + `sizeUnit`, `sizeSqft` | `1 Kanal (4,500 sq ft)` · `10 Marla (2,250 sq ft)` · flats/shops `1,650 sq ft` |
-| | Bedrooms / Bathrooms | `bedrooms`, `bathrooms` | number |
-| | Furnishing | new | Furnished / Semi-furnished / Unfurnished |
-| Building (built property) | Year built, Building age | new `yearBuilt` | `2020`, age bucket: New / 1–5 / 6–10 / 10+ years |
-| | Storeys | new | `2` (for flats: floor number "3rd of 8") |
-| | Gas / Electricity / Water | new or amenities | `Sui gas connected` · `IESCO meter` (RWP: `IESCO`) · `CDA supply + bore` / `Bore` |
-| Plot (land) | Possession, Corner, Park facing, Utilities in street | new flags | Yes / No |
-| Legal | Papers | `ListingDocument.kind` | `Registry + intiqal` · `Transfer letter` · `Allotment letter` · `File` |
-| | Approved by | new | `CDA` · `RDA` · `Society NOC` |
-| | Possession | new | Yes / No |
-| | Installments | new | Available / No |
+The fields of the listing form, in its order. Anything else in the database stays out of the page.
+
+| Label | Source | Format |
+|---|---|---|
+| Type | `category` | House, Flat, Plot, Commercial |
+| Size | `sizeValue` + `sizeUnit`, `sizeSqft` | `1 Kanal (4,500 sq ft)` · `1,650 sq ft` · `250 sq yd` |
+| Price, price per marla or sq ft | `pricePkr` | below |
+| Bedrooms / Bathrooms | `bedrooms`, `bathrooms` | number, homes only |
+| Area, City, Address | `Locality.name`, `Region.name`, `addressText` | text |
+| Listed on, Listing no. | `publishedAt`, short id | `12 December 2026`, `LDS-10212` |
+
+**Cards** show the same two facts on every listing, type and size, because every listing has both; area is the line above the title and the price line carries the price per unit.
 
 **Formatting:**
 - **Price:** under 1 Crore show `PKR 85 Lac`; at 1 Crore and above show `PKR 1.15 Crore` (card short form `1.15 Cr`). Price per marla is `49.0 Lac / marla`.
 - **Sizes:** 1 Kanal = 20 Marla. Use `sizeSqft` from the DB for sq ft; don't hardcode a marla factor in the UI, because societies differ.
 - **Phone:** shown as `0300 1234567`, stored and dialled as E.164 `+923001234567`.
 - **WhatsApp draft:** "Assalam o alaikum, I saw your {title} in {locality} on LEADS (LDS-10212). Is it still available?"
-
-**Schema gaps.** Raise these as one migration PR; don't fake the values:
-- `Listing.category` today is `HOUSE | PLOT | FLAT | COMMERCIAL`. The buyer site needs `category` (RESIDENTIAL | COMMERCIAL | LAND) and `subType`.
-- Missing columns: `yearBuilt`, `storeys`, `floor`, `furnishing`, `approvedBy`, `possession`, `installments`, `isCorner`, `isParkFacing`, `isBoulevard`.
-- Features stay in `amenities[]`.
 
 ### 7.5 Similar homes (below every tab)
 - Header: h2 "Similar homes" (30/700), then "See all", then ‹ › round 40px buttons on the right.
@@ -301,7 +286,7 @@ Reference: the TurkRealtors detail page linked in §0. Container 1320; main colu
 ### 7.7 SEO for the detail page
 - `generateMetadata`:
   - title "{H1} | LEADS" (≤ 60 chars, fall back to the short title)
-  - description "{price}, {size}, {beds} bed in {locality}, {city}. Checked by LEADS: visited, papers seen."
+  - description "{price}, {size}, {beds} bed in {locality}, {city}."
   - canonical `/property/{slug}`
   - OG image = first photo
 - JSON-LD `@graph`: `RealEstateListing` (name, url, datePosted, image[], `offers: {Offer, price, priceCurrency: "PKR"}`, `address: PostalAddress`, `geo`), plus a `BreadcrumbList` matching the breadcrumb. No fake ratings.
@@ -310,16 +295,18 @@ Reference: the TurkRealtors detail page linked in §0. Container 1320; main colu
 
 ## 8. About and Contact (from the LEADS canvas)
 
+LEADS does not visit properties or verify papers, so no page may say or suggest it does (DR-54).
+
 **`/about`:**
-- Hero: eyebrow "About LEADS", h1 "We check the property, so buyers in Islamabad and Rawalpindi **don't have to guess.**", and a right-hand paragraph.
+- Hero: eyebrow "About LEADS", h1 "Property in Islamabad and Rawalpindi, **straight from the seller.**", and a right-hand paragraph.
 - KPI row (listings, areas, cities, PKR 0 fee) from the DB.
-- "How a listing gets checked": 4 step cards (`--b-g1`, radius 20, numbered yellow 36px tile).
-- "What we promise buyers": the trust strip.
+- "How it works": 4 step cards (`--b-g1`, radius 20, numbered yellow 36px tile).
+- "What buyers get": the trust strip.
 - **FAQs** (`id="faq"`):
-  - Sticky left column with the heading and a segmented control (Buying / Checks / Account), plus "Didn't find it? Ask our team" linking to `/contact`.
+  - Sticky left column with the heading and a segmented control (Buying / Listings / Account), plus "Didn't find it? Ask our team" linking to `/contact`.
   - The accordion sits on the right.
   - Add `FAQPage` JSON-LD from the same array.
-- Dark CTA band "Ready to look at checked homes?".
+- Dark CTA band "Ready to look around?".
 
 **`/contact`:**
 - Heading block, then a grid of form card `1.35fr` and side column `.9fr`.
