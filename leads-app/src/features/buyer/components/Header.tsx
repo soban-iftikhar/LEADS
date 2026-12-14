@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { buyerLogout } from "@/lib/api";
 import { siteUrl } from "@/lib/sites";
+import { entryOf } from "../catalog";
 import { searchHref } from "../query";
 import type { City, NavData } from "../types";
 import { useBuyer } from "./BuyerProvider";
@@ -68,7 +69,7 @@ export function Header({ nav }: { nav: NavData }) {
   const mobile = useRef<HTMLDetailsElement>(null);
   const slug = city?.slug ?? nav.cities[0]?.slug ?? "";
   const searching = onSearch(nav.cities, path);
-  const activeType = searching ? params.get("type") : null;
+  const activeType = searching ? params.get("type") : (entryOf(path.split("/")[2] ?? "")?.type ?? null);
   const onMap = searching && params.get("view") === "map";
 
   // close the mobile menu after navigating

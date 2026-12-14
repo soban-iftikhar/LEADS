@@ -99,3 +99,23 @@ export function kindOf(listing: { subType: string | null; category: string }): {
 export const isLand = (c: CategorySlug) => c === "land";
 /** Flats and shops are sold by covered area, not by marla. */
 export const soldBySqft = (kind: string) => ["apartment", "penthouse", "shop", "office"].includes(kind);
+
+// ------------------------------------------------------------------ readable search addresses
+
+type Entry = { type?: CategorySlug; kind?: string };
+const segmentOf = (k: Kind) => k.plural.toLowerCase().replace(/ /g, "-");
+
+/** "houses" or "house" -> that type, "land" or "plots" -> that group; null for anything else. */
+export function entryOf(segment: string): Entry | null {
+  const s = segment === "plots" ? "land" : segment;
+  const group = categoryBySlug(s);
+  if (group) return { type: group.slug, kind: undefined };
+  for (const { kind, category } of KIND.values()) if (kind.slug === s || segmentOf(kind) === s) return { type: category.slug, kind: kind.slug };
+  return null;
+}
+
+/** /islamabad/houses, /islamabad/land, or /islamabad without a group. */
+export function entryPath(city: string, e: Entry): string {
+  const k = kindBySlug(e.kind);
+  return `/${[city, k ? segmentOf(k.kind) : e.type].filter(Boolean).join("/")}`;
+}

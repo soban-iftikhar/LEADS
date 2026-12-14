@@ -2,7 +2,7 @@
 
 import { useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 
-export type PropertyTab = { key: string; label: string; panel: ReactNode; /** full width, no sidebar */ wide?: boolean };
+export type PropertyTab = { key: string; label: string; panel: ReactNode; /** full width, no sidebar */ wide?: boolean; /** only rendered while open (the map) */ lazy?: boolean };
 
 const subscribe = (cb: () => void) => {
   window.addEventListener("hashchange", cb);
@@ -64,7 +64,7 @@ export function PropertyTabs({ tabs, aside }: { tabs: PropertyTab[]; aside: Reac
         </div>
         {tabs.map((t) => (
           <div key={t.key} role="tabpanel" id={`panel-${t.key}`} aria-labelledby={`tab-${t.key}`} hidden={t.key !== active} tabIndex={0} className={`b-panel${t.key === active ? " b-pane" : ""}`}>
-            {t.panel}
+            {t.lazy && t.key !== active ? null : t.panel}
           </div>
         ))}
       </div>

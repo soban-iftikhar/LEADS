@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import type { IconName } from "@/components/ui/icons";
 import { siteUrl } from "@/lib/sites";
-import { CATEGORIES } from "../catalog";
+import { CATEGORIES, entryPath } from "../catalog";
 import { searchHref } from "../query";
 import type { FooterData, NavData } from "../types";
 import { Logo } from "./Logo";
@@ -36,10 +36,10 @@ export function Footer({ data, nav }: { data: FooterData; nav: NavData }) {
                 {categories.map((cat) => (
                   <div key={cat.slug} className="b-qcol">
                     <b>
-                      <Link href={searchHref(city.slug, { type: cat.slug })}>{cat.label}</Link>
+                      <Link href={entryPath(city.slug, { type: cat.slug })}>{cat.label}</Link>
                     </b>
                     {cat.kinds.map((k) => (
-                      <Link key={k.slug} href={searchHref(city.slug, { type: cat.slug, kind: k.slug })}>
+                      <Link key={k.slug} href={entryPath(city.slug, { type: cat.slug, kind: k.slug })}>
                         <span>
                           {k.plural} for sale
                         </span>
@@ -84,7 +84,7 @@ export function Footer({ data, nav }: { data: FooterData; nav: NavData }) {
           <div className="b-qcol">
             <b>Buy</b>
             {CATEGORIES.map((c) => (
-              <Link key={c.slug} href={searchHref(first, { type: c.slug })}>
+              <Link key={c.slug} href={entryPath(first, { type: c.slug })}>
                 {c.title}
               </Link>
             ))}

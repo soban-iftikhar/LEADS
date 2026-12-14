@@ -18,6 +18,8 @@ export type GateReason = "contact" | "save" | "visit" | "signin";
 type Ctx = {
   state: BuyerState;
   ready: boolean;
+  /** Read the session again, after signing in somewhere other than the gate. */
+  refresh: () => Promise<void>;
   need: (reason: GateReason, action?: Action) => void;
   toast: (message: string) => void;
   isSaved: (id: string) => boolean;
@@ -103,7 +105,7 @@ export function BuyerProvider({ children }: { children: ReactNode }) {
     [savedSet, need, toast, fail],
   );
 
-  const value = useMemo<Ctx>(() => ({ state, ready, need, toast, isSaved: (id) => savedSet.has(id), toggleSave, fail }), [state, ready, need, toast, savedSet, toggleSave, fail]);
+  const value = useMemo<Ctx>(() => ({ state, ready, refresh, need, toast, isSaved: (id) => savedSet.has(id), toggleSave, fail }), [state, ready, refresh, need, toast, savedSet, toggleSave, fail]);
 
   return (
     <BuyerCtx.Provider value={value}>

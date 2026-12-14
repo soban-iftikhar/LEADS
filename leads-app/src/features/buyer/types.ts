@@ -81,6 +81,8 @@ export type PropertyDetail = {
   city: City;
   lat: number | null;
   lng: number | null;
+  /** false when the pin is the centre of the area, because the seller set no exact spot */
+  exactPin: boolean;
   images: { url: string; alt: string }[];
   chips: string[];
   details: DetailGroup[];

@@ -13,9 +13,27 @@ const TITLES: Record<GateReason, string> = {
   signin: "Sign in with your phone",
 };
 
-/** Phone gate (DESIGN_GUIDE 5.12): +92 number -> 6-digit WhatsApp code -> signed in. */
+/** Phone gate (DESIGN_GUIDE 5.12): the phone check in a dialog, over the page the buyer is on. */
 export function PhoneGate({ reason, onClose, onDone }: { reason: GateReason; onClose: () => void; onDone: () => void | Promise<void> }) {
   const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box, true, onClose);
+  return (
+    <div className="b-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={box} className="b-dlg" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+        <div className="b-row" style={{ justifyContent: "space-between", flexWrap: "nowrap", alignItems: "flex-start" }}>
+          <h2 id="gate-title">{TITLES[reason]}</h2>
+          <button type="button" className="b-ib" onClick={onClose} aria-label="Close">
+            <Icon name="x" size={16} strokeWidth={2.4} />
+          </button>
+        </div>
+        <PhoneForm onDone={onDone} />
+      </div>
+    </div>
+  );
+}
+
+/** +92 number -> 6-digit WhatsApp code -> signed in. Used by the gate and the sign-in page. */
+export function PhoneForm({ onDone }: { onDone: () => void | Promise<void> }) {
   const [step, setStep] = useState<1 | 2>(1);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
@@ -24,7 +42,6 @@ export function PhoneGate({ reason, onClose, onDone }: { reason: GateReason; onC
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const cells = useRef<(HTMLInputElement | null)[]>([]);
-  useFocusTrap(box, true, onClose);
 
   const local = phone.replace(/\D/g, "").replace(/^92/, "").replace(/^0/, "");
 
@@ -82,22 +99,14 @@ export function PhoneGate({ reason, onClose, onDone }: { reason: GateReason; onC
   };
 
   return (
-    <div className="b-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} className="b-dlg" role="dialog" aria-modal="true" aria-labelledby="gate-title">
-        <div className="b-row" style={{ justifyContent: "space-between" }}>
-          <span className="b-tag y">Step {step} of 2</span>
-          <button type="button" className="b-ib" onClick={onClose} aria-label="Close">
-            <Icon name="x" size={16} strokeWidth={2.4} />
-          </button>
-        </div>
-        <h2 id="gate-title">{TITLES[reason]}</h2>
+    <>
         {step === 1 ? (
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void send();
             }}
-            style={{ display: "flex", flexDirection: "column", gap: 14 }}
+            className="b-form"
           >
             <p>We send a 6-digit code on WhatsApp. You verify once; after that every contact button works.</p>
             <div className="b-fld">
@@ -129,7 +138,7 @@ export function PhoneGate({ reason, onClose, onDone }: { reason: GateReason; onC
               e.preventDefault();
               void verify();
             }}
-            style={{ display: "flex", flexDirection: "column", gap: 14 }}
+            className="b-form"
           >
             <p>
               Enter the code we sent to <b>{masked}</b> on WhatsApp.
@@ -178,7 +187,6 @@ export function PhoneGate({ reason, onClose, onDone }: { reason: GateReason; onC
             </div>
           </form>
         )}
-      </div>
-    </div>
+    </>
   );
 }

@@ -11,7 +11,7 @@ import { AppError, conflict, isUniqueViolation, notFound } from "@/server/http/e
 import { deliverSecret } from "@/server/modules/auth/delivery";
 import { unusableHash } from "@/server/modules/auth/service";
 import { sendWhatsAppCode } from "@/server/modules/messaging/whatsapp/client";
-import { listingRef, phoneLocal, whatsappDraft, whatsappHref } from "@/features/buyer/format";
+import { listingRef, phoneLocal, slotText, whatsappDraft, whatsappHref } from "@/features/buyer/format";
 import type { BuyerState, ContactKind, ContactReveal } from "@/features/buyer/types";
 import { maskPhone } from "@/lib/format";
 
@@ -161,7 +161,7 @@ export async function savedPage(user: Pick<User, "id">): Promise<SavedPage> {
       listingId: v.listing.id,
       title: `${v.listing.title}, ${v.listing.locality?.name ?? ""}`.replace(/, $/, ""),
       href: `/property/${v.listing.slug}`,
-      when: `${day.format(v.day)} · ${v.slot}`,
+      when: `${day.format(v.day)} · ${slotText(v.slot)}`,
       status: v.status === "CONFIRMED" ? "Confirmed" : v.status === "CANCELLED" ? "Cancelled" : "Requested",
     })),
     contacted: contacts

@@ -22,7 +22,7 @@ export function useCity(cities: City[]): City | null {
     () => window.localStorage.getItem(KEY),
     () => null,
   );
-  const fromUrl = path === "/" ? params.get("city") : (cities.find((c) => path === `/${c.slug}`)?.slug ?? null);
+  const fromUrl = path === "/" ? params.get("city") : (cities.find((c) => path === `/${c.slug}` || path.startsWith(`/${c.slug}/`))?.slug ?? null);
   const slug = fromUrl ?? stored;
   const city = cities.find((c) => c.slug === slug) ?? cities[0] ?? null;
 

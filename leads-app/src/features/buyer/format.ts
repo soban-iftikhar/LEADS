@@ -103,3 +103,9 @@ export function ordinal(n: number): string {
 }
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** "14:00" -> "2 pm" */
+export function slotText(slot: string): string {
+  const [h = 0, m = 0] = slot.split(":").map(Number);
+  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`;
+}

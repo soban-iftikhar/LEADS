@@ -209,6 +209,12 @@ export const footerData = cache(async (): Promise<FooterData> => {
   };
 });
 
+/** Totals for the About page, from the same counts the menus use. */
+export async function siteTotals(): Promise<{ listings: number; areas: number; cities: number }> {
+  const [nav, foot] = await Promise.all([navData(), footerData()]);
+  return { listings: nav.categories.reduce((n, c) => n + c.count, 0), areas: foot.cities.reduce((n, c) => n + c.areas.length, 0), cities: nav.cities.length };
+}
+
 // ---------------------------------------------------------------- search
 
 async function areaIds(cityId: string, slugs: string[]): Promise<string[] | null> {
@@ -397,7 +403,6 @@ type DetailRow = Prisma.ListingGetPayload<{ select: typeof DETAIL }>;
 
 const UTIL = /\b(gas|electric|iesco|water|bore|sewer|internet|fibre|fiber|solar)/i;
 const NEAR = /\b(masjid|mosque|school|market|park|hospital|clinic|transport|metro|bus|university|college)/i;
-const ROOM_NAMES = ["Front", "Drawing room", "Lounge", "Kitchen", "Bedroom", "Bathroom", "Roof", "Street"];
 
 const yn = (v: boolean | null | undefined) => (v === null || v === undefined ? "" : v ? "Yes" : "No");
 const initials = (name: string) =>
@@ -409,11 +414,11 @@ const initials = (name: string) =>
     .join("");
 
 /** Live, sold or paused listings have a page; anything else is not found. */
-export async function propertyBySlug(slug: string): Promise<PropertyDetail | null> {
+export const propertyBySlug = cache(async (slug: string): Promise<PropertyDetail | null> => {
   const r = await prisma.listing.findFirst({ where: { slug, archivedAt: null, status: { in: ["APPROVED", "SOLD", "PAUSED"] }, pricePkr: { not: null } }, select: DETAIL });
   if (!r) return null;
   return detailOf(r, await benchmarkFor(r));
-}
+});
 
 function detailOf(r: DetailRow, benchmark: Benchmark | null): PropertyDetail {
   const card = cardOf(r as unknown as CardRow);
@@ -526,7 +531,8 @@ function detailOf(r: DetailRow, benchmark: Benchmark | null): PropertyDetail {
     city: { id: r.region.id, name: r.region.name, slug: r.region.slug },
     lat: card.lat,
     lng: card.lng,
-    images: r.images.map((img, i) => ({ url: img.url, alt: `${ROOM_NAMES[i % ROOM_NAMES.length]} · ${r.title} in ${locality.name}` })),
+    exactPin: r.lat !== null && r.lng !== null,
+    images: r.images.map((img, i) => ({ url: img.url, alt: `${r.title} in ${locality.name}, photo ${i + 1}` })),
     chips,
     details,
     features,
