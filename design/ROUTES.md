@@ -26,7 +26,7 @@ One Next.js app serves three sites; `proxy.ts` picks the site from the Host head
 - Links we send out (email, WhatsApp) are built from the site origins in §0: panel links (`/leads/<id>`, `/reset-password`) from `NEXT_PUBLIC_PANEL_URL`, property links from `NEXT_PUBLIC_BUYER_URL`. In the tables below, `${APP_URL}` means the panel origin unless the row says buyer.
 - Signed-out users who open a guarded page go to `/login?next=<encoded original path>`. After login, redirect to `next` only if it starts with `/` and not `//` (open-redirect guard); else `/dashboard`.
 - Role guard: customer pages need `role ∈ {CUSTOMER_SELLER, CUSTOMER_AGENCY}`. Wrong role → `/` (buyer) or `/admin` (admin).
-- Phone not verified (`User.phoneVerifiedAt = null`) → every customer page redirects to `/signup/verify`.
+- Customer pages check, in order: signed in → email confirmed (`/signup/verify`) → WhatsApp number verified (`/verify-phone`, DR-49) → the page's permission. Missing permission → panel `/`, which opens the first screen they may use. Agents and agencies not approved yet land on `/waiting` (DR-48).
 
 ## 2. Page routes
 
@@ -56,14 +56,18 @@ One Next.js app serves three sites; `proxy.ts` picks the site from the Host head
 | 21 | `/checkout/[orderId]/return` | `app/(app)/checkout/[orderId]/return/page.tsx` | (result card) | customer, owns order | **Callback** from the payment provider. Never trusts query params: polls `GET /api/orders/[id]` every 2 s (max 30 s) until `status = ACTIVE` → "Payment received" + button to `/packages`; `FAILED` → back to `/checkout/[id]` with error. |
 | 22 | `/notifications` | `app/(app)/notifications/page.tsx` | `screens/ag-notifications.html` | customer | Query `type` (`lead|listing|package`). |
 | 23 | `/settings` | `app/(app)/settings/page.tsx` | `screens/ag-settings.html` | customer | Single page, sections anchored: `#profile`, `#notifications`, `#password`, `#account`. |
-| 24 | `/property/[slug]` | buyer side | — | public | **Reserved** (buyer catalog, not in this handoff). Our WhatsApp messages link here. |
+| 23a | `/visits` | `app/(app)/visits/page.tsx` | — | customer, `listings:view` | Visits buyers asked for on the seller's listings: confirm or cancel (`listings:update`), call the buyer, past visits below. |
+| 23b | `/waiting` | `app/(auth)/waiting/page.tsx` | — | customer, not approved yet | "We're checking your account", their details, link to `/settings`. |
+| 24 | buyer `/property/[slug]`, `/[city]`, `/[city]/[category]`, `/saved`, `/about`, `/contact`, `/login`, `/signup` | `app/(buyer)/buyer/` | `buyer/DESIGN_GUIDE.md` | public | Buyer site. Seller contact, saving and visits need a verified phone. |
 | 25 | `/f/[token]` | buyer side | — | public | **Reserved** buyer interest / prospect form (`FormLink`, raw token in URL). Not in this handoff. |
 | 26 | `/admin/*` | `app/(panel)/panel/(admin)/admin/` | admin screens | staff + module permission | Each page calls `requireStaffPage("<module>:<action>", path)`: signed out → `/login`, before the second step → `/admin/login`, missing the permission → panel `/`. Lists of other people's rows need `viewAll`. |
 | 26a | `/admin/users` | `app/(panel)/panel/(admin)/admin/users/page.tsx` | — | `users:view` | Every panel account except the super admin. Tabs All / Waiting / Active / Disabled, filter by type. View or Review (approve, reject), Permissions, Email, Edit, Disable. Replaces `/admin/customers/accounts` and `/admin/settings/team`, which redirect here. |
+| 26b | `/admin/buyers`, `/admin/buyers/visits`, `/admin/buyers/messages` | `app/(panel)/panel/(admin)/admin/buyers/` | — | `buyers:view` | Buyer accounts (disable, enable), all visits (read only), messages and complaints (read, close, reopen). Changes need `buyers:update`. |
+| 26c | `/admin/website` | `app/(panel)/panel/(admin)/admin/website/page.tsx` | — | `website:view` | Contact details and social links of the buyer site. Saving needs `website:update`. |
 
 Rows 3–23 live on the panel host, under `app/(panel)/panel/`: `(auth)` has the auth header (logo, "Back to site", lamp), `(app)` has the left rail + slim header + page transition + mobile tab bar + Ghar, `(admin)` the staff console. The seller pages (rows 1–2) are in `app/(sell)/sell/` with the marketing header/footer.
 
-`proxy.ts` sends panel page loads without a valid panel access token through `/api/auth/refresh?next=<path>` for: `/admin` (not `/admin/login`), `/dashboard`, `/leads`, `/listings`, `/packages`, `/checkout`, `/notifications`, `/settings`, `/verify-phone`, `/signup/verify`.
+`proxy.ts` sends panel page loads without a valid panel access token through `/api/auth/refresh?next=<path>` for: `/admin` (not `/admin/login`), `/dashboard`, `/leads`, `/listings`, `/visits`, `/packages`, `/checkout`, `/notifications`, `/settings`, `/waiting`, `/verify-phone`, `/signup/verify`.
 
 ## 3. App navigation (left rail + mobile tab bar)
 
@@ -74,6 +78,7 @@ The rail is built from the user's permissions (`navFor(grants)` in `src/features
 | `dash` | Overview | `/dashboard` | `/dashboard` | — |
 | `inbox` | Leads | `/leads` | `/leads` | `me.counts.newLeads` (hide at 0) |
 | `home` | Listings | `/listings` | `/listings` | — |
+| `cal` | Visits | `/visits` | `/visits` | — |
 | `box` | Packages | `/packages` | `/packages`, `/checkout` | — |
 | `bell` | Notifications | `/notifications` | `/notifications` | `me.counts.unreadNotifications` |
 | `gear` | Settings | `/settings` | `/settings` | — |

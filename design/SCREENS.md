@@ -34,7 +34,7 @@ API `POST /api/auth/login`. Errors: empty → field errors; 401 → banner "That
 Query notes: `reset=done` → quiet Note "Password changed. Log in with the new one."; `verified=email` → "Email confirmed."
 
 ### B2. Sign up · account type — `/signup` — `screens/auth-signup-type.html`
-Stepper (3 bars: Account type · Your details · Verify). Title "Who's listing?" Sub "Pick one. You can't mix both in one account." Two radio cards: **Owner** "I'm selling my own house or plot." / **Agency** "We list many properties for clients." Button "Continue as an owner|an agency" → `/signup/details?type=seller|agency`.
+Stepper (3 bars: Account type · Your details · Verify). Title "Who's listing?" Sub "Pick one. You can't mix both in one account." Three radio cards (an **Agent** card, "I sell for clients on my own.", sits between these two): **Owner** "I'm selling my own house or plot." / **Agency** "We list many properties for clients." Button "Continue as an owner|an agency" → `/signup/details?type=seller|agency`.
 
 ### B3. Sign up · details — `/signup/details` — `screens/auth-signup-details.html`
 Title "About you." / "About your agency." Sub "We'll send a 6-digit code to your WhatsApp to check the number."
@@ -49,6 +49,9 @@ Success → `/dashboard` (Welcome state).
 
 ### B5. Forgot / reset / verify-email — `screens/auth-forgot.html`, `screens/auth-reset.html`, `screens/auth-verify-email.html`
 Same card. Forgot: Email + "Send reset link" → always "If that email has an account, we sent a link. Check your inbox." Reset: New password + Repeat + strength meter → `/login?reset=done`; bad token → Note warn "This link has expired." + button "Send a new link". Verify-email: spinner line "Confirming your email…" then redirect.
+
+### B6. Waiting for approval — `/waiting`
+Agents and agencies, until staff approve them. Title "We're checking your account.", their name, WhatsApp number and office, button "Change my details", Log out.
 
 ## C. App (layout: AppRail, AppHeader, PageTransition, content, MobileTabBar, Ghar)
 
@@ -153,6 +156,10 @@ Empty: "Nothing new."
 ### C14. Settings — `/settings` — `screens/ag-settings.html`
 PageHeader "Settings" sub "{displayName} · {Agency|Owner} account". Stacked Sections:
 - **Profile** [Save]: Agency name (agency) / Your name · Your name (agency contact person) · WhatsApp number (+92; hint "Leads are sent here."; change → re-verify) · Email (hint "You log in with this."; change → verify link).
+- **Your office** (agency only, at the bottom of Profile): address, phone, hours.
 - **Notifications** (switches, instant save): New lead on WhatsApp · Daily summary (9 am) · Listing updates · Email copies · Package ending (3 days before).
 - **Password**: Current · New · Repeat → [Change password].
 - **Account**: "Account type: Agency" + "Can't be changed. Contact us if you need an owner account." · [Delete account] (danger) → confirm modal with password; blocked with message when an order is active.
+
+### C15. Visits — `/visits`
+PageHeader "Visits" sub "Buyers who want to see your property". **Coming up** (soonest first): when, buyer with phone, property, note, status, Confirm / Cancel. **Past** below, read only. Empty: "No visits coming up."

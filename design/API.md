@@ -104,7 +104,7 @@ type QualityCheck = { key: string; label: string; passed: boolean; hint: string 
 
 | Method & path | Body | 2xx data | Errors | Used by |
 |---|---|---|---|---|
-| `POST /api/auth/register` | `{ kind: 'SELLER'|'AGENCY', displayName: string (agency name or person), contactPerson?: string (agency only, the person), email, phone: '03XXXXXXXXX', password (≥8, 1 number), acceptTerms: true }` | `201 { userId, phoneMasked }` + session cookie. Sends WhatsApp OTP and email-verify link. | `409 {errors:{email}}` email taken · `409 {errors:{phone}}` phone taken · `422` | /signup/details |
+| `POST /api/auth/register` | `{ kind: 'OWNER'|'AGENT'|'AGENCY', displayName, contactPerson? (agency), officeAddress?, officePhone?, officeHours? (agency), email, password (≥8, 1 number), acceptTerms: true }` | `201 { userId, phoneMasked }` + session cookie. Sends WhatsApp OTP and email-verify link. | `409 {errors:{email}}` email taken · `409 {errors:{phone}}` phone taken · `422` | /signup/details |
 | `POST /api/auth/verify-phone` | `{ otp: '123456' }` (phone comes from session) | `200 { phoneVerified: true }` | `422 {errors:{otp:'That code didn\'t match.'}}` · `410` expired · `429` after 5 attempts | /signup/verify |
 | `POST /api/auth/resend-otp` | — | `200 { retryAfterSec: 30 }` | `429` | /signup/verify |
 | `POST /api/auth/login` | `{ email, password, remember: boolean }` | `200 Me` + cookie | `401 "That email and password do not match."` · `423 { lockedUntil }` after 10 fails · `403 { requiresPhoneVerification: true }` (cookie still set, OTP re-sent) | /login |
@@ -191,6 +191,12 @@ Order rules (decided):
 4. Upheld lead report → that lead stops counting (`countsTowardOrder = false`, `deliveredCount - 1`).
 5. Listing marked SOLD → active order ends now, same cashback rule.
 
+### Visits (`src/server/modules/visits`)
+
+| Method & path | Body / query | 2xx data | Used by |
+|---|---|---|---|
+| `PATCH /api/visits/[id]` | `{ status: 'CONFIRMED'|'CANCELLED' }` | `200 { status }`; `404` not your listing, `409` the day has passed | /visits |
+
 ### Notifications
 
 | Method & path | Body / query | 2xx data | Used by |
@@ -199,7 +205,7 @@ Order rules (decided):
 | `POST /api/notifications/read-all` **NEW** | — | `204` | Mark all as read |
 | `PATCH /api/notifications/[id]` **NEW** | `{ read: true }` | `204` | clicking an item (then navigate to `href`) |
 
-`Notification.type` values and their `href`: `LEAD_DELIVERED → /leads/<id>` · `LISTING_IN_REVIEW`, `LISTING_APPROVED`, `LISTING_NEEDS_INFO`, `LISTING_REJECTED → /listings/<id>` · `ORDER_STARTED`, `ORDER_ENDING` (3 days before), `ORDER_ENDED`, `CASHBACK_PAID → /packages` · `REPORT_DECIDED → /leads/<id>`. `title`/`body` are rendered by the backend in plain English (same copy as `screens/ag-notifications.html`).
+`Notification.type` values and their `href`: `LEAD_DELIVERED → /leads/<id>` · `LISTING_IN_REVIEW`, `LISTING_APPROVED`, `LISTING_NEEDS_INFO`, `LISTING_REJECTED → /listings/<id>` · `ORDER_STARTED`, `ORDER_ENDING` (3 days before), `ORDER_ENDED`, `CASHBACK_PAID → /packages` · `REPORT_DECIDED → /leads/<id>` · `VISIT_REQUESTED → /visits`. `title`/`body` are rendered by the backend in plain English (same copy as `screens/ag-notifications.html`).
 
 ### Assistant (Ghar)
 
