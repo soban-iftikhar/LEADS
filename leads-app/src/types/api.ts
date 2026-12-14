@@ -1,5 +1,7 @@
 // Shapes of the UI <-> backend contract. Any change goes into the contract first.
 
+import type { Grants } from "@/lib/access/modules";
+
 export type Pkr = string; // BigInt sent as a string
 
 export type ApiOk<T> = { success: true; data: T };
@@ -15,7 +17,9 @@ export const listsForOthers = (k: CustomerKind): boolean => k !== "OWNER";
 export type Me = {
   user: { id: string; email: string; kind: CustomerKind; phoneMasked: string | null; emailVerified: boolean; phoneVerified: boolean };
   /** city: the owner's home city (region slug), or null */
-  customer: { kind: CustomerKind; displayName: string; contactPerson: string | null; initials: string; city: string | null };
+  customer: { kind: CustomerKind; displayName: string; contactPerson: string | null; initials: string; city: string | null; /** agencies only */ office: { officeAddress: string; officePhone: string; officeHours: string } | null };
+  /** what this person may do, for the menu and buttons; the server checks again */
+  grants: Grants;
   counts: { newLeads: number; unreadNotifications: number; listings: number };
 };
 
@@ -189,7 +193,12 @@ export type NotificationType =
   | "ORDER_ENDING"
   | "ORDER_ENDED"
   | "CASHBACK_PAID"
-  | "REPORT_DECIDED";
+  | "REPORT_DECIDED"
+  | "VISIT_REQUESTED";
+
+export type VisitStatus = "REQUESTED" | "CONFIRMED" | "CANCELLED";
+/** A visit a buyer asked for, as the seller sees it. */
+export type VisitItem = { id: string; buyerName: string; phone: string | null; when: string; note: string | null; status: VisitStatus; past: boolean; listing: { id: string; title: string; localityName: string } };
 
 export type NotificationItem = { id: string; type: NotificationType; title: string; body: string; href: string; createdAt: string; readAt: string | null };
 

@@ -75,23 +75,8 @@
 .auth-ui .stp i::after{content:"";position:absolute;inset:0;background:var(--m);transform:scaleX(0);transform-origin:left;transition:transform 700ms cubic-bezier(.65,0,.35,1)}
 .auth-ui .stp .on{color:var(--ink)}
 .auth-ui .stp .on i::after{transform:none}
-.auth-ui .roles{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:28px}
-.auth-ui .rc{position:relative;text-align:left;padding:20px 18px 18px;border-radius:22px;border:1.5px solid var(--line-2);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:12px;transition:border-color 200ms,background-color 250ms,transform 350ms cubic-bezier(.34,1.56,.64,1),box-shadow 300ms}
-.auth-ui .rc:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
-.auth-ui .rc[aria-checked="true"]{border-color:var(--m-str);background:var(--m-soft);box-shadow:0 0 0 3px var(--m-tint)}
-.auth-ui .rc .tick{position:absolute;top:14px;right:14px;width:26px;height:26px;border-radius:50%;background:var(--m);color:var(--on-m);display:flex;align-items:center;justify-content:center;opacity:0;transform:scale(.3) rotate(-90deg);transition:opacity 200ms,transform 450ms cubic-bezier(.34,1.56,.64,1)}
-.auth-ui .rc[aria-checked="true"] .tick{opacity:1;transform:none}
-.auth-ui .rc svg.ill{width:84px;height:62px;overflow:visible}
-.auth-ui .rc[aria-checked="true"] .ill .hs{animation:au-hsPop 600ms cubic-bezier(.34,1.8,.5,1) both}
-.auth-ui .rc[aria-checked="true"] .ill .hs:nth-child(2){animation-delay:90ms}
-.auth-ui .rc[aria-checked="true"] .ill .hs:nth-child(3){animation-delay:180ms}
 @keyframes au-hsPop{0%{transform:translateY(0)}40%{transform:translateY(-10px)}100%{transform:none}}
 .auth-ui .ill .hs{transform-box:fill-box;transform-origin:50% 100%}
-.auth-ui .rc b{font-size:18px;letter-spacing:-.02em}
-.auth-ui .rc span{font-size:14px;color:var(--ink-2);line-height:1.45}
-@media (max-width:420px){
-.auth-ui .roles{grid-template-columns:1fr}
-}
 .auth-ui .meter{display:flex;gap:6px;margin-top:2px}
 .auth-ui .meter i{flex:1;height:5px;border-radius:999px;background:var(--line);transition:background-color 300ms,transform 400ms cubic-bezier(.34,1.56,.64,1)}
 .auth-ui .meter i.f{transform:scaleY(1.5)}
@@ -189,9 +174,26 @@
 @media (prefers-reduced-motion:reduce){
 .auth-ui .ghar *,.auth-ui .bot-btn,.auth-ui .bot-say,.auth-ui .chat,.auth-ui .msg{animation:none!important}
 }
-.auth-ui .fcard,.auth-ui .btn,.auth-ui .inp,.auth-ui .tabs,.auth-ui .tab,.auth-ui .rc,.auth-ui .ob,.auth-ui .banner,.auth-ui .next,.auth-ui .chk .bx,.auth-ui .done-ic,.auth-ui .eyeb,.auth-ui .next .n,.auth-ui .chat,.auth-ui .qc,.auth-ui .chat-f input,.auth-ui .chat-f button,.auth-ui .msg,.auth-ui .typing,.auth-ui .bot-say,.auth-ui .chat-h .x{border-radius:4px!important}
+.auth-ui .fcard,.auth-ui .btn,.auth-ui .inp,.auth-ui .tabs,.auth-ui .tab,.auth-ui .ob,.auth-ui .banner,.auth-ui .next,.auth-ui .chk .bx,.auth-ui .done-ic,.auth-ui .eyeb,.auth-ui .next .n,.auth-ui .chat,.auth-ui .qc,.auth-ui .chat-f input,.auth-ui .chat-f button,.auth-ui .msg,.auth-ui .typing,.auth-ui .bot-say,.auth-ui .chat-h .x{border-radius:4px!important}
 .auth-ui .fcard{border-radius:6px!important}
 .auth-ui .stp i,.auth-ui .meter i{border-radius:1px}
 @media (prefers-reduced-motion:reduce){
 .auth-ui *,.auth-ui *::before,.auth-ui *::after{animation:none!important;transition:none!important}
 }
+
+/* account type: one quiet row per choice */
+.auth-ui .kinds{display:flex;flex-direction:column;gap:10px;margin-top:26px}
+.auth-ui .kinds button{display:flex;align-items:center;gap:16px;width:100%;padding:16px 18px;border:1.5px solid var(--line-2);border-radius:16px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.auth-ui .kinds button:hover{border-color:var(--ink)}
+.auth-ui .kinds button[aria-checked="true"]{border-color:var(--m-str);background:var(--m-soft)}
+.auth-ui .kinds button>span{flex:1;min-width:0}
+.auth-ui .kinds b{display:block;font-size:16px}
+.auth-ui .kinds small{display:block;font-size:13.5px;color:var(--ink-2);line-height:1.45}
+.auth-ui .kinds i{width:20px;height:20px;border-radius:50%;border:2px solid var(--line-2);flex:none}
+.auth-ui .kinds button[aria-checked="true"] i{border:6px solid var(--m-str)}
+.auth-ui .sub-h{margin:14px 0 0;padding-top:22px;border-top:1px solid var(--line);font-size:17px;letter-spacing:-.01em}
+.auth-ui .facts{margin:24px 0 0;border:1px solid var(--line);border-radius:16px}
+.auth-ui .facts>div{display:flex;justify-content:space-between;gap:16px;padding:13px 16px;border-bottom:1px solid var(--line);font-size:14.5px}
+.auth-ui .facts>div:last-child{border-bottom:0}
+.auth-ui .facts dt{color:var(--ink-2)}
+.auth-ui .facts dd{margin:0;font-weight:600;text-align:right}

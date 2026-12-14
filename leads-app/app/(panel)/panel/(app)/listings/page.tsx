@@ -13,7 +13,7 @@ const FILTERS: ListingFilter[] = ["live", "review", "info", "rejected", "draft",
 export default async function ListingsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const sp = await searchParams;
   const status = FILTERS.includes(sp.status as ListingFilter) ? (sp.status as ListingFilter) : undefined;
-  const { me, owner: viewer } = await requireCustomer("/listings");
+  const { me, owner: viewer } = await requireCustomer("/listings", "listings:view");
   const { items, counts } = await listMyListings(viewer, { status, page: 1, pageSize: 100 });
   const owner = me.customer.kind === "OWNER";
   const action = counts.info + counts.rejected;

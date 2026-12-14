@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { ACTION_LABELS, allowedActions, can, defaultGrants, GROUPS, MODULE_KEYS, MODULES, type Action, type Grants, type Module } from "@/lib/access/modules";
 import type { UserPermissions } from "@/server/modules/admin/users";
 import { savePermissionsAction, userPermissionsAction } from "./actions";
-import { useLoaded } from "./useLoaded";
+import { useLoaded } from "@/lib/hooks/useLoaded";
 
 /** One user's access: a switch per module, then the actions inside it (DR-47). */
 export function PermissionsDialog({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {

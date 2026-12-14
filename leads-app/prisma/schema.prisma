@@ -219,7 +219,7 @@ model User {
   permVersion       Int                 @default(1) @map("perm_version")
   status            UserStatus          @default(ACTIVE)
   emailVerifiedAt   DateTime?           @map("email_verified_at") @db.Timestamptz(6)
-  phoneHash         String?             @unique @map("phone_hash")
+  phoneHash         String?             @map("phone_hash") // unique among buyers and among panel users: two partial indexes in SQL
   phoneEnc          String?             @map("phone_enc")
   phoneVerifiedAt   DateTime?           @map("phone_verified_at") @db.Timestamptz(6)
   failedLoginCount  Int                 @default(0) @map("failed_login_count")
@@ -252,6 +252,7 @@ model User {
   notifications     Notification[]
   permissions       UserPermission[]
 
+  @@index([phoneHash])
   @@map("users")
   @@schema("app")
 }

@@ -19,7 +19,9 @@ import type {
   PaymentMethod,
   PayResult,
   ReportReason,
+ VisitStatus,
 } from "@/types/api";
+import type { SignupSlug } from "./signup";
 import type { BuyerState, ContactKind, ContactReveal, NearbyCategory, NearbyPlace } from "@/features/buyer/types";
 
 /** Error with the contract's status, human message and per-field errors. */
@@ -87,10 +89,13 @@ const upload = <T>(path: string, fields: Record<string, string | Blob>) => {
   return request<T>(path, { method: "POST", body: form });
 };
 
+/** Agency only: what our team checks before approving the account. */
+type OfficeInput = { officeAddress?: string; officePhone?: string; officeHours?: string };
+
 // ---------------------------------------------------------------- auth
 
 export const login = (email: string, password: string, remember: boolean) => post<{ ok: true }>("/api/auth/login", { email, password, remember });
-export const register = (b: { kind: CustomerKind; displayName: string; contactPerson?: string; email: string; password: string; acceptTerms: true }) => post<{ userId: string }>("/api/auth/register", b);
+export const register = (b: { kind: CustomerKind; displayName: string; contactPerson?: string; email: string; password: string; acceptTerms: true } & OfficeInput) => post<{ userId: string }>("/api/auth/register", b);
 export const verifyEmail = (code: string) => post<{ emailVerified: true }>("/api/auth/verify-email", { code });
 export const resendEmailCode = () => post<{ retryAfterSec: number }>("/api/auth/resend-email-code");
 export const startPhone = (phone: string) => post<{ phoneMasked: string; retryAfterSec: number }>("/api/auth/phone", { phone });
@@ -101,10 +106,10 @@ export const adminLogin = (email: string, password: string) => post<{ twoFactorR
 export const adminSecondStep = (code: string) => post<{ ok: true }>("/api/admin/auth/2fa", { code });
 export const forgotPassword = (email: string) => post<{ ok: true }>("/api/auth/forgot-password", { email });
 export const resetPassword = (token: string, password: string) => post<{ ok: true }>("/api/auth/reset-password", { token, password });
-export const completeGoogleSignup = (b: { kind: CustomerKind; agencyName?: string; acceptTerms: true }) => post<{ ok: true }>("/api/auth/google/complete", b);
+export const completeGoogleSignup = (b: { kind: CustomerKind; agencyName?: string; acceptTerms: true } & OfficeInput) => post<{ ok: true }>("/api/auth/google/complete", b);
 
 /** Google sign-in starts with a full-page navigation, not a fetch. */
-export function googleHref(opts: { type?: "seller" | "agency"; next?: string } = {}): string {
+export function googleHref(opts: { type?: SignupSlug; next?: string } = {}): string {
   const p = new URLSearchParams();
   if (opts.type) p.set("type", opts.type);
   if (opts.next) p.set("next", opts.next);
@@ -114,7 +119,7 @@ export function googleHref(opts: { type?: "seller" | "agency"; next?: string } =
 
 // ---------------------------------------------------------------- account
 
-export const updateMe = (b: { displayName?: string; contactPerson?: string; email?: string; city?: string | null }) => patch<Me>("/api/me", b);
+export const updateMe = (b: { displayName?: string; contactPerson?: string; email?: string; city?: string | null } & OfficeInput) => patch<Me>("/api/me", b);
 export const changePassword = (currentPassword: string, newPassword: string) => patch<void>("/api/me/password", { currentPassword, newPassword });
 export const setNotificationSettings = (b: Partial<NotificationSettings>) => patch<NotificationSettings>("/api/me/notification-settings", b);
 export const deleteAccount = (password: string) => request<void>("/api/me", json("DELETE", { password }));
@@ -148,6 +153,10 @@ export const reorderListingImages = (id: string, ids: string[]) => patch<void>(`
 export const uploadListingDocument = (id: string, kind: DocumentKind, file: File) =>
   upload<{ document: { id: string; kind: DocumentKind; fileName: string; uploadedAt: string } }>(`/api/listings/${id}/documents`, { file, kind });
 export const getLocalities = (region: string, q?: string) => get<{ items: Locality[] }>("/api/localities", { region, q });
+
+// ---------------------------------------------------------------- visits
+
+export const answerVisit = (id: string, status: "CONFIRMED" | "CANCELLED") => patch<{ status: VisitStatus }>(`/api/visits/${id}`, { status });
 
 // ---------------------------------------------------------------- orders
 

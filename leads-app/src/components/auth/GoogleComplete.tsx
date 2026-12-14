@@ -5,17 +5,19 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { ApiError, completeGoogleSignup } from "@/lib/api";
+import type { CustomerKind } from "@/types/api";
+import { KindCards } from "./KindCards";
+import { checkOffice, EMPTY_OFFICE, OfficeFields, type OfficeErrors } from "./OfficeFields";
 import { AuthInput, Banner, FieldError, shake, Spinner, Stepper } from "./parts";
 
-type Kind = "OWNER" | "AGENCY";
-
-export function GoogleComplete({ email, name, initial }: { email: string; name: string; initial: Kind }) {
+export function GoogleComplete({ email, name, initial }: { email: string; name: string; initial: CustomerKind }) {
   const router = useRouter();
   const card = useRef<HTMLDivElement>(null);
-  const [kind, setKind] = useState<Kind>(initial);
+  const [kind, setKind] = useState(initial);
   const [agencyName, setAgencyName] = useState("");
+  const [office, setOffice] = useState(EMPTY_OFFICE);
   const [terms, setTerms] = useState(false);
-  const [errs, setErrs] = useState<{ agencyName?: string; terms?: string }>({});
+  const [errs, setErrs] = useState<{ agencyName?: string; terms?: string } & OfficeErrors>({});
   const [banner, setBanner] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -24,15 +26,16 @@ export function GoogleComplete({ email, name, initial }: { email: string; name: 
     if (busy) return;
     const fe: typeof errs = {};
     if (kind === "AGENCY" && agencyName.trim().length < 2) fe.agencyName = "What is your agency called?";
+    if (kind === "AGENCY") Object.assign(fe, checkOffice(office));
     if (!terms) fe.terms = "Please accept the terms to continue.";
-    if (fe.agencyName || fe.terms) {
+    if (Object.keys(fe).length) {
       setErrs(fe);
       shake(card.current);
       return;
     }
     setBusy(true);
     try {
-      await completeGoogleSignup({ kind, agencyName: kind === "AGENCY" ? agencyName.trim() : undefined, acceptTerms: true });
+      await completeGoogleSignup({ kind, acceptTerms: true, ...(kind === "AGENCY" ? { agencyName: agencyName.trim(), ...office } : {}) });
       router.replace("/dashboard");
       router.refresh();
     } catch (err) {
@@ -45,16 +48,6 @@ export function GoogleComplete({ email, name, initial }: { email: string; name: 
       shake(card.current);
     }
   };
-
-  const card2 = (k: Kind, title: string, text: string) => (
-    <button type="button" className="rc" role="radio" aria-checked={kind === k} tabIndex={kind === k ? 0 : -1} onClick={() => setKind(k)}>
-      <span className="tick" aria-hidden="true">
-        <Icon name="check" size={14} strokeWidth={3.2} />
-      </span>
-      <b>{title}</b>
-      <span>{text}</span>
-    </button>
-  );
 
   return (
     <div className="fcard" ref={card}>
@@ -69,20 +62,7 @@ export function GoogleComplete({ email, name, initial }: { email: string; name: 
             <Banner>{banner}</Banner>
           </div>
         )}
-        <div
-          className="roles"
-          role="radiogroup"
-          aria-label="Account type"
-          onKeyDown={(e) => {
-            if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
-              e.preventDefault();
-              setKind((k) => (k === "OWNER" ? "AGENCY" : "OWNER"));
-            }
-          }}
-        >
-          {card2("OWNER", "Owner", "I'm selling my own house or plot.")}
-          {card2("AGENCY", "Agency", "We list many properties for clients.")}
-        </div>
+        <KindCards value={kind} onChange={setKind} />
         <div className="fields">
           {kind === "AGENCY" && (
             <div className="field">
@@ -90,6 +70,16 @@ export function GoogleComplete({ email, name, initial }: { email: string; name: 
               <AuthInput id="g-agency" autoComplete="organization" placeholder="e.g. Al-Noor Estate" value={agencyName} onChange={(e) => { setAgencyName(e.target.value); setErrs((x) => ({ ...x, agencyName: undefined })); }} error={errs.agencyName} errorId="g-agency-e" />
               {errs.agencyName && <FieldError id="g-agency-e">{errs.agencyName}</FieldError>}
             </div>
+          )}
+          {kind === "AGENCY" && (
+            <OfficeFields
+              value={office}
+              errors={errs}
+              onChange={(k, val) => {
+                setOffice((x) => ({ ...x, [k]: val }));
+                setErrs((x) => ({ ...x, [k]: undefined }));
+              }}
+            />
           )}
           <div className="field">
             <label className="chk">

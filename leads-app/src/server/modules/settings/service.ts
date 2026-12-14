@@ -41,7 +41,7 @@ const SETTINGS = {
   // buyer site contact page: support channels; an empty value hides its card
   "site.contact": {
     schema: z.object({ whatsapp: z.string().max(40), phone: z.string().max(40), email: z.string().max(120), office: z.string().max(200), hours: z.string().max(80) }),
-    fallback: { whatsapp: "", phone: "", email: "", office: "", hours: "" },
+    fallback: { whatsapp: "", phone: "", email: "", office: "", hours: "" } as Record<"whatsapp" | "phone" | "email" | "office" | "hours", string>,
   },
 } as const;
 

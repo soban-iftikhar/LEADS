@@ -11,6 +11,8 @@ import { apiKeysConfig } from "@/features/admin/api-keys/config";
 import { getApiKeys } from "@/features/admin/api-keys/queries";
 import { areasConfig } from "@/features/admin/areas/config";
 import { getAreas } from "@/features/admin/areas/queries";
+import { buyersConfig, supportConfig, visitsConfig } from "@/features/admin/buyers/config";
+import { listBuyers, listBuyerVisits, listSupport } from "@/server/modules/admin/buyers";
 import { campaignsConfig } from "@/features/admin/campaigns/config";
 import { getCampaigns } from "@/features/admin/campaigns/queries";
 import { contactsConfig } from "@/features/admin/contacts/config";
@@ -59,6 +61,9 @@ const EXPORTS: Record<string, { config: ResourceConfig; perm: Permission; list: 
   packages: { config: packagesConfig, perm: "settings:view", list: getPackages },
   keys: { config: apiKeysConfig, perm: "settings:view", list: getApiKeys },
   users: { config: usersConfig, perm: "users:export", list: (p, take) => getUsers(p, undefined, take) },
+  buyers: { config: buyersConfig, perm: "buyers:export", list: (p, take) => listBuyers(p, undefined, take) },
+  visits: { config: visitsConfig, perm: "buyers:export", list: listBuyerVisits },
+  support: { config: supportConfig, perm: "buyers:export", list: (p, take) => listSupport(p, undefined, take) },
   activity: { config: activityConfig, perm: "audit:export", list: getActivity },
 };
 

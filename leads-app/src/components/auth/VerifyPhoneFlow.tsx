@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError, resendOtp, startPhone, verifyPhone } from "@/lib/api";
+import { LogoutLink } from "./LogoutLink";
 import { CodeForm } from "./CodeForm";
 import { AuthInput, Banner, FieldError, shake, Spinner } from "./parts";
 
@@ -11,7 +12,7 @@ type Props = { pending: string | null; current: string | null; next: string };
 
 /**
  * Add or change the WhatsApp number (DR-42): number -> 6-digit WhatsApp code.
- * A verified number unlocks listing review and the free trial; one number, one account.
+ * The panel opens once a number is verified (DR-49); one number, one account.
  */
 export function VerifyPhoneFlow({ pending, current, next }: Props) {
   const router = useRouter();
@@ -74,7 +75,7 @@ export function VerifyPhoneFlow({ pending, current, next }: Props) {
     <div className="fcard" ref={card}>
       <form className="view" noValidate onSubmit={send}>
         <h1 className="ttl">{current ? "Change your WhatsApp." : "Add your WhatsApp."}</h1>
-        <p className="sub">Leads are sent here. A verified number also unlocks your free trial. One number, one account.</p>
+        <p className="sub">Leads are sent here, so we check the number first. One number, one account.</p>
         <div className="fields">
           {banner && <Banner>{banner}</Banner>}
           {current && (
@@ -108,9 +109,13 @@ export function VerifyPhoneFlow({ pending, current, next }: Props) {
           </button>
         </div>
         <p className="foot">
-          <Link href={next} className="lnk">
-            Not now
-          </Link>
+          {current ? (
+            <Link href={next} className="lnk">
+              Not now
+            </Link>
+          ) : (
+            <LogoutLink />
+          )}
         </p>
       </form>
     </div>

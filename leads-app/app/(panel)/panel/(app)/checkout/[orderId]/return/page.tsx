@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Confirming payment", robots: { index
 /** Callback from the payment provider. Never trusts query params; it polls the order instead. */
 export default async function ReturnPage({ params }: { params: Promise<{ orderId: string }> }) {
   const orderId = pageId((await params).orderId);
-  const { me } = await requireCustomer(`/checkout/${orderId}/return`);
+  const { me } = await requireCustomer(`/checkout/${orderId}/return`, "packages:view");
   await orNotFound(getOrder(me.user.id, orderId));
   return <PaymentReturn orderId={orderId} email={me.user.email} />;
 }

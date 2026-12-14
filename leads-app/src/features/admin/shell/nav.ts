@@ -2,7 +2,7 @@ import type { IconName } from "@/components/ui/icons";
 import { can, parsePermission, type Grants, type Permission } from "@/lib/access/modules";
 
 /** Counters shown on sub-menu items, from one query (getAdminBadges). */
-export type BadgeKey = "review" | "replies" | "reports" | "approvals";
+export type BadgeKey = "review" | "replies" | "reports" | "approvals" | "support";
 export type AdminBadges = Record<BadgeKey, number>;
 
 /** `perm`: what the page checks first (requireStaffPage), so the menu never shows a screen that bounces (DR-47). */
@@ -25,6 +25,15 @@ export const ADMIN_NAV: NavGroup[] = [
   },
   { label: "Leads", icon: "tray", items: [{ href: "/admin/leads", perm: "leads:viewAll", label: "All leads" }, { href: "/admin/leads/reports", perm: "reports:viewAll", label: "Reports", badge: "reports" }] },
   {
+    label: "Buyers",
+    icon: "people",
+    items: [
+      { href: "/admin/buyers", perm: "buyers:view", label: "Buyers" },
+      { href: "/admin/buyers/visits", perm: "buyers:view", label: "Visits" },
+      { href: "/admin/buyers/messages", perm: "buyers:view", label: "Messages", badge: "support" },
+    ],
+  },
+  {
     label: "Users",
     icon: "users",
     items: [
@@ -40,6 +49,7 @@ export const ADMIN_NAV: NavGroup[] = [
       { href: "/admin/customers/payments", perm: "packages:viewAll", label: "Payments" },
     ],
   },
+  { label: "Website", icon: "doc", items: [{ href: "/admin/website", perm: "website:view", label: "Contact details" }] },
   { label: "Crawlers", icon: "globe", items: [{ href: "/admin/crawlers/sources", perm: "crawl:view", label: "Sources" }, { href: "/admin/crawlers/schedules", perm: "crawl:view", label: "Schedules" }] },
   {
     label: "Settings",

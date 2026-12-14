@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
       setAuthCookies(res, await googleSignIn(user, { userAgent: request.headers.get("user-agent"), ip: clientIp(request) }));
       return done(res);
     }
-    // first time: they choose Owner or Agency before the account exists
+    // first time: they choose Owner, Agent or Agency before the account exists
     const res = NextResponse.redirect(new URL(`/signup/google${state.type ? `?type=${state.type}` : ""}`, base));
     res.cookies.set(PENDING_COOKIE, sign({ ...profile, exp: Date.now() + 15 * 60_000 }), { ...OAUTH_COOKIE_OPTIONS, path: "/", maxAge: 900 });
     return done(res);

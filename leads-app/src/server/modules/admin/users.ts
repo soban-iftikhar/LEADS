@@ -11,8 +11,9 @@ import { hashPassword } from "@/server/auth/password";
 import { revokeAllSessions } from "@/server/auth/session";
 import { newTotpSecret } from "@/server/auth/totp";
 import { STAFF_TWO_FACTOR } from "@/server/auth/two-factor";
-import { revealPhone, sealPhone } from "@/server/crypto/phone";
+import { revealPhone } from "@/server/crypto/phone";
 import { prisma } from "@/server/db";
+import { officeColumns } from "@/server/modules/account/office";
 import { badInput, conflict, forbidden, notFound } from "@/server/http/errors";
 import { sendAccountApprovedEmail } from "@/server/integrations/email";
 import { audit } from "@/server/modules/audit/service";
@@ -169,8 +170,6 @@ export async function userDetails(id: string): Promise<UserDetails> {
 export type UserInput = { id?: string; kind?: PanelKind; name: string; email?: string; agencyName?: string; officeAddress?: string; officePhone?: string; officeHours?: string };
 export type NewLogin = { email: string; password: string; authenticator: string | null; loginUrl: string };
 
-const office = (i: UserInput) => ({ officeAddress: i.officeAddress || null, officePhoneEnc: i.officePhone ? sealPhone(i.officePhone) : null, officeHours: i.officeHours || null });
-
 function needAgencyName(kind: PanelKind, input: UserInput) {
   if (kind === "AGENCY" && !input.agencyName) throw badInput({ agencyName: "Agency name is needed" });
 }
@@ -184,7 +183,7 @@ async function editUser(actor: AdminActor, id: string, input: UserInput): Promis
       where: { id },
       data: {
         fullName: input.name,
-        ...(isCustomerKind(u.kind) && u.customer ? { customer: { update: { displayName, ...(u.kind === "AGENCY" ? { contactPerson: input.name, ...office(input) } : {}) } } } : {}),
+        ...(isCustomerKind(u.kind) && u.customer ? { customer: { update: { displayName, ...(u.kind === "AGENCY" ? { contactPerson: input.name, ...officeColumns(input) } : {}) } } } : {}),
       },
     });
     await audit(tx, { actorId: actor.id, action: "user.updated", entity: "user", entityId: id, before: { name: shownName(u) }, after: { name: displayName }, summary: `Edited ${displayName}`, ip: actor.ip });
@@ -219,7 +218,7 @@ async function createUser(actor: AdminActor, input: UserInput): Promise<NewLogin
         emailVerifiedAt: staff ? new Date() : null,
         ...(totp ? { totpSecretEnc: totp.secretEnc, totpEnabledAt: new Date() } : {}),
         permissions: { create: permissionRows(grants) },
-        ...(staff ? {} : { customer: { create: { displayName, contactPerson: kind === "AGENCY" ? input.name : null, areas: [], propertyTypes: [], ...(kind === "AGENCY" ? office(input) : {}) } } }),
+        ...(staff ? {} : { customer: { create: { displayName, contactPerson: kind === "AGENCY" ? input.name : null, areas: [], propertyTypes: [], ...(kind === "AGENCY" ? officeColumns(input) : {}) } } }),
       },
     });
     // never the password or the secret in the log

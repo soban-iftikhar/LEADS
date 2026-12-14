@@ -5,8 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { LogoMark } from "@/components/brand/Logo";
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
-import type { IconName } from "@/components/ui/icons";
 import { logout } from "@/lib/api";
+import { customerNav, mayDo, type CustomerNavItem } from "@/lib/customer-nav";
 import { CUSTOMER_KIND } from "@/lib/labels";
 import { usePageTransition } from "@/lib/hooks/usePageTransition";
 import { useRailCollapsed } from "@/lib/hooks/useRailCollapsed";
@@ -15,27 +15,6 @@ import type { Me } from "@/types/api";
 import { useBadges } from "./badges";
 import { Ghar } from "@/components/brand/Ghar";
 import { LampToggle } from "@/components/brand/LampToggle";
-
-// ---------------------------------------------------------------- navigation model (ROUTES.md §3)
-
-type Item = { key: string; label: string; href: string; icon: IconName; match: string[]; badge?: "leads" | "unread" };
-
-const RAIL: Item[] = [
-  { key: "overview", label: "Overview", href: "/dashboard", icon: "dash", match: ["/dashboard"] },
-  { key: "leads", label: "Leads", href: "/leads", icon: "inbox", match: ["/leads"], badge: "leads" },
-  { key: "listings", label: "Listings", href: "/listings", icon: "home", match: ["/listings"] },
-  { key: "packages", label: "Packages", href: "/packages", icon: "box", match: ["/packages", "/checkout"] },
-  { key: "notifications", label: "Notifications", href: "/notifications", icon: "bell", match: ["/notifications"], badge: "unread" },
-  { key: "settings", label: "Settings", href: "/settings", icon: "gear", match: ["/settings"] },
-];
-
-const TABS: Item[] = [
-  RAIL[0],
-  RAIL[1],
-  RAIL[2],
-  RAIL[3],
-  { key: "account", label: "Account", href: "/settings", icon: "user", match: ["/settings", "/notifications"] },
-];
 
 const isOn = (path: string, match: string[]) => match.some((m) => path === m || path.startsWith(m + "/"));
 
@@ -48,6 +27,7 @@ function titleFor(path: string): string {
   if (path === "/listings/new") return "Add listing";
   if (/^\/listings\/[^/]+\/edit$/.test(path)) return "Edit listing";
   if (path.startsWith("/listings/")) return "Listing status";
+  if (path === "/visits") return "Visits";
   if (path === "/packages") return "Packages";
   if (path === "/packages/buy") return "Buy leads";
   if (/^\/checkout\/[^/]+\/return$/.test(path)) return "Payment result";
@@ -99,13 +79,16 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const [crumb, setCrumb] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
 
-  const idx = Math.max(0, RAIL.findIndex((r) => isOn(path, r.match)));
-  const activeKnown = RAIL.some((r) => isOn(path, r.match));
+  // only what this person may open (DR-47); phones show the first four and an Account tab
+  const rail = customerNav(me.grants);
+  const tabs = [...rail.filter((r) => ["overview", "leads", "listings", "visits"].includes(r.key)), { key: "account", label: "Account", href: "/settings", icon: "user" as const, match: ["/settings", "/notifications", "/packages", "/checkout"] }];
+  const idx = Math.max(0, rail.findIndex((r) => isOn(path, r.match)));
+  const activeKnown = rail.some((r) => isOn(path, r.match));
   const accountName = me.customer.displayName;
   const kind = CUSTOMER_KIND[me.customer.kind];
-  const badge = (b?: Item["badge"]) => (b === "leads" ? newLeads : b === "unread" ? unread : 0);
+  const badge = (b?: CustomerNavItem["badge"]) => (b === "leads" ? newLeads : b === "unread" ? unread : 0);
 
-  // keyboard: [ toggles the rail, 1-6 jump to sections, / focuses search (not while typing)
+  // keyboard: [ toggles the rail, 1-9 jump to sections, / focuses search (not while typing)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -122,11 +105,12 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         return;
       }
       const n = Number.parseInt(e.key, 10);
-      if (n >= 1 && n <= 6 && document.querySelector(".modal") === null) go(RAIL[n - 1].href);
+      const to = rail[n - 1];
+      if (to && document.querySelector(".modal") === null) go(to.href);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, toggle]);
+  }, [go, toggle, rail]);
 
   const onSearch = (e: FormEvent) => {
     e.preventDefault();
@@ -144,7 +128,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           </Link>
           <nav className="rnav" aria-label="Sections">
             {activeKnown && <span className="ind" aria-hidden="true" style={{ transform: `translateY(${idx * 50}px)` }} />}
-            {RAIL.map((r, i) => {
+            {rail.map((r, i) => {
               const on = activeKnown && i === idx;
               const n = badge(r.badge);
               return (
@@ -162,7 +146,8 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             })}
           </nav>
           {activeKnown && <span className="notch" aria-hidden="true" style={{ transform: `translateY(${70 + idx * 50}px)` }} />}
-          <div className="rsep" />
+          {mayDo(me.grants, "listings:create") && <div className="rsep" />}
+          {mayDo(me.grants, "listings:create") && (
           <Link href="/listings/new" className="radd" aria-label="Add listing">
             <Icon name="plus" size={21} />
             <span className="lbl2">Add listing</span>
@@ -170,6 +155,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
               Add listing
             </span>
           </Link>
+          )}
           <div className="rfoot">
             <button type="button" className="ri rcol" aria-label={collapsed ? "Expand menu" : "Collapse menu"} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
               <Icon name="chev" size={21} />
@@ -207,6 +193,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
                 <span key={crumb ?? titleFor(path)}>{crumb ?? titleFor(path)}</span>
               </span>
             </div>
+            {mayDo(me.grants, "leads:view") && (
             <form role="search" className="srch-f" onSubmit={onSearch}>
               <label className="srch">
                 <Icon name="search" size={17} />
@@ -214,6 +201,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
                 <kbd aria-hidden="true">/</kbd>
               </label>
             </form>
+            )}
             <Link href="/notifications" className="ibtn" aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}>
               <Icon name="bell" size={19} />
               {unread > 0 && <span className="dot" />}
@@ -230,7 +218,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         </div>
 
         <nav className="tabsm" aria-label="Main">
-          {TABS.map((t) => {
+          {tabs.map((t) => {
             const on = isOn(path, t.match);
             return (
               <Link key={t.key} href={t.href} className={on ? "on" : ""} aria-current={on ? "page" : undefined}>

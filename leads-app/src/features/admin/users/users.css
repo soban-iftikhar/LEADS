@@ -17,3 +17,4 @@
 .adm .u-acts label{display:inline-flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
 .adm .u-acts label:has(:disabled){opacity:.5;cursor:not-allowed}
 @media (max-width:560px){.adm .u-facts>div{grid-template-columns:1fr;gap:2px}}
+.adm .u-body{margin:18px 0 0;padding-top:16px;border-top:1px solid var(--line);font-size:14.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}

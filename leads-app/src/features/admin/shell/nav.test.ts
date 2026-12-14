@@ -19,11 +19,11 @@ describe("admin nav", () => {
     expect(crumbFor("/admin/crawlers/sources")).toEqual({ group: "Crawlers", page: "Sources" });
   });
 
-  it("has nine groups with unique links", () => {
-    expect(ADMIN_NAV).toHaveLength(9);
+  it("has eleven groups with unique links", () => {
+    expect(ADMIN_NAV).toHaveLength(11);
     const hrefs = ADMIN_NAV.flatMap((g) => g.items.map((i) => i.href));
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(22);
+    expect(hrefs).toHaveLength(26);
   });
 
   it("shows only the modules a person may view", () => {

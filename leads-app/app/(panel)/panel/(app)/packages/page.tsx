@@ -9,7 +9,7 @@ import { requireCustomer } from "@/server/pages";
 export const metadata: Metadata = { title: "Packages", robots: { index: false } };
 
 export default async function PackagesPage() {
-  const { me } = await requireCustomer("/packages");
+  const { me } = await requireCustomer("/packages", "packages:view");
   const [active, past, reported] = await Promise.all([listOrders(me.user.id, "active"), listOrders(me.user.id, "past"), listLeads(me.user.id, { stage: "reported", pageSize: 1 })]);
   const t = active.totals;
   return (

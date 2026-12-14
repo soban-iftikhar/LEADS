@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { checkOffice } from "@/components/auth/OfficeFields";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button, Field, Icon, Modal, Section, Select, Switch, TextInput, useToast } from "@/components/ui";
@@ -24,7 +25,7 @@ function Profile({ me, regions }: { me: Me; regions: Region[] }) {
   const router = useRouter();
   const toast = useToast();
   const agency = me.customer.kind === "AGENCY";
-  const [v, setV] = useState({ displayName: me.customer.displayName, contactPerson: me.customer.contactPerson ?? "", email: me.user.email, city: me.customer.city ?? "" });
+  const [v, setV] = useState({ displayName: me.customer.displayName, contactPerson: me.customer.contactPerson ?? "", email: me.user.email, city: me.customer.city ?? "", officeAddress: me.customer.office?.officeAddress ?? "", officePhone: me.customer.office?.officePhone ?? "", officeHours: me.customer.office?.officeHours ?? "" });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof v, val: string) => {
@@ -36,6 +37,7 @@ function Profile({ me, regions }: { me: Me; regions: Region[] }) {
     const fe: Record<string, string> = {};
     if (v.displayName.trim().length < (agency ? 2 : 3)) fe.displayName = agency ? "What is your agency called?" : "Please enter your full name.";
     if (agency && v.contactPerson.trim().length < 3) fe.contactPerson = "Please enter your full name.";
+    if (agency) Object.assign(fe, checkOffice(v));
     if (!EMAIL.test(v.email.trim())) fe.email = "Enter a valid email, like you@example.com.";
     if (!agency && regions.length && !v.city) fe.city = "Pick your city.";
     if (Object.values(fe).some(Boolean)) return setErrs(fe);
@@ -44,7 +46,7 @@ function Profile({ me, regions }: { me: Me; regions: Region[] }) {
       const emailChanged = v.email.trim() !== me.user.email;
       await updateMe({
         displayName: v.displayName.trim(),
-        ...(agency ? { contactPerson: v.contactPerson.trim() } : {}),
+        ...(agency ? { contactPerson: v.contactPerson.trim(), officeAddress: v.officeAddress.trim(), officePhone: v.officePhone.trim(), officeHours: v.officeHours.trim() } : {}),
         ...(emailChanged ? { email: v.email.trim() } : {}),
         ...(!agency && v.city && v.city !== me.customer.city ? { city: v.city } : {}),
       });
@@ -102,11 +104,25 @@ function Profile({ me, regions }: { me: Me; regions: Region[] }) {
               {me.user.phoneVerified ? "Change" : "Add"}
             </Link>
           </div>
-          <div className="hint">{me.user.phoneVerified ? "Leads are sent here. Changing it needs a new code." : "Leads are sent here. Verify it to submit listings and start your free trial."}</div>
+          <div className="hint">{me.user.phoneVerified ? "Leads are sent here. Changing it needs a new code." : "Leads are sent here. Verify it to use the panel."}</div>
         </div>
         <Field label="Email" hint="You log in with this." error={errs.email}>
           <TextInput type="email" autoComplete="email" value={v.email} onChange={(e) => set("email", e.target.value)} />
         </Field>
+        {agency && (
+          <>
+            <h3 style={{ gridColumn: "1 / -1", margin: "12px 0 0", fontSize: 15 }}>Your office</h3>
+            <Field label="Office address" error={errs.officeAddress}>
+              <TextInput autoComplete="street-address" maxLength={200} value={v.officeAddress} onChange={(e) => set("officeAddress", e.target.value)} />
+            </Field>
+            <Field label="Office phone" error={errs.officePhone}>
+              <TextInput type="tel" maxLength={20} value={v.officePhone} onChange={(e) => set("officePhone", e.target.value)} />
+            </Field>
+            <Field label="Office hours" hint="For example: Mon to Sat, 10 am to 7 pm" error={errs.officeHours}>
+              <TextInput maxLength={80} value={v.officeHours} onChange={(e) => set("officeHours", e.target.value)} />
+            </Field>
+          </>
+        )}
         <button type="submit" hidden />
       </form>
     </Section>
@@ -231,7 +247,7 @@ function Account({ me }: { me: Me }) {
       <div>
         <div style={{ fontWeight: 600 }}>Account type: {kind}</div>
         <div className="muted" style={{ fontSize: 13 }}>
-          Can&apos;t be changed. Contact us if you need {kind === "Agency" ? "an owner" : "an agency"} account.
+          Can&apos;t be changed. Contact us if you need a different one.
         </div>
       </div>
       <div className="row">

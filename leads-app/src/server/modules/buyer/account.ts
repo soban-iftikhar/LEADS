@@ -10,6 +10,8 @@ import { hashIp } from "@/server/http/client-ip";
 import { AppError, conflict, isUniqueViolation, notFound } from "@/server/http/errors";
 import { deliverSecret } from "@/server/modules/auth/delivery";
 import { unusableHash } from "@/server/modules/auth/service";
+import { notifyUser } from "@/server/modules/notifications/service";
+import { visitWhen } from "@/server/modules/visits/service";
 import { sendWhatsAppCode } from "@/server/modules/messaging/whatsapp/client";
 import { listingRef, phoneLocal, slotText, whatsappDraft, whatsappHref } from "@/features/buyer/format";
 import type { BuyerState, ContactKind, ContactReveal } from "@/features/buyer/types";
@@ -25,11 +27,10 @@ import { maskPhone } from "@/lib/format";
 
 const placeholderEmail = (hash: string) => `buyer.${hash.slice(0, 24).toLowerCase()}@phone.leads.invalid`;
 
-/** Step 1: send a code to the number. Existing seller and admin accounts sign in with email instead. */
+/** Step 1: send a code to the number. A seller with the same number gets a separate buyer account. */
 export async function startBuyerPhone(localPhone: string): Promise<{ phoneMasked: string; retryAfterSec: number }> {
   const hash = phoneHashOf(localPhone);
-  let user = await prisma.user.findFirst({ where: { OR: [{ phoneHash: hash }, { email: placeholderEmail(hash) }] } });
-  if (user && user.kind !== "BUYER") throw conflict("This number belongs to a seller account. Log in with your email instead.", { phone: "This number belongs to a seller account. Log in with your email instead." });
+  let user = await prisma.user.findFirst({ where: { kind: "BUYER", OR: [{ phoneHash: hash }, { email: placeholderEmail(hash) }] } });
   if (user && user.status !== "ACTIVE") throw new AppError(403, "This account is not active. Contact us for help.");
   if (!user) {
     try {
@@ -89,7 +90,7 @@ function requireVerified(auth: Auth | null): asserts auth is Auth {
 async function liveListing(id: string) {
   const l = await prisma.listing.findFirst({
     where: { id, status: "APPROVED", archivedAt: null },
-    select: { id: true, title: true, customer: { select: { email: true, phoneEnc: true } }, locality: { select: { name: true } }, region: { select: { name: true } } },
+    select: { id: true, title: true, customer: { select: { id: true, email: true, phoneEnc: true } }, locality: { select: { name: true } }, region: { select: { name: true } } },
   });
   if (!l) throw notFound("This property is no longer on sale.");
   return l;
@@ -129,10 +130,14 @@ export function visitDays(now = new Date()): string[] {
 
 export async function requestVisit(auth: Auth | null, input: { listingId: string; day: string; slot: string; note?: string }): Promise<{ ok: true }> {
   requireVerified(auth);
-  await liveListing(input.listingId);
+  const l = await liveListing(input.listingId);
   if (!visitDays().includes(input.day)) throw new AppError(422, "Pick one of the next 7 days.", { day: "Pick one of the next 7 days." });
   try {
-    await prisma.visitRequest.create({ data: { listingId: input.listingId, buyerUserId: auth.user.id, day: new Date(`${input.day}T00:00:00Z`), slot: input.slot, note: input.note?.trim() || null } });
+    const day = new Date(`${input.day}T00:00:00Z`);
+    await prisma.$transaction(async (tx) => {
+      await tx.visitRequest.create({ data: { listingId: l.id, buyerUserId: auth.user.id, day, slot: input.slot, note: input.note?.trim() || null } });
+      await notifyUser(tx, l.customer.id, "VISIT_REQUESTED", { buyerName: auth.user.fullName || "A buyer", when: visitWhen({ day, slot: input.slot }), listingTitle: l.title, localityName: l.locality?.name ?? l.region.name });
+    });
   } catch (e) {
     if (!isUniqueViolation(e)) throw e; // the same request twice is still one request
   }

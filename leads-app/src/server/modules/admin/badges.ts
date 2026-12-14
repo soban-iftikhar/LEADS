@@ -2,13 +2,14 @@ import "server-only";
 import { prisma } from "@/server/db";
 import { notArchived } from "@/server/db/soft-delete";
 
-/** The three counters on the admin menu: listings waiting, replies the AI wasn't sure about, open reports. */
+/** Counters on the admin menu: work that is waiting for a person. */
 export async function adminBadges() {
-  const [review, replies, reports, approvals] = await Promise.all([
+  const [review, replies, reports, approvals, support] = await Promise.all([
     prisma.listing.count({ where: { status: "UNDER_REVIEW", ...notArchived() } }),
     prisma.message.count({ where: { direction: "IN", needsReview: true } }),
     prisma.leadReport.count({ where: { status: "OPEN", ...notArchived() } }),
     prisma.user.count({ where: { status: "PENDING_APPROVAL" } }),
+    prisma.supportRequest.count({ where: { status: "OPEN" } }),
   ]);
-  return { review, replies, reports, approvals };
+  return { review, replies, reports, approvals, support };
 }

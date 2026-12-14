@@ -19,7 +19,7 @@ import { verifyAccessToken } from "@/server/auth/tokens";
 const REFRESH_AHEAD_SEC = 60;
 
 /** Panel paths that need a signed-in user. /admin/login is where a signed-out admin lands. */
-const GUARDED = /^\/(?:admin(?!\/login)|dashboard|leads|listings|packages|checkout|notifications|settings|verify-phone|signup\/verify)(?:\/|$)/;
+const GUARDED = /^\/(?:admin(?!\/login)|dashboard|leads|listings|packages|checkout|notifications|settings|visits|waiting|verify-phone|signup\/verify)(?:\/|$)/;
 
 export function proxy(request: NextRequest) {
   const site = siteForHost(request.headers.get("host"));

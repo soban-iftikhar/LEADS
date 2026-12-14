@@ -3,8 +3,10 @@ import type { Prisma, User } from "@prisma/client";
 import { verifyPassword } from "@/server/auth/password";
 import { revokeAllSessions } from "@/server/auth/session";
 import { revealPhone } from "@/server/crypto/phone";
+import { grantsFor } from "@/server/access";
 import { prisma } from "@/server/db";
 import { AppError, badInput, conflict } from "@/server/http/errors";
+import { officeColumns, readOffice, type Office } from "./office";
 import { sendVerifyEmail, unusableHash } from "@/server/modules/auth/service";
 import { countNewLeads, initialsOf } from "@/server/modules/leads/service";
 import { countMyListings, type Owner } from "@/server/modules/listings/service";
@@ -41,12 +43,13 @@ export async function getMe(userId: string): Promise<Me> {
   const phone = revealPhone(u.phoneEnc);
   return {
     user: { id: u.id, email: u.email, kind: u.kind as CustomerKind, phoneMasked: phone ? maskPhone(phone) : null, emailVerified: !!u.emailVerifiedAt, phoneVerified: !!u.phoneVerifiedAt },
-    customer: { kind: u.kind as CustomerKind, displayName: u.customer.displayName, contactPerson: u.customer.contactPerson, initials: initialsOf(u.customer.displayName), city: u.customer.region?.slug ?? null },
+    customer: { kind: u.kind as CustomerKind, displayName: u.customer.displayName, contactPerson: u.customer.contactPerson, initials: initialsOf(u.customer.displayName), city: u.customer.region?.slug ?? null, office: u.kind === "AGENCY" ? readOffice(u.customer) : null },
+    grants: await grantsFor(u),
     counts: { newLeads, unreadNotifications, listings },
   };
 }
 
-export async function updateProfile(userId: string, patch: { displayName?: string; contactPerson?: string; email?: string; city?: string | null }): Promise<Me> {
+export async function updateProfile(userId: string, patch: { displayName?: string; contactPerson?: string; email?: string; city?: string | null } & Office): Promise<Me> {
   const u = await customerById(userId);
   const agency = u.kind === "AGENCY";
   const emailChanged = !!patch.email && patch.email !== u.email;
@@ -69,6 +72,7 @@ export async function updateProfile(userId: string, patch: { displayName?: strin
         update: {
           ...(patch.displayName ? { displayName: patch.displayName } : {}),
           ...(agency && patch.contactPerson ? { contactPerson: patch.contactPerson } : {}),
+          ...(agency && patch.officeAddress !== undefined ? officeColumns(patch) : {}),
           ...(regionId !== undefined ? { regionId } : {}),
         },
       },

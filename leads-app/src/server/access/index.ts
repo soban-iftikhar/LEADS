@@ -18,17 +18,18 @@ import { redis } from "@/server/redis";
  * applies on the very next request without anyone logging out.
  */
 
-type AccessUser = Pick<User, "id" | "kind" | "status" | "isSuperAdmin" | "permVersion">;
+type AccessUser = Pick<User, "id" | "kind" | "status" | "isSuperAdmin" | "permVersion" | "phoneVerifiedAt">;
 
-/** Pending accounts (agents and agencies waiting for approval) can only reach their profile. */
-const PENDING: Grants = { notifications: ["view"], profile: ["view", "update"] };
+/** Customers who are waiting for approval, or have no verified WhatsApp number yet (DR-48, DR-49), can only reach their profile. */
+const LIMITED: Grants = { notifications: ["view"], profile: ["view", "update"] };
 const CACHE_TTL_SEC = 3600;
 
 export async function grantsFor(user: AccessUser): Promise<Grants> {
   if (user.kind === "BUYER") return {};
   if (user.isSuperAdmin && user.status === "ACTIVE") return ALL_GRANTS;
-  if (user.status === "PENDING_APPROVAL") return PENDING;
+  if (user.status === "PENDING_APPROVAL") return LIMITED;
   if (user.status !== "ACTIVE") return {};
+  if (user.kind !== "STAFF" && !user.phoneVerifiedAt) return LIMITED;
 
   const key = `perm:${user.id}:${user.permVersion}`;
   const hit = await redis()

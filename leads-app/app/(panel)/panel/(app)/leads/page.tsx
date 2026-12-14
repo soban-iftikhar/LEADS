@@ -22,7 +22,7 @@ type SP = Promise<{ stage?: string; listing?: string; q?: string; page?: string 
 
 export default async function LeadsPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const { me, owner } = await requireCustomer("/leads");
+  const { me, owner } = await requireCustomer("/leads", "leads:view");
   const q = {
     stage: STAGES.includes(sp.stage as LeadStageFilter) ? (sp.stage as LeadStageFilter) : undefined,
     listing: isUuid(sp.listing) ? sp.listing : undefined,

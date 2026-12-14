@@ -5,16 +5,19 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { ApiError, register } from "@/lib/api";
+import { signupTypeOf } from "@/lib/signup";
+import type { CustomerKind } from "@/types/api";
+import { checkOffice, EMPTY_OFFICE, OfficeFields, type OfficeErrors } from "./OfficeFields";
 import { AuthInput, Banner, FieldError, PasswordInput, passwordStrength, shake, Spinner, Stepper, StrengthMeter, strengthLabel } from "./parts";
 
-type Errs = Partial<Record<"agency" | "name" | "email" | "pw" | "terms", string>>;
+type Errs = Partial<Record<"agency" | "name" | "email" | "pw" | "terms", string>> & OfficeErrors;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function SignupDetails({ kind }: { kind: "seller" | "agency" }) {
+export function SignupDetails({ kind }: { kind: CustomerKind }) {
   const router = useRouter();
   const card = useRef<HTMLDivElement>(null);
-  const agency = kind === "agency";
-  const [v, setV] = useState({ agency: "", name: "", email: "", pw: "", terms: false });
+  const agency = kind === "AGENCY";
+  const [v, setV] = useState({ agency: "", name: "", email: "", pw: "", terms: false, ...EMPTY_OFFICE });
   const [errs, setErrs] = useState<Errs>({});
   const [taken, setTaken] = useState(false);
   const [banner, setBanner] = useState("");
@@ -43,17 +46,19 @@ export function SignupDetails({ kind }: { kind: "seller" | "agency" }) {
     if (v.name.trim().length < 3) fe.name = "Please enter your full name.";
     if (!EMAIL.test(v.email.trim())) fe.email = "Enter a valid email, like you@example.com.";
     if (v.pw.length < 8 || !/\d/.test(v.pw)) fe.pw = "Use 8 or more characters with a number.";
+    if (agency) Object.assign(fe, checkOffice(v));
     if (!v.terms) fe.terms = "Please accept the terms to continue.";
     if (Object.keys(fe).length) return fail(fe);
     setBusy(true);
     try {
       await register({
-        kind: agency ? "AGENCY" : "OWNER",
+        kind,
         displayName: agency ? v.agency.trim() : v.name.trim(),
         contactPerson: agency ? v.name.trim() : undefined,
         email: v.email.trim(),
         password: v.pw,
         acceptTerms: true,
+        ...(agency ? { officeAddress: v.officeAddress.trim(), officePhone: v.officePhone.trim(), officeHours: v.officeHours.trim() } : {}),
       });
       router.replace("/signup/verify");
       router.refresh();
@@ -64,7 +69,7 @@ export function SignupDetails({ kind }: { kind: "seller" | "agency" }) {
       }
       if (err instanceof ApiError && err.status === 422 && err.errors) {
         const e = err.errors;
-        return fail({ agency: agency ? e.displayName : undefined, name: agency ? e.contactPerson : e.displayName, email: e.email, pw: e.password, terms: e.acceptTerms });
+        return fail({ agency: agency ? e.displayName : undefined, name: agency ? e.contactPerson : e.displayName, email: e.email, pw: e.password, terms: e.acceptTerms, officeAddress: e.officeAddress, officePhone: e.officePhone, officeHours: e.officeHours });
       }
       if (err instanceof ApiError && err.status === 429) return fail({}, "Too many sign-ups from here. Try again in a little while.");
       fail({}, "Something went wrong. Please try again.");
@@ -91,7 +96,7 @@ export function SignupDetails({ kind }: { kind: "seller" | "agency" }) {
       <Stepper step={1} />
       <form className="view" noValidate onSubmit={submit}>
         <h1 className="ttl">{agency ? "About your agency." : "About you."}</h1>
-        <p className="sub">We&apos;ll email you a 6-digit code to confirm it&apos;s you.</p>
+        <p className="sub">We&apos;ll email you a 6-digit code to confirm it&apos;s you.{kind !== "OWNER" && " Our team then checks your details before you can list."}</p>
         <div className="fields">
           {banner && <Banner>{banner}</Banner>}
           {agency && (
@@ -122,6 +127,7 @@ export function SignupDetails({ kind }: { kind: "seller" | "agency" }) {
             <StrengthMeter level={level} />
             {err("pw")}
           </div>
+          {agency && <OfficeFields value={v} errors={errs} onChange={set} />}
           <div className="field">
             <label className="chk">
               <input type="checkbox" checked={v.terms} onChange={(e) => set("terms", e.target.checked)} aria-invalid={!!errs.terms} aria-describedby={errs.terms ? "s-terms-e" : undefined} />
@@ -141,7 +147,7 @@ export function SignupDetails({ kind }: { kind: "seller" | "agency" }) {
           </button>
         </div>
         <p className="foot">
-          <Link href={`/signup?type=${kind}`} className="lnk">
+          <Link href={`/signup?type=${signupTypeOf(kind).slug}`} className="lnk">
             ← Change account type
           </Link>
         </p>

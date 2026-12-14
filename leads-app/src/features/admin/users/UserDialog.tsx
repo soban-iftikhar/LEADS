@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { approveUserAction, rejectUserAction, userDetailsAction } from "./actions";
-import { useLoaded } from "./useLoaded";
+import { useLoaded } from "@/lib/hooks/useLoaded";
 
 type Props = { id: string; name: string; mayApprove: boolean; onClose: () => void };
 

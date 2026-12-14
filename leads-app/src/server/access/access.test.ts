@@ -34,12 +34,13 @@ const { grantsFor, ownerScope, requirePagePermission, requirePermission } = awai
 
 type Kind = "BUYER" | "OWNER" | "AGENT" | "AGENCY" | "STAFF";
 type Status = "ACTIVE" | "PENDING_APPROVAL" | "SUSPENDED" | "DELETED";
-const user = (over: Partial<{ id: string; kind: Kind; status: Status; isSuperAdmin: boolean; permVersion: number }> = {}) => ({
+const user = (over: Partial<{ id: string; kind: Kind; status: Status; isSuperAdmin: boolean; permVersion: number; phoneVerifiedAt: Date | null }> = {}) => ({
   id: "u1",
   kind: "STAFF" as Kind,
   status: "ACTIVE" as Status,
   isSuperAdmin: false,
   permVersion: 1,
+  phoneVerifiedAt: new Date() as Date | null,
   ...over,
 });
 const signIn = (u: ReturnType<typeof user>, twoFactorPassed = true) => {
@@ -70,6 +71,8 @@ describe("grantsFor", () => {
     expect(await grantsFor(user({ status: "SUSPENDED" }))).toEqual({});
     expect(await grantsFor(user({ kind: "BUYER" }))).toEqual({});
     expect(Object.keys(await grantsFor(user({ kind: "AGENT", status: "PENDING_APPROVAL" })))).toEqual(["notifications", "profile"]);
+    // an owner without a verified WhatsApp number can't use the panel yet (DR-49)
+    expect(Object.keys(await grantsFor(user({ kind: "OWNER", phoneVerifiedAt: null })))).toEqual(["notifications", "profile"]);
   });
 
   it("caches per permission version, so a bumped version re-reads at once", async () => {

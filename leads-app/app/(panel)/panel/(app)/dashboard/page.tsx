@@ -5,7 +5,6 @@ import { CallCard, FollowUps, PackageHero, PipelineBars, PropertyCard, WeekBars 
 import { LoadError } from "@/components/app/LoadError";
 import { OverviewListings } from "@/components/app/OverviewListings";
 import { PageHeader } from "@/components/app/PageHeader";
-import { PhoneNudge } from "@/components/app/PhoneNudge";
 import { Button, Empty, Section } from "@/components/ui";
 import { firstName, formatLongDay } from "@/lib/format";
 import { dashboardSummary } from "@/server/modules/dashboard/service";
@@ -49,7 +48,6 @@ function Welcome({ me, listings }: { me: Me; listings: ListingCard[] }) {
   return (
     <>
       <PageHeader title={`Welcome, ${name}`} sub="Three steps to your first lead." />
-      {!me.user.phoneVerified && <PhoneNudge />}
       <section className="sec" aria-label="Getting started">
         <Step n={1} title={listings.length ? "Add your property" : "Add your first property"} text="About 10 minutes. Photos, price and the ownership document." state={s1} action={<Button href="/listings/new" variant="primary" size="sm">Add listing</Button>} />
         <Step n={2} title="We check it" text="Our team reviews it within 24 hours." state={s2} action={<span className="muted" style={{ fontSize: 13 }}>Within 24 h</span>} />
@@ -76,7 +74,7 @@ function Welcome({ me, listings }: { me: Me; listings: ListingCard[] }) {
 }
 
 export default async function DashboardPage() {
-  const { me, owner: viewer } = await requireCustomer("/dashboard");
+  const { me, owner: viewer } = await requireCustomer("/dashboard", "overview:view");
   const now = new Date();
   if (me.counts.listings === 0) return <Welcome me={me} listings={[]} />;
   const owner = me.customer.kind === "OWNER";
@@ -104,7 +102,6 @@ export default async function DashboardPage() {
   return (
     <>
       <PageHeader title={title} sub={formatLongDay(now)} actions={<Button href="/packages/buy" variant="primary" icon="zap">Buy leads</Button>} />
-      {!me.user.phoneVerified && <PhoneNudge />}
       <div className="cols c-21">
         <div>
           <PackageHero s={summary} owner={owner} now={now} />

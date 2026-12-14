@@ -4,15 +4,16 @@ import { googleEnabled, OAUTH_COOKIE_OPTIONS, startAuth, STATE_COOKIE } from "@/
 import { clientIp } from "@/server/http/client-ip";
 import { limit } from "@/server/http/rate-limit";
 import { toErrorResponse } from "@/server/http/route";
+import { signupType } from "@/lib/signup";
 import { safeNext } from "@/lib/redirects";
 
-// GET /api/auth/google?type=seller|agency&next=/path -> redirect to Google
+// GET /api/auth/google?type=owner|agent|agency&next=/path -> redirect to Google
 export async function GET(request: NextRequest) {
   try {
     await limit(`google:ip:${clientIp(request)}`, 30, 900);
     if (!googleEnabled()) return NextResponse.redirect(siteUrl("panel", "/login?error=google"));
     const sp = request.nextUrl.searchParams;
-    const type = sp.get("type") === "agency" ? "agency" : sp.get("type") === "seller" ? "seller" : null;
+    const type = signupType(sp.get("type"))?.slug ?? null;
     const { url, cookie } = startAuth(type, safeNext(sp.get("next")));
     const res = NextResponse.redirect(url);
     res.cookies.set(STATE_COOKIE, cookie, { ...OAUTH_COOKIE_OPTIONS, path: "/api/auth/google", maxAge: 600 });

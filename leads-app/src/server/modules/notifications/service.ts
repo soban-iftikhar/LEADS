@@ -22,6 +22,7 @@ export type Payloads = {
   ORDER_ENDED: { orderId: string; planName: string; deliveredCount: number; leadCount: number };
   CASHBACK_PAID: { orderId: string; amountPkr: string; undeliveredCount: number };
   REPORT_DECIDED: { leadId: string; buyerName: string; upheld: boolean };
+  VISIT_REQUESTED: { buyerName: string; when: string; listingTitle: string; localityName: string };
 };
 type ListingPayload = { listingId: string; listingTitle: string; localityName: string };
 
@@ -37,11 +38,12 @@ const RENDER: { [T in NotificationType]: (p: Payloads[T]) => Rendered } = {
   ORDER_ENDED: (p) => ({ title: `${p.planName} package ended`, body: `${p.deliveredCount} of ${p.leadCount} leads delivered`, href: "/packages" }),
   CASHBACK_PAID: (p) => ({ title: "Cashback paid", body: `${formatPkr(p.amountPkr)} for ${p.undeliveredCount} undelivered ${p.undeliveredCount === 1 ? "lead" : "leads"}`, href: "/packages" }),
   REPORT_DECIDED: (p) => ({ title: p.upheld ? `Report accepted: ${p.buyerName}` : `Report declined: ${p.buyerName}`, body: p.upheld ? "This lead no longer counts toward your package." : "We checked and the lead is genuine.", href: `/leads/${p.leadId}` }),
+  VISIT_REQUESTED: (p) => ({ title: `${p.buyerName} wants to visit`, body: `${p.when} · ${p.listingTitle}, ${p.localityName}`, href: "/visits" }),
 };
 
 const GROUPS: Record<string, NotificationType[]> = {
   lead: ["LEAD_DELIVERED", "REPORT_DECIDED"],
-  listing: ["LISTING_IN_REVIEW", "LISTING_APPROVED", "LISTING_NEEDS_INFO", "LISTING_REJECTED"],
+  listing: ["LISTING_IN_REVIEW", "LISTING_APPROVED", "LISTING_NEEDS_INFO", "LISTING_REJECTED", "VISIT_REQUESTED"],
   package: ["ORDER_STARTED", "ORDER_ENDING", "ORDER_ENDED", "CASHBACK_PAID"],
 };
 

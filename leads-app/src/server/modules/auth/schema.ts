@@ -27,6 +27,24 @@ export const phone = z
 // Only customer kinds can sign up here. Staff are never a value anywhere in these schemas.
 export const customerKind = z.enum(["OWNER", "AGENT", "AGENCY"], { error: () => ({ message: "Pick Owner, Agent or Agency." }) });
 
+const short = (max: number) => z.string().trim().max(max, `At most ${max} characters`).optional();
+
+/** An agency's office details (DR-48). Optional here; signing up as an agency needs the first two. */
+export const officeFields = {
+  officeAddress: short(200),
+  officePhone: z
+    .string()
+    .trim()
+    .regex(/^(?:\+?[0-9][0-9 ()-]{6,19})?$/, "Enter a valid phone number")
+    .optional(),
+  officeHours: short(80),
+};
+
+function needOffice(v: { officeAddress?: string; officePhone?: string }, ctx: z.RefinementCtx) {
+  if (!v.officeAddress || v.officeAddress.length < 5) ctx.addIssue({ code: "custom", path: ["officeAddress"], message: "Enter your office address." });
+  if (!v.officePhone) ctx.addIssue({ code: "custom", path: ["officePhone"], message: "Enter your office phone number." });
+}
+
 export const registerSchema = z
   .object({
     kind: customerKind,
@@ -34,9 +52,11 @@ export const registerSchema = z
     contactPerson: z.string().trim().max(100).optional(),
     email,
     password,
+    ...officeFields,
     acceptTerms: z.literal(true, { error: () => ({ message: "Please accept the terms to continue." }) }),
   })
   .superRefine((v, ctx) => {
+    if (v.kind === "AGENCY") needOffice(v, ctx);
     if (v.kind === "AGENCY" && (!v.contactPerson || v.contactPerson.length < 3)) {
       ctx.addIssue({ code: "custom", path: ["contactPerson"], message: "Please enter your full name." });
     }
@@ -65,6 +85,7 @@ export const updateMeSchema = z.object({
   email: email.optional(),
   /** region slug of the owner's home city; null clears it */
   city: z.string().trim().max(60).nullable().optional(),
+  ...officeFields,
 });
 
 export const prefsSchema = z
@@ -78,10 +99,12 @@ export const prefsSchema = z
   .partial();
 
 export const googleCompleteSchema = z
-  .object({ kind: customerKind, agencyName: z.string().trim().max(100).optional(), acceptTerms: z.literal(true, { error: () => ({ message: "Please accept the terms to continue." }) }) })
+  .object({ kind: customerKind, agencyName: z.string().trim().max(100).optional(), ...officeFields, acceptTerms: z.literal(true, { error: () => ({ message: "Please accept the terms to continue." }) }) })
   .superRefine((v, ctx) => {
+    if (v.kind === "AGENCY") needOffice(v, ctx);
     if (v.kind === "AGENCY" && (!v.agencyName || v.agencyName.length < 2)) ctx.addIssue({ code: "custom", path: ["agencyName"], message: "What is your agency called?" });
   });
 
+export type GoogleCompleteInput = z.infer<typeof googleCompleteSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

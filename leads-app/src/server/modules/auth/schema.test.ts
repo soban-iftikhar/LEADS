@@ -3,6 +3,8 @@ import { loginSchema, phone, registerSchema } from "./schema";
 
 const base = { kind: "OWNER", displayName: "Soban Iftikhar", email: "Soban@Example.com ", password: "secret123", acceptTerms: true };
 
+const office = { officeAddress: "Office 4, G-13 Markaz", officePhone: "051 1234567" };
+
 describe("registerSchema", () => {
   it("accepts an owner and lowercases the email", () => {
     const r = registerSchema.parse(base);
@@ -22,7 +24,8 @@ describe("registerSchema", () => {
   it("needs the contact person for an agency", () => {
     const r = registerSchema.safeParse({ ...base, kind: "AGENCY", displayName: "Al-Noor Estate" });
     expect(r.success).toBe(false);
-    expect(registerSchema.safeParse({ ...base, kind: "AGENCY", displayName: "Al-Noor Estate", contactPerson: "Imran Qureshi" }).success).toBe(true);
+    expect(registerSchema.safeParse({ ...base, kind: "AGENCY", ...office, displayName: "Al-Noor Estate", contactPerson: "Imran Qureshi" }).success).toBe(true);
+    expect(registerSchema.safeParse({ ...base, kind: "AGENCY", displayName: "Test Estate", contactPerson: "Ali Khan" }).success).toBe(false); // no office
   });
 
   it("wants 8+ characters with a number and the terms", () => {

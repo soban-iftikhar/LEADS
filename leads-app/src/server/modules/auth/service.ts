@@ -2,7 +2,6 @@ import "server-only";
 import { STAFF_TWO_FACTOR } from "@/server/auth/two-factor";
 import { siteUrl } from "@/lib/sites";
 import { newAccountAccess } from "@/server/access";
-import type { CustomerKind } from "@/types/api";
 import crypto from "node:crypto";
 import type { User } from "@prisma/client";
 import { checkCode, consumeLinkToken, issueCode, issueLinkToken } from "@/server/auth/codes";
@@ -15,9 +14,10 @@ import { deliveryIsLogged, env, isProduction } from "@/server/env";
 import { hashIp } from "@/server/http/client-ip";
 import { AppError, conflict } from "@/server/http/errors";
 import { sendAccountLockedEmail, sendEmailCode, sendPasswordChangedEmail, sendPasswordResetEmail } from "@/server/integrations/email";
+import { officeColumns } from "@/server/modules/account/office";
 import { audit } from "@/server/modules/audit/service";
 import { deliverSecret, notify } from "./delivery";
-import type { RegisterInput } from "./schema";
+import type { GoogleCompleteInput, RegisterInput } from "./schema";
 
 const TERMS_VERSION = "2026-11";
 const LOCK_AFTER = 10;
@@ -33,6 +33,9 @@ const dummy = () => (dummyHash ??= hashPassword(crypto.randomBytes(16).toString(
 
 /** A random bcrypt hash nobody knows the input of: the account has no usable password. */
 export const unusableHash = () => hashPassword(crypto.randomBytes(32).toString("base64"));
+
+/** Pending agents and agencies may sign in: the panel tells them they are waiting for approval. */
+const canSignIn = (u: Pick<User, "status">) => u.status === "ACTIVE" || u.status === "PENDING_APPROVAL";
 
 const firstName = (u: Pick<User, "fullName">) => u.fullName.split(" ")[0] || u.fullName;
 
@@ -53,7 +56,7 @@ export async function register(input: RegisterInput, ctx: ClientCtx): Promise<{ 
       ...newAccountAccess(input.kind),
       termsAcceptedAt: new Date(),
       termsVersion: TERMS_VERSION,
-      customer: { create: { displayName: input.displayName, contactPerson: agency ? input.contactPerson : null, areas: [], propertyTypes: [] } },
+      customer: { create: { displayName: input.displayName, contactPerson: agency ? input.contactPerson : null, areas: [], propertyTypes: [], ...(agency ? officeColumns(input) : {}) } },
     },
   });
   await sendVerifyEmail(user, true);
@@ -95,10 +98,8 @@ async function authenticate(email: string, password: string): Promise<User> {
     throw new AppError(423, "Too many tries.", { lockedUntil: user.lockedUntil.toISOString() });
   }
   const passwordOk = await verifyPassword(password, user.passwordHash);
-  // pending agents and agencies may sign in: the panel tells them they are waiting for approval
-  const canSignIn = user.status === "ACTIVE" || user.status === "PENDING_APPROVAL";
-  if (!passwordOk || !canSignIn) {
-    if (canSignIn) await recordFailedLogin(user);
+  if (!passwordOk || !canSignIn(user)) {
+    if (canSignIn(user)) await recordFailedLogin(user);
     throw new AppError(401, "That email and password do not match.");
   }
   return user;
@@ -163,7 +164,7 @@ export async function adminSecondFactor(user: User, sessionId: string, code: str
 export async function forgotPassword(email: string): Promise<void> {
   const user = await prisma.user.findUnique({ where: { email } });
   // same answer whether or not the email exists
-  if (!user || user.status !== "ACTIVE" || user.kind === "STAFF" || user.kind === "BUYER") return;
+  if (!user || !canSignIn(user) || user.kind === "STAFF" || user.kind === "BUYER") return;
   const raw = await issueLinkToken(user.id, "PASSWORD_RESET", RESET_TTL_MS);
   const url = siteUrl("panel", `/reset-password?token=${raw}`);
   if (deliveryIsLogged()) {
@@ -226,14 +227,15 @@ export async function findGoogleUser(p: GoogleProfile): Promise<User | null> {
 }
 
 export async function googleSignIn(user: User, ctx: ClientCtx): Promise<IssuedTokens> {
-  if (user.status !== "ACTIVE" && user.status !== "PENDING_APPROVAL") throw new AppError(401, "This account can't sign in.");
+  if (!canSignIn(user)) throw new AppError(401, "This account can't sign in.");
   if (user.kind === "STAFF") throw new AppError(403, ADMIN_ONLY);
   await markLoggedIn(user.id);
   return startSession(user, true, ctx);
 }
 
-export async function createGoogleUser(p: GoogleProfile, kind: CustomerKind, agencyName: string | undefined, ctx: ClientCtx): Promise<IssuedTokens> {
+export async function createGoogleUser(p: GoogleProfile, input: Omit<GoogleCompleteInput, "acceptTerms">, ctx: ClientCtx): Promise<IssuedTokens> {
   if (await prisma.user.findUnique({ where: { email: p.email } })) throw conflict("This email already has an account. Log in instead.");
+  const { kind, agencyName } = input;
   const agency = kind === "AGENCY";
   const user = await prisma.user.create({
     data: {
@@ -244,7 +246,7 @@ export async function createGoogleUser(p: GoogleProfile, kind: CustomerKind, age
       emailVerifiedAt: new Date(),
       termsAcceptedAt: new Date(),
       termsVersion: TERMS_VERSION,
-      customer: { create: { displayName: agency ? (agencyName as string) : p.name, contactPerson: agency ? p.name : null, areas: [], propertyTypes: [] } },
+      customer: { create: { displayName: agency ? (agencyName as string) : p.name, contactPerson: agency ? p.name : null, areas: [], propertyTypes: [], ...(agency ? officeColumns(input) : {}) } },
       oauthAccounts: { create: { provider: "google", providerUserId: p.sub, email: p.email } },
     },
   });

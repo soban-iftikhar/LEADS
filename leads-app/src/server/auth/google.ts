@@ -1,6 +1,7 @@
 import "server-only";
 import crypto from "node:crypto";
 import { env } from "@/server/env";
+import type { SignupSlug } from "@/lib/signup";
 import { siteUrl } from "@/lib/sites";
 
 /**
@@ -52,7 +53,7 @@ export function unsign<T>(raw: string | undefined): T | null {
   }
 }
 
-export type OAuthState = { state: string; verifier: string; type: "seller" | "agency" | null; next: string; exp: number };
+export type OAuthState = { state: string; verifier: string; type: SignupSlug | null; next: string; exp: number };
 
 export function startAuth(type: OAuthState["type"], next: string) {
   const state = b64u(crypto.randomBytes(24));

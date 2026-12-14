@@ -101,6 +101,7 @@ export function Footer({ data, nav }: { data: FooterData; nav: NavData }) {
           <div className="b-qcol">
             <b>Sell</b>
             <Link href={siteUrl("sell")}>List your property</Link>
+            <Link href={siteUrl("panel", "/signup?type=agent")}>For agents</Link>
             <Link href={siteUrl("panel", "/signup?type=agency")}>For agencies</Link>
           </div>
           <div className="b-qcol">

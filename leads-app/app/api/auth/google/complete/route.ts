@@ -14,7 +14,7 @@ export const POST = route({
   handler: async ({ request, ip, body }) => {
     const profile = unsign<GoogleClaims>(request.cookies.get(PENDING_COOKIE)?.value);
     if (!profile) throw new AppError(410, "That Google sign-in has expired. Please start again.");
-    const tokens = await createGoogleUser(profile, body.kind, body.agencyName, { userAgent: request.headers.get("user-agent"), ip });
+    const tokens = await createGoogleUser(profile, body, { userAgent: request.headers.get("user-agent"), ip });
     const res = ok({ ok: true }, 201);
     setAuthCookies(res, tokens);
     res.cookies.delete(PENDING_COOKIE);

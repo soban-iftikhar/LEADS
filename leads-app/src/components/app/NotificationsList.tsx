@@ -13,6 +13,7 @@ import { useBadges } from "./badges";
 const ICON: Record<NotificationType, IconName> = {
   LEAD_DELIVERED: "inbox",
   REPORT_DECIDED: "flag",
+  VISIT_REQUESTED: "cal",
   LISTING_IN_REVIEW: "check",
   LISTING_APPROVED: "check",
   LISTING_NEEDS_INFO: "alert",

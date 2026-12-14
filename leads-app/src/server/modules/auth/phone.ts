@@ -16,7 +16,7 @@ import { deliverSecret } from "./delivery";
 export async function startPhone(user: User, localPhone: string) {
   const hash = phoneHashOf(localPhone);
   if (user.phoneHash === hash && user.phoneVerifiedAt) throw conflict("This number is already verified on your account.", { phone: "This number is already verified on your account." });
-  const owner = await prisma.user.findUnique({ where: { phoneHash: hash }, select: { id: true } });
+  const owner = await prisma.user.findFirst({ where: { phoneHash: hash, kind: { not: "BUYER" } }, select: { id: true } });
   if (owner && owner.id !== user.id) throw conflict("This number is already on another account.", { phone: "This number is already on another LEADS account. One number, one account." });
   const type = user.phoneVerifiedAt ? "PHONE_CHANGE" : "PHONE_OTP";
   const { code, retryAfterSec } = await issueCode(user.id, type, { channel: "WHATSAPP", pendingEnc: sealPhone(localPhone), force: true });

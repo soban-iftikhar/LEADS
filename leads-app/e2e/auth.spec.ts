@@ -23,7 +23,7 @@ test("login lands on the overview, logout ends the session", async ({ page }) =>
   await expect(page).toHaveURL(/\/login\?next=%2Fdashboard/);
 });
 
-test("email signup, email code, then WhatsApp from inside the app", async ({ page }) => {
+test("agency signup: email code, WhatsApp code, then waiting for approval", async ({ page }) => {
   const stamp = Date.now();
   const email = `e2e${stamp}@example.test`;
   await page.goto("/signup");
@@ -34,6 +34,8 @@ test("email signup, email code, then WhatsApp from inside the app", async ({ pag
   await page.fill("#s-name", "Ali Khan");
   await page.fill("#s-email", email);
   await page.fill("#s-pw", "secret123");
+  await page.getByLabel("Office address").fill("Office 4, G-13 Markaz, Islamabad");
+  await page.getByLabel("Office phone").fill("051 2345678");
   await page.locator("label.chk").click();
   await page.getByRole("button", { name: "Send me the code" }).click();
 
@@ -42,19 +44,16 @@ test("email signup, email code, then WhatsApp from inside the app", async ({ pag
   await typeCode(page, "000000");
   await expect(page.locator(".banner")).toContainText("didn't match");
   await typeCode(page, await codeFor(email));
-  await expect(page).toHaveURL(/\/dashboard/);
-  await expect(page.getByRole("heading", { level: 1, name: "Welcome, Ali" })).toBeVisible();
-
-  // phone is asked inside the app, for the trial and listing review
-  await page.getByRole("link", { name: "Add number" }).click();
+  // the WhatsApp number comes before anything in the panel (DR-49)
   await expect(page).toHaveURL(/\/verify-phone/);
   const local = `3${String(stamp).slice(-9)}`;
   await page.fill("#vp-phone", local);
   await page.getByRole("button", { name: "Send me the code" }).click();
   await expect(page.getByRole("heading", { name: "Check WhatsApp." })).toBeVisible();
   await typeCode(page, await codeFor(`+92 ${local.slice(0, 3)} •••${local.slice(-4)}`));
-  await expect(page).toHaveURL(/\/dashboard/);
-  await expect(page.getByRole("link", { name: "Add number" })).toHaveCount(0);
+  // agencies wait for our team (DR-48)
+  await expect(page).toHaveURL(/\/waiting/);
+  await expect(page.getByRole("heading", { name: "We're checking your account." })).toBeVisible();
 });
 
 test("the same WhatsApp number can't verify a second account", async ({ page }) => {

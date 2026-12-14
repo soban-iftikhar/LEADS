@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PANEL_KINDS } from "@/lib/access/modules";
+import { officeFields } from "@/server/modules/auth/schema";
 
 const optional = (max: number) => z.string().trim().max(max, `At most ${max} characters`).optional();
 
@@ -9,13 +10,7 @@ export const userSchema = z.object({
   name: z.string().trim().min(2, "Full name is needed").max(80),
   email: z.email("Enter a valid email").max(255).optional(),
   agencyName: optional(80),
-  officeAddress: optional(200),
-  officePhone: z
-    .string()
-    .trim()
-    .regex(/^(?:\+?[0-9][0-9 ()-]{6,19})?$/, "Enter a valid phone number")
-    .optional(),
-  officeHours: optional(80),
+  ...officeFields,
 });
 
 export const userIdSchema = z.object({ id: z.uuid() });

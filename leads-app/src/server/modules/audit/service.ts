@@ -39,6 +39,8 @@ export type AuditAction =
   | "apikey.replaced"
   | "apikey.updated"
   | "apikey.tested"
+  | "support.closed"
+  | "support.reopened"
   | "user.created"
   | "user.updated"
   | "user.approved"
