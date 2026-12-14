@@ -6,7 +6,7 @@ describe("admin nav", () => {
   it("picks the most specific item", () => {
     expect(activeItem("/admin/listings/review")?.item.label).toBe("Review queue");
     expect(activeItem("/admin/listings")?.item.label).toBe("All listings");
-    expect(activeItem("/admin/settings/team")?.item.label).toBe("Team");
+    expect(activeItem("/admin/users")?.item.label).toBe("Users");
     expect(activeItem("/admin/settings")?.item.label).toBe("General");
   });
 
@@ -19,11 +19,11 @@ describe("admin nav", () => {
     expect(crumbFor("/admin/crawlers/sources")).toEqual({ group: "Crawlers", page: "Sources" });
   });
 
-  it("has eight groups with unique links", () => {
-    expect(ADMIN_NAV).toHaveLength(8);
+  it("has nine groups with unique links", () => {
+    expect(ADMIN_NAV).toHaveLength(9);
     const hrefs = ADMIN_NAV.flatMap((g) => g.items.map((i) => i.href));
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(23);
+    expect(hrefs).toHaveLength(22);
   });
 
   it("shows only the modules a person may view", () => {

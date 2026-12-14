@@ -22,6 +22,13 @@ const nextConfig: NextConfig = {
   // sharp loads libvips from @img/* at runtime; file tracing misses the .so, so serverless
   // bundles (Vercel) must include it explicitly.
   outputFileTracingIncludes: { "*": ["node_modules/@img/sharp-linux-x64/**", "node_modules/@img/sharp-libvips-linux-x64/**"] },
+  // Accounts and Team became one Users screen
+  async redirects() {
+    return [
+      { source: "/admin/customers/accounts", destination: "/admin/users", permanent: true },
+      { source: "/admin/settings/team", destination: "/admin/users?filter=staff", permanent: true },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

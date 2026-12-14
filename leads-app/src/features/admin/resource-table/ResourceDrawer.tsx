@@ -28,8 +28,9 @@ const blank = (fields: Field[], options: Record<string, Option[]>) =>
 
 /** Add / edit form built from the config's fields. The server validates with the same schema. */
 export function ResourceDrawer({ config, row, options, onSave, onSaved, onError, onArchive, disabled, onClose }: Props) {
-  const fields = (config.fields ?? []).filter((f) => !(row && f.createOnly));
-  const [values, setValues] = useState<Record<string, string>>(() => ({ ...blank(fields, options), ...(row?.values ?? {}) }));
+  const all = (config.fields ?? []).filter((f) => !(row && f.createOnly));
+  const [values, setValues] = useState<Record<string, string>>(() => ({ ...blank(all, options), ...(row?.values ?? {}) }));
+  const fields = all.filter((f) => !f.when || f.when.in.includes(values[f.when.key] ?? ""));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
   const title = row ? `Edit ${config.noun}` : (config.addLabel ?? `Add ${config.noun}`);
@@ -92,6 +93,7 @@ export function ResourceDrawer({ config, row, options, onSave, onSaved, onError,
           const common = { id, "aria-invalid": err ? true : undefined, "aria-describedby": err ? `${id}-e` : f.hint ? `${id}-h` : undefined };
           return (
             <div key={f.key} className="fld">
+              {f.section && <h3 className="fsec">{f.section}</h3>}
               <label htmlFor={id}>{f.label}</label>
               {f.kind === "textarea" ? (
                 <textarea {...common} className={cx("ta", err && "bad")} value={values[f.key] ?? ""} onChange={(e) => set(e.target.value)} rows={5} />

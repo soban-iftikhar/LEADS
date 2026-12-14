@@ -5,8 +5,6 @@ import { route } from "@/server/http/route";
 import { cellText, csvLine } from "@/lib/admin/csv";
 import { EXPORT_BATCH } from "@/lib/admin/constants";
 import { parseListParams, type ListFn, type ResourceConfig } from "@/lib/admin/resource";
-import { accountsConfig } from "@/features/admin/accounts/config";
-import { getAccounts } from "@/features/admin/accounts/queries";
 import { activityConfig } from "@/features/admin/activity/config";
 import { getActivity } from "@/features/admin/activity/queries";
 import { apiKeysConfig } from "@/features/admin/api-keys/config";
@@ -31,8 +29,8 @@ import { listingsConfig } from "@/features/admin/listings/config";
 import { getListings } from "@/features/admin/listings/queries";
 import { reviewConfig } from "@/features/admin/review-queue/config";
 import { getReviewQueue } from "@/features/admin/review-queue/queries";
-import { teamConfig } from "@/features/admin/team/config";
-import { getTeam } from "@/features/admin/team/queries";
+import { usersConfig } from "@/features/admin/users/config";
+import { getUsers } from "@/features/admin/users/queries";
 import { templatesConfig } from "@/features/admin/templates/config";
 import { getTemplates } from "@/features/admin/templates/queries";
 import { sourcesConfig } from "@/features/admin/sources/config";
@@ -54,14 +52,13 @@ const EXPORTS: Record<string, { config: ResourceConfig; perm: Permission; list: 
   contacts: { config: contactsConfig, perm: "prospects:export", list: getContacts },
   leads: { config: leadsConfig, perm: "leads:export", list: getLeads },
   reports: { config: reportsConfig, perm: "reports:viewAll", list: getReports },
-  accounts: { config: accountsConfig, perm: "users:export", list: getAccounts },
   orders: { config: ordersConfig, perm: "packages:export", list: getOrders },
   payments: { config: paymentsConfig, perm: "packages:export", list: getPayments },
   sources: { config: sourcesConfig, perm: "crawl:view", list: getSources },
   schedules: { config: schedulesConfig, perm: "crawl:view", list: getSchedules },
   packages: { config: packagesConfig, perm: "settings:view", list: getPackages },
   keys: { config: apiKeysConfig, perm: "settings:view", list: getApiKeys },
-  team: { config: teamConfig, perm: "users:export", list: (p, take) => getTeam(p, "", take) },
+  users: { config: usersConfig, perm: "users:export", list: (p, take) => getUsers(p, undefined, take) },
   activity: { config: activityConfig, perm: "audit:export", list: getActivity },
 };
 

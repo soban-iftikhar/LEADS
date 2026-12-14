@@ -81,6 +81,7 @@ async function account(email: string, fullName: string, kind: "OWNER" | "AGENCY"
     passwordHash,
     kind,
     status: "ACTIVE" as const,
+    approvedAt: kind === "AGENCY" ? new Date() : null,
     emailVerifiedAt: new Date(),
     ...phone(phoneN),
     phoneVerifiedAt: new Date(),

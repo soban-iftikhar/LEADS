@@ -39,10 +39,11 @@ export type AuditAction =
   | "apikey.replaced"
   | "apikey.updated"
   | "apikey.tested"
-  | "team.invited"
-  | "team.updated"
-  | "team.deactivated"
-  | "team.reactivated"
+  | "user.created"
+  | "user.updated"
+  | "user.approved"
+  | "user.rejected"
+  | "user.permissions"
   | "error.fixed";
 
 export async function audit(

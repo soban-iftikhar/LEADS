@@ -37,7 +37,7 @@ export async function OverviewBody({ regionId, range, cityLabel }: { regionId: s
         items={[
           { label: "Leads delivered", value: formatNumber(o.delivered), delta: { text: onTarget ? "on target" : "below target", down: !onTarget }, sub: `target ${formatNumber(o.target)}`, icon: "tray", href: "/admin/leads" },
           { label: "Revenue", value: formatPkr(o.revenue), delta: o.revenueChange === null ? undefined : { text: formatPercent(o.revenueChange, { signed: true, decimals: 0 }), down: o.revenueChange < 0 }, sub: "vs previous period", icon: "cash", href: "/admin/customers/payments" },
-          { label: "Active customers", value: formatNumber(o.customers.active), delta: { text: `+${o.customers.joined}` }, sub: "joined this period", icon: "people", href: "/admin/customers/accounts" },
+          { label: "Active customers", value: formatNumber(o.customers.active), delta: { text: `+${o.customers.joined}` }, sub: "joined this period", icon: "people", href: "/admin/users" },
           {
             label: "Crawler health",
             value: `${o.crawlers.running} / ${o.crawlers.total}`,
@@ -50,10 +50,10 @@ export async function OverviewBody({ regionId, range, cityLabel }: { regionId: s
       />
       <MoreNumbers
         stats={[
-          { label: "Customers", value: o.more.customers, sub: "all accounts", href: "/admin/customers/accounts" },
-          { label: "Agencies", value: o.more.agencies, sub: "buy for many listings", href: "/admin/customers/accounts?filter=agency" },
-          { label: "Owners", value: o.more.owners, sub: "sell their own home", href: "/admin/customers/accounts?filter=owner" },
-          { label: "Suspended", value: o.more.suspended, sub: "accounts on hold", href: "/admin/customers/accounts?tab=suspended" },
+          { label: "Customers", value: o.more.customers, sub: "all accounts", href: "/admin/users" },
+          { label: "Agencies", value: o.more.agencies, sub: "buy for many listings", href: "/admin/users?filter=agency" },
+          { label: "Owners", value: o.more.owners, sub: "sell their own home", href: "/admin/users?filter=owner" },
+          { label: "Suspended", value: o.more.suspended, sub: "accounts on hold", href: "/admin/users?tab=disabled" },
           { label: "Live listings", value: o.more.live, sub: "getting leads now", href: "/admin/listings?tab=live" },
           { label: "Waiting review", value: o.more.waiting, sub: "new listings", href: "/admin/listings/review" },
           { label: "Properties found", value: o.more.found, sub: "scraped from portals", href: "/admin/properties/selection" },

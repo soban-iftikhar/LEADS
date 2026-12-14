@@ -228,6 +228,7 @@ model User {
   passwordChangedAt DateTime?           @map("password_changed_at") @db.Timestamptz(6) // sessions created before this are invalid
   termsAcceptedAt   DateTime?           @map("terms_accepted_at") @db.Timestamptz(6)
   termsVersion      String?             @map("terms_version")
+  approvedAt        DateTime?           @map("approved_at") @db.Timestamptz(6) // agents and agencies: when staff let them in (DR-48)
   suspendedAt       DateTime?           @map("suspended_at") @db.Timestamptz(6)
   suspendedReason   String?             @map("suspended_reason") // admins only
   deletedAt         DateTime?           @map("deleted_at") @db.Timestamptz(6) // PII anonymised on delete

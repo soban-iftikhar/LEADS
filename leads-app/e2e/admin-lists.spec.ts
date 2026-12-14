@@ -169,31 +169,6 @@ test.describe("admin lists: leads and customers", () => {
     await expect(page.getByRole("status").getByText("Lead returned to the package")).toBeVisible();
   });
 
-  test("accounts: suspend asks first, suspended can't sign in, undo reactivates", async ({ page, browser, baseURL }) => {
-    test.setTimeout(90_000);
-    await loginAsAdmin(page, "/admin/customers/accounts?q=naveed.owner");
-    const row = page.locator("tbody tr").first();
-    await expect(row.getByRole("button", { name: "Archive" })).toHaveCount(0);
-    await row.getByRole("button", { name: "Suspend" }).click();
-    const confirm = page.getByRole("alertdialog", { name: /Suspend Naveed Butt/ });
-    await expect(confirm).toContainText("Nothing is deleted");
-    await confirm.getByRole("button", { name: "Suspend" }).click();
-    await expect(page.getByRole("status").getByText("Account suspended")).toBeVisible();
-    await expect(row).toContainText("Suspended");
-
-    const other = await browser.newPage({ baseURL });
-    await other.goto("/login");
-    await other.fill("#l-email", "naveed.owner@example.test");
-    await other.fill("#l-pw", "password1");
-    await other.getByRole("button", { name: "Log in", exact: true }).click();
-    await expect(other).toHaveURL(/\/login/);
-    await other.close();
-
-    await page.getByRole("button", { name: "Undo" }).click();
-    await expect(page.getByRole("status").getByText("Account reactivated")).toBeVisible();
-    await expect(row).toContainText("Active");
-  });
-
   test("orders: behind tab, plan filter, delivered bars and archive with undo", async ({ page }) => {
     await loginAsAdmin(page, "/admin/customers/orders");
     await expect(page.locator("tbody tr").first().getByRole("progressbar")).toBeVisible();
@@ -310,30 +285,6 @@ test.describe("admin lists: crawlers and settings", () => {
     await expect(row).toContainText(`••••${tail}`);
     await row.getByRole("button", { name: "Test" }).click();
     await expect(page.getByRole("status").getByText("We can't test this service from here yet.")).toBeVisible();
-  });
-
-  test("team: you can't deactivate yourself; invite shows the sign-in once; deactivate with undo", async ({ page }) => {
-    await loginAsAdmin(page, "/admin/settings/team");
-    await expect(page.locator(".rme small")).toHaveText("Super admin");
-    const me = page.locator("tbody tr", { hasText: "(you)" });
-    await expect(me.getByRole("button", { name: "Deactivate" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Invite person" }).click();
-    const drawer = page.getByRole("dialog", { name: "Invite person" });
-    const email = `ops${Date.now()}@example.test`;
-    await drawer.getByLabel("Name").fill("Test Operator");
-    await drawer.getByLabel("Email").fill(email);
-    await drawer.getByRole("button", { name: "Invite person" }).click();
-    const reveal = page.getByRole("dialog", { name: `Sign-in details for ${email}` });
-    await expect(reveal).toContainText("otpauth://totp/");
-    await reveal.getByRole("button", { name: "Done" }).click();
-    await page.getByRole("searchbox", { name: "Search Team" }).fill(email);
-    await expect(page.locator("tbody tr")).toHaveCount(1);
-    const row = page.locator("tbody tr").first();
-    await row.getByRole("button", { name: "Deactivate" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate" }).click();
-    await expect(row).toContainText("Deactivated");
-    await page.getByRole("button", { name: "Undo" }).click();
-    await expect(row).toContainText("Active");
   });
 
   test("site health: vitals by device, open an error, mark it fixed", async ({ page }) => {

@@ -35,6 +35,8 @@ type Props = {
   options?: Record<string, Option[]>;
   rowAction?: RowActionFn;
   save?: SaveAction;
+  /** A screen's own buttons at the start of each row's actions. */
+  rowExtras?: (row: Row) => ReactNode;
 };
 
 type Confirm = { title: string; text: string; label: string; run: () => void };
@@ -43,7 +45,7 @@ const ARCHIVE_TEXT = "It's hidden from lists but kept in the database. You can r
 const OFFLINE = "You're offline. Changes are paused until you're back.";
 
 /** The list engine: every admin list screen is this component with a config and a query. */
-export function ResourceTable({ config, result, params, kpis, options = {}, rowAction, save }: Props) {
+export function ResourceTable({ config, result, params, kpis, options = {}, rowAction, save, rowExtras }: Props) {
   const toast = useToast();
   const online = useOnline();
   const { pending, set, hrefFor } = useTableParams(params);
@@ -118,9 +120,11 @@ export function ResourceTable({ config, result, params, kpis, options = {}, rowA
         sub={config.sub}
         actions={
           <>
-            <Button size="sm" icon="download" href={exportHref} download>
-              Export
-            </Button>
+            {config.canExport !== false && (
+              <Button size="sm" icon="download" href={exportHref} download>
+                Export
+              </Button>
+            )}
             {config.addLabel && save && writable && (
               <Button variant="primary" icon="plus" onClick={() => (offline ? toast(OFFLINE) : setDrawer({ row: null }))}>
                 {config.addLabel}
@@ -177,6 +181,7 @@ export function ResourceTable({ config, result, params, kpis, options = {}, rowA
                   {writable && (
                     <td>
                       <div className="acts">
+                        {rowExtras?.(row)}
                         {row.action && !row.archived && rowAction && (
                           <button className="btn xs" type="button" onClick={() => onRowAction(row)} aria-disabled={!!offline || undefined} title={offline}>
                             {row.action.label}

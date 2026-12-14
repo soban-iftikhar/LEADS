@@ -59,6 +59,7 @@ One Next.js app serves three sites; `proxy.ts` picks the site from the Host head
 | 24 | `/property/[slug]` | buyer side | — | public | **Reserved** (buyer catalog, not in this handoff). Our WhatsApp messages link here. |
 | 25 | `/f/[token]` | buyer side | — | public | **Reserved** buyer interest / prospect form (`FormLink`, raw token in URL). Not in this handoff. |
 | 26 | `/admin/*` | `app/(panel)/panel/(admin)/admin/` | admin screens | staff + module permission | Each page calls `requireStaffPage("<module>:<action>", path)`: signed out → `/login`, before the second step → `/admin/login`, missing the permission → panel `/`. Lists of other people's rows need `viewAll`. |
+| 26a | `/admin/users` | `app/(panel)/panel/(admin)/admin/users/page.tsx` | — | `users:view` | Every panel account except the super admin. Tabs All / Waiting / Active / Disabled, filter by type. View or Review (approve, reject), Permissions, Email, Edit, Disable. Replaces `/admin/customers/accounts` and `/admin/settings/team`, which redirect here. |
 
 Rows 3–23 live on the panel host, under `app/(panel)/panel/`: `(auth)` has the auth header (logo, "Back to site", lamp), `(app)` has the left rail + slim header + page transition + mobile tab bar + Ghar, `(admin)` the staff console. The seller pages (rows 1–2) are in `app/(sell)/sell/` with the marketing header/footer.
 

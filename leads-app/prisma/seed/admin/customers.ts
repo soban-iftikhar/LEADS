@@ -18,7 +18,7 @@ export async function seedCustomers(ctx: SeedContext) {
     const kind = c.kind === "AGENCY" ? ("AGENCY" as const) : ("OWNER" as const);
     const profile = { displayName: c.displayName, contactPerson: kind === "AGENCY" ? c.name : null, areas: [], propertyTypes: [], regionId: region.id };
     const rows = permissionRows(defaultGrants(kind));
-    const base = { fullName: c.name, passwordHash, kind, status: "ACTIVE" as const, suspendedAt: null, emailVerifiedAt: new Date(), termsAcceptedAt: new Date(), termsVersion: "2026-11" };
+    const base = { fullName: c.name, passwordHash, kind, status: "ACTIVE" as const, suspendedAt: null, approvedAt: kind === "AGENCY" ? new Date() : null, emailVerifiedAt: new Date(), termsAcceptedAt: new Date(), termsVersion: "2026-11" };
     const user = await prisma.user.upsert({
       where: { email: c.email },
       create: { email: c.email, ...base, customer: { create: profile }, permissions: { create: rows } },

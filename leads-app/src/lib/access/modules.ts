@@ -84,6 +84,10 @@ export const PANEL_KINDS = ["STAFF", "OWNER", "AGENT", "AGENCY"] as const;
 export type PanelKind = (typeof PANEL_KINDS)[number];
 export const isCustomerKind = (k: PanelKind): boolean => k !== "STAFF";
 
+/**
+ * What owners, agents and agencies start with, and also the most they can ever hold: approving a
+ * listing, confirming a payment or seeing other people's rows is staff work, whatever is saved.
+ */
 const CUSTOMER_DEFAULTS: Grants = {
   overview: ["view"],
   listings: ["view", "create", "update"],
@@ -104,6 +108,11 @@ export function defaultGrants(kind: PanelKind): Grants {
   return isCustomerKind(kind) ? CUSTOMER_DEFAULTS : STAFF_DEFAULTS;
 }
 
+/** The actions of a module that an account of `kind` may be given (none = the module isn't for them). */
+export function allowedActions(kind: PanelKind, m: Module): readonly Action[] {
+  return isCustomerKind(kind) ? (CUSTOMER_DEFAULTS[m] ?? []) : MODULES[m].actions;
+}
+
 /** Every grant there is: what the hidden super admin holds. */
 export const ALL_GRANTS: Grants = Object.fromEntries(MODULE_KEYS.map((m) => [m, MODULES[m].actions]));
 
@@ -111,18 +120,31 @@ export const ALL_GRANTS: Grants = Object.fromEntries(MODULE_KEYS.map((m) => [m, 
  * The grants a user can really hold, whatever was saved:
  * - unknown modules and actions a module doesn't have are dropped
  * - `view` is added wherever another action is on (you can't edit a screen you can't open)
- * - owners, agents and agencies lose staff-only modules and `viewAll` (the server cap, DR-47)
+ * - owners, agents and agencies keep only what `allowedActions` gives them (the server cap, DR-47)
  */
 export function normalizeGrants(kind: PanelKind, input: Readonly<Record<string, readonly string[]>>): Grants {
   const out: Grants = {};
   for (const m of MODULE_KEYS) {
     const raw = input[m];
     if (!raw?.length) continue;
-    if (isCustomerKind(kind) && !MODULES[m].ownable) continue;
-    const set = new Set(raw.filter((a): a is Action => hasAction(m, a as Action)));
-    if (isCustomerKind(kind)) set.delete("viewAll");
+    const allowed = allowedActions(kind, m);
+    const set = new Set(allowed.filter((a) => raw.includes(a)));
     if (set.size) set.add("view");
-    const actions = MODULES[m].actions.filter((a) => set.has(a));
+    const actions = allowed.filter((a) => set.has(a));
+    if (actions.length) out[m] = actions;
+  }
+  return out;
+}
+
+/**
+ * What `before` becomes when someone holding `actor` saves `next`: only actions the actor holds
+ * themselves can be switched on or off, the rest stay as they were. So nobody can hand out more
+ * access than they have. The super admin holds everything, so nothing is left out for them.
+ */
+export function applyGrants(actor: Grants, before: Grants, next: Grants): Grants {
+  const out: Grants = {};
+  for (const m of MODULE_KEYS) {
+    const actions = MODULES[m].actions.filter((a) => can(can(actor, m, a) ? next : before, m, a));
     if (actions.length) out[m] = actions;
   }
   return out;

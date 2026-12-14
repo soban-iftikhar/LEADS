@@ -1,0 +1,19 @@
+/* Users: details and permissions dialogs */
+.adm .u-wait{margin:0;color:var(--ink-3)}
+.adm .u-lead{margin:0 0 8px;font-size:14px;color:var(--ink-3)}
+.adm .u-facts{display:grid;gap:14px;margin:0}
+.adm .u-facts>div{display:grid;grid-template-columns:140px 1fr;gap:16px}
+.adm .u-facts dt{font-size:13.5px;color:var(--ink-3)}
+.adm .u-facts dd{margin:0;font-size:14.5px;font-weight:550;overflow-wrap:anywhere}
+.adm .u-note{margin:18px 0 0;padding-top:16px;border-top:1px solid var(--line);font-size:14px;color:var(--ink-3)}
+.adm .u-group{margin-top:20px}
+.adm .u-group h3{margin:0 0 4px;font-size:12.5px;font-weight:600;color:var(--ink-3)}
+.adm .u-mod{padding:14px 0;border-bottom:1px solid var(--line)}
+.adm .u-mod-h{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.adm .u-mod-h b{display:block;font-size:14.5px;font-weight:600}
+.adm .u-mod-h small{display:block;margin-top:2px;font-size:13px;color:var(--ink-3)}
+.adm .u-mod-h .tog:disabled{opacity:.45;cursor:not-allowed}
+.adm .u-acts{display:flex;flex-wrap:wrap;gap:10px 20px;margin-top:12px}
+.adm .u-acts label{display:inline-flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.adm .u-acts label:has(:disabled){opacity:.5;cursor:not-allowed}
+@media (max-width:560px){.adm .u-facts>div{grid-template-columns:1fr;gap:2px}}

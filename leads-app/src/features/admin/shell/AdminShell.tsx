@@ -26,7 +26,7 @@ export function AdminShell({ admin, badges, nav, children }: Props) {
   const [askLogout, setAskLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const online = useOnline();
-  const waiting = badges.review + badges.replies + badges.reports;
+  const waiting = badges.review + badges.replies + badges.reports + badges.approvals;
 
   // the mobile drawer closes on every navigation and on Esc
   const [menuPath, setMenuPath] = useState(path);

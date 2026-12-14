@@ -74,3 +74,12 @@ export async function sendAccountLockedEmail(to: string, name: string, until: st
   const html = layout("Too many login tries", `${p(`Hi ${esc(name)}, someone typed the wrong password for your account too many times. Logging in is paused until ${esc(until)}.`)}${p("If this wasn't you, consider changing your password.")}`);
   await send(to, "LEADS login paused", html, `Too many wrong passwords. Logging in is paused until ${until}.`);
 }
+
+export async function sendAccountApprovedEmail(to: string, name: string, url: string) {
+  const html = layout(
+    "Your account is approved",
+    `${p(`Hi ${esc(name)}, we checked your details and your LEADS account is ready. You can list properties and buy leads now.`)}
+     <p style="margin:0 0 16px"><a href="${esc(url)}" style="display:inline-block;background:${YELLOW};color:${INK};padding:13px 22px;border-radius:4px;text-decoration:none;font-weight:700">Open LEADS</a></p>`,
+  );
+  await send(to, "Your LEADS account is approved", html, `Your LEADS account is approved. Open it here: ${url}`);
+}

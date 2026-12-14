@@ -2,7 +2,7 @@ import type { IconName } from "@/components/ui/icons";
 import { can, parsePermission, type Grants, type Permission } from "@/lib/access/modules";
 
 /** Counters shown on sub-menu items, from one query (getAdminBadges). */
-export type BadgeKey = "review" | "replies" | "reports";
+export type BadgeKey = "review" | "replies" | "reports" | "approvals";
 export type AdminBadges = Record<BadgeKey, number>;
 
 /** `perm`: what the page checks first (requireStaffPage), so the menu never shows a screen that bounces (DR-47). */
@@ -25,10 +25,17 @@ export const ADMIN_NAV: NavGroup[] = [
   },
   { label: "Leads", icon: "tray", items: [{ href: "/admin/leads", perm: "leads:viewAll", label: "All leads" }, { href: "/admin/leads/reports", perm: "reports:viewAll", label: "Reports", badge: "reports" }] },
   {
-    label: "Customers",
+    label: "Users",
     icon: "users",
     items: [
-      { href: "/admin/customers/accounts", perm: "users:view", label: "Accounts" },
+      { href: "/admin/users", perm: "users:view", label: "Users", badge: "approvals" },
+      { href: "/admin/settings/activity", perm: "audit:view", label: "Activity log" },
+    ],
+  },
+  {
+    label: "Customers",
+    icon: "cash",
+    items: [
       { href: "/admin/customers/orders", perm: "packages:viewAll", label: "Orders" },
       { href: "/admin/customers/payments", perm: "packages:viewAll", label: "Payments" },
     ],
@@ -41,9 +48,7 @@ export const ADMIN_NAV: NavGroup[] = [
       { href: "/admin/settings", perm: "settings:view", label: "General" },
       { href: "/admin/settings/packages", perm: "settings:view", label: "Packages" },
       { href: "/admin/settings/keys", perm: "settings:view", label: "API keys" },
-      { href: "/admin/settings/team", perm: "users:view", label: "Team" },
       { href: "/admin/settings/health", perm: "settings:view", label: "Site health" },
-      { href: "/admin/settings/activity", perm: "audit:view", label: "Activity log" },
     ],
   },
 ];

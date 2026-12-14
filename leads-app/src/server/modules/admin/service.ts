@@ -121,15 +121,21 @@ export async function listUsers(q: { q?: string; kind?: UserKind; status?: UserS
   return { items: page, nextCursor: rows.length > PAGE ? page[page.length - 1].id : null };
 }
 
+/**
+ * Disable or enable an account. An agent or agency nobody approved yet goes back to waiting for
+ * approval when enabled, so this can never skip the approval (DR-48).
+ */
 export async function setSuspended(actor: Actor, userId: string, suspend: boolean, reason?: string) {
   if (userId === actor.id) throw forbidden("You can't suspend your own account.");
   const u = await prisma.user.findUnique({ where: { id: userId }, include: { customer: { select: { displayName: true } } } });
   if (!u || u.status === "DELETED" || u.isSuperAdmin) throw notFound("We couldn't find that user.");
   if (suspend === (u.status === "SUSPENDED")) throw conflict(suspend ? "This account is already suspended." : "This account isn't suspended.");
+  const enabled = (u.kind === "AGENT" || u.kind === "AGENCY") && !u.approvedAt ? ("PENDING_APPROVAL" as const) : ("ACTIVE" as const);
+  const status = suspend ? ("SUSPENDED" as const) : enabled;
   await prisma.$transaction(async (tx) => {
-    await tx.user.update({ where: { id: u.id }, data: suspend ? { status: "SUSPENDED", suspendedAt: new Date(), suspendedReason: reason ?? null } : { status: "ACTIVE", suspendedAt: null, suspendedReason: null } });
-    await audit(tx, { actorId: actor.id, action: suspend ? "user.suspended" : "user.unsuspended", entity: "user", entityId: u.id, before: { status: u.status }, after: { status: suspend ? "SUSPENDED" : "ACTIVE" }, summary: `${suspend ? "Suspended" : "Reactivated"} ${u.customer?.displayName ?? u.fullName}`, ip: actor.ip });
+    await tx.user.update({ where: { id: u.id }, data: suspend ? { status: "SUSPENDED", suspendedAt: new Date(), suspendedReason: reason ?? null } : { status: enabled, suspendedAt: null, suspendedReason: null, deactivatedAt: null } });
+    await audit(tx, { actorId: actor.id, action: suspend ? "user.suspended" : "user.unsuspended", entity: "user", entityId: u.id, before: { status: u.status }, after: { status }, summary: `${suspend ? "Disabled" : "Enabled"} ${u.customer?.displayName ?? u.fullName}`, ip: actor.ip });
   });
   if (suspend) await revokeAllSessions(u.id, "suspended");
-  return { status: suspend ? "SUSPENDED" : "ACTIVE" };
+  return { status };
 }

@@ -40,6 +40,10 @@ export type Field = {
   /** Only shown when adding (e.g. a phone number that can't change later). */
   createOnly?: boolean;
   required?: boolean;
+  /** Only shown while another field has one of these values (e.g. agency details for agencies). */
+  when?: { key: string; in: string[] };
+  /** Heading above this field, to start a new part of the form. */
+  section?: string;
 };
 
 export type RowAction = {
@@ -64,6 +68,8 @@ export type ResourceConfig = {
   addLabel?: string;
   canEdit?: boolean;
   canArchive?: boolean;
+  /** false hides the Export button (people without the export permission). */
+  canExport?: boolean;
   rowAction?: RowAction;
   /** Activity log: no checkboxes, no actions. */
   readOnly?: boolean;
@@ -76,6 +82,8 @@ export type Row = {
   archived?: boolean;
   /** This row's action button (label depends on its state), or none. */
   action?: { label: string; confirm?: { title: string; text: string; label: string } } | null;
+  /** Plain facts a screen's own row buttons need (status, email…). */
+  meta?: Record<string, string>;
   /** Current values for the edit drawer, keyed by field. */
   values?: Record<string, string>;
 };

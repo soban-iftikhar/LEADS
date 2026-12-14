@@ -187,6 +187,7 @@ async function seller(i: number) {
     passwordHash,
     kind: s.kind,
     status: "ACTIVE" as const,
+    approvedAt: s.kind === "AGENCY" ? new Date() : null,
     emailVerifiedAt: new Date(),
     phoneHash: hashPhone(phone, PEPPER!),
     phoneEnc: encryptPhone(phone, KEY!),
