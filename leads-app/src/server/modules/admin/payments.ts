@@ -1,12 +1,17 @@
 import "server-only";
 import type { PaymentStatus, Prisma } from "@prisma/client";
-import { pageWindow, type ListParams, type ListResult, type PillTone, type Row } from "@/lib/admin/resource";
-import { formatDate } from "@/lib/format";
+import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type Row, type StatSet } from "@/lib/admin/resource";
+import { formatDay, formatPkr } from "@/lib/format";
+import { byLabel } from "@/lib/options";
 import { orderFor } from "@/lib/sort";
 import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
+import { conflict, notFound } from "@/server/http/errors";
+import { audit } from "@/server/modules/audit/service";
+import { days, filterWhere, has, range, refSearch, when, type FilterMap } from "./filters";
 import { confirmPaymentAsAdmin } from "./service";
 import type { AdminActor } from "./guard";
+import { CUSTOMER, customerHas, customerName, startOfMonth, tabCounts } from "./lists";
 
 /** Payments (ADMIN_BUILD 6.7): money in. Bank transfers are confirmed here by hand. */
 
@@ -19,92 +24,138 @@ const STATUS: Record<PaymentStatus, { label: string; tone: PillTone }> = {
 const METHOD: Record<string, string> = { BANK_TRANSFER: "Bank transfer", JAZZCASH: "JazzCash", EASYPAISA: "Easypaisa", CARD: "Card" };
 const TABS: Record<string, PaymentStatus> = { paid: "SUCCEEDED", pending: "PENDING", failed: "FAILED", refunded: "REFUNDED" };
 
+const FILTERS: FilterMap<Prisma.PaymentWhereInput> = {
+  method: (v) => ({ provider: v }),
+  plan: (v) => (/^[0-9a-f-]{36}$/i.test(v) ? { order: { packagePlanId: v } } : null),
+  amount: (v) => when(range(v), (amountPkr) => ({ amountPkr })),
+  date: (v) => when(days(v), (createdAt) => ({ createdAt })),
+};
+
 const where = (p: ListParams, tab = p.tab): Prisma.PaymentWhereInput => ({
-  ...archiveScope(tab),
-  ...(TABS[tab] ? { status: TABS[tab] } : {}),
-  ...(p.filter !== "all" ? { provider: p.filter.toUpperCase() } : {}),
-  ...(p.q
-    ? {
-        OR: [
-          { providerRef: { contains: p.q, mode: "insensitive" } },
-          { order: { customer: { customer: { displayName: { contains: p.q, mode: "insensitive" } } } } },
-          { order: { listing: { title: { contains: p.q, mode: "insensitive" } } } },
-        ],
-      }
-    : {}),
+  AND: [
+    archiveScope(tab),
+    TABS[tab] ? { status: TABS[tab] } : {},
+    ...filterWhere(p, FILTERS),
+    p.q ? { OR: [{ providerRef: has(p.q) }, { order: { customer: customerHas(p.q) } }, { order: { listing: { title: has(p.q) } } }, ...refSearch(p.q)] } : {},
+  ],
 });
 
 const SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.PaymentOrderByWithRelationInput> = {
   customer: (d) => ({ order: { customer: { customer: { displayName: d } } } }),
+  plan: (d) => ({ order: { packagePlan: { name: d } } }),
   amount: (d) => ({ amountPkr: d }),
+  method: (d) => ({ provider: d }),
   date: (d) => ({ createdAt: d }),
+  status: (d) => ({ status: d }),
 };
 
 export async function listPayments(p: ListParams, take?: number): Promise<ListResult> {
-  const tabs = ["all", ...Object.keys(TABS), "archived"];
-  const [rows, total, ...counts] = await Promise.all([
+  const [rows, total, counts] = await Promise.all([
     prisma.payment.findMany({
       where: where(p),
       orderBy: orderFor(p.sort, SORTS, { createdAt: "desc" }, { id: "asc" }),
-      ...pageWindow(p.page, take),
+      ...pageWindow(p, take),
       select: {
         id: true,
+        orderId: true,
         provider: true,
         providerRef: true,
         amountPkr: true,
         status: true,
         createdAt: true,
         archivedAt: true,
-        order: { select: { status: true, packagePlan: { select: { name: true } }, listing: { select: { title: true } }, customer: { select: { email: true, customer: { select: { displayName: true } } } } } },
+        order: { select: { status: true, packagePlan: { select: { name: true } }, listing: { select: { title: true } }, customer: CUSTOMER } },
       },
     }),
     prisma.payment.count({ where: where(p) }),
-    ...tabs.map((t) => prisma.payment.count({ where: where(p, t) })),
+    tabCounts(["all", ...Object.keys(TABS), "archived"], (t) => prisma.payment.count({ where: where(p, t) })),
   ]);
   return {
     total,
-    counts: Object.fromEntries(tabs.map((t, i) => [t, counts[i]])),
+    counts,
     rows: rows.map(
       (r): Row => ({
         id: r.id,
-        archived: !!r.archivedAt,
+        deleted: !!r.archivedAt,
         cells: {
-          customer: { a: r.order.customer.customer?.displayName ?? r.order.customer.email, b: `${r.order.packagePlan.name} · ${r.order.listing.title}` },
+          id: shortRef("PY", r.id),
+          order: shortRef("OR", r.orderId),
+          customer: customerName(r.order.customer),
+          plan: r.order.packagePlan.name,
+          property: r.order.listing.title,
           amount: Number(r.amountPkr),
-          method: { label: METHOD[r.provider] ?? r.provider, tone: "neutral" },
-          date: formatDate(r.createdAt.toISOString()),
+          method: METHOD[r.provider] ?? r.provider,
+          reference: r.providerRef,
+          date: formatDay(r.createdAt),
           status: STATUS[r.status],
         },
         // a transfer we have to check in the bank statement before the package starts
         action:
           r.status === "PENDING" && r.order.status === "PENDING_PAYMENT"
-            ? { label: "Confirm", confirm: { title: "Confirm this payment?", text: `Only if the money is in the account${r.providerRef ? ` (reference ${r.providerRef})` : ""}. The package starts and the customer is told.`, label: "Confirm" } }
+            ? { confirm: { title: "Confirm this payment?", text: `Only if the money is in the account${r.providerRef ? ` (reference ${r.providerRef})` : ""}. The package starts and the customer is told.`, label: "Confirm" } }
             : null,
+        values: { reference: r.providerRef ?? "" },
       }),
     ),
   };
 }
 
-export async function paymentKpis() {
-  const [paid, pending, cashback] = await Promise.all([
-    prisma.payment.aggregate({ where: { ...notArchived(), status: "SUCCEEDED" }, _sum: { amountPkr: true } }),
-    prisma.payment.count({ where: { ...notArchived(), status: "PENDING" } }),
-    prisma.cashback.count({ where: { status: "PENDING" } }),
+export async function paymentStats(): Promise<StatSet> {
+  const live = notArchived();
+  const n = (status: PaymentStatus) => prisma.payment.count({ where: { ...live, status } });
+  const sum = async (w: Prisma.PaymentWhereInput) => formatPkr((await prisma.payment.aggregate({ where: { ...live, status: "SUCCEEDED", ...w }, _sum: { amountPkr: true } }))._sum.amountPkr ?? BigInt(0));
+  const [all, paid, pending, failed, refunded, collected, month, due, back] = await Promise.all([
+    prisma.payment.count({ where: live }),
+    n("SUCCEEDED"),
+    n("PENDING"),
+    n("FAILED"),
+    n("REFUNDED"),
+    sum({}),
+    sum({ createdAt: { gte: startOfMonth() } }),
+    prisma.cashback.aggregate({ where: { status: "PENDING" }, _sum: { amountPkr: true } }),
+    prisma.cashback.aggregate({ where: { status: "PAID" }, _sum: { amountPkr: true } }),
   ]);
-  return { collected: Number(paid._sum.amountPkr ?? 0), pending, cashback };
+  return {
+    total: { label: "Total payments", value: all, icon: "card" },
+    types: [
+      { label: "Paid", value: paid, icon: "check", tone: "ok" },
+      { label: "Pending", value: pending, icon: "clock", tone: "info" },
+      { label: "Failed", value: failed, icon: "alert", tone: "warn" },
+      { label: "Refunded", value: refunded, icon: "refresh" },
+    ],
+    ends: [
+      { label: "Collected", value: collected, icon: "cash", tone: "ok" },
+      { label: "Cashback due", value: formatPkr(due._sum.amountPkr ?? BigInt(0)), icon: "wallet", tone: "warn" },
+    ],
+    more: [
+      { label: "Collected this month", value: month, icon: "cal" },
+      { label: "Cashback paid", value: formatPkr(back._sum.amountPkr ?? BigInt(0)), icon: "wallet" },
+    ],
+  };
 }
 
 /** Methods present in the data, for the filter. */
 export async function methodOptions() {
-  const rows = await prisma.payment.findMany({ distinct: ["provider"], select: { provider: true }, orderBy: { provider: "asc" } });
-  return rows.map((r) => ({ value: r.provider.toLowerCase(), label: METHOD[r.provider] ?? r.provider }));
+  const rows = await prisma.payment.findMany({ distinct: ["provider"], select: { provider: true } });
+  return byLabel(rows.map((r) => ({ value: r.provider, label: METHOD[r.provider] ?? r.provider })));
 }
 
 export async function confirmPayments(actor: AdminActor, ids: string[]): Promise<number> {
-  let n = 0;
-  for (const id of ids) {
-    await confirmPaymentAsAdmin(actor, id);
-    n++;
-  }
-  return n;
+  for (const id of ids) await confirmPaymentAsAdmin(actor, id);
+  return ids.length;
 }
+
+/** The bank's reference is the only part of a payment staff type in. */
+export async function editPaymentReference(actor: AdminActor, id: string, reference: string): Promise<void> {
+  const ref = reference || null;
+  await prisma.$transaction(async (tx) => {
+    const before = await tx.payment.findUnique({ where: { id }, select: { providerRef: true } });
+    if (!before) throw notFound("We couldn't find that payment.");
+    if (ref && (await tx.payment.findFirst({ where: { providerRef: ref, id: { not: id } }, select: { id: true } }))) throw conflict("Another payment has this reference.", { reference: "Another payment has this reference." });
+    await tx.payment.update({ where: { id }, data: { providerRef: ref } });
+    await audit(tx, { actorId: actor.id, action: "payment.updated", entity: "payment", entityId: id, before, after: { providerRef: ref }, summary: "Changed a payment reference", ip: actor.ip });
+  });
+}
+
+/** For the numbers per filter. */
+export const countPayments = (p: ListParams) => prisma.payment.count({ where: where(p) });

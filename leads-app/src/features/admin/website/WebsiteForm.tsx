@@ -1,93 +1,173 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
-import { PageHeader } from "@/components/app/PageHeader";
+import { useEffect, useMemo, useState, useTransition, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
+import { FormHead, FormSection } from "@/features/admin/form-page/FormPage";
+import { sectionSchema, type SiteField, type SitePage } from "@/lib/site-content/fields";
+import { SITE, SITE_KEYS, type SitePageKey } from "@/lib/site-content/pages";
 import { siteUrl } from "@/lib/sites";
 import { saveWebsiteAction } from "./actions";
-import { NETWORKS, type WebsiteInput } from "./schema";
-import "../general/components/general.css";
+import { SiteFieldInput } from "./SiteFieldInput";
+import "./website.css";
 
-type Key = keyof WebsiteInput;
+type Values = Record<SitePageKey, Record<string, Record<string, unknown>>>;
+type Spot = { page: SitePageKey; section: string };
 
-const CONTACT: { key: Key; title: string; hint: string }[] = [
-  { key: "whatsapp", title: "WhatsApp", hint: "Opens a chat from the Contact page" },
-  { key: "phone", title: "Phone", hint: "For calls" },
-  { key: "email", title: "Email", hint: "Where buyers can write" },
-  { key: "office", title: "Office address", hint: "Shown as plain text" },
-  { key: "hours", title: "Office hours", hint: "For example: Mon to Sat, 10 am to 7 pm" },
-];
+const pageOf = (key: SitePageKey): SitePage => SITE[key];
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Contact details and social links of the buyer site. An empty box is not shown there. */
-export function WebsiteForm({ initial, mayEdit }: { initial: WebsiteInput; mayEdit: boolean }) {
+/** The fields in order, cut where a field starts a new group. */
+function groupsOf(fields: Record<string, SiteField>): { title?: string; items: [string, SiteField][] }[] {
+  const out: { title?: string; items: [string, SiteField][] }[] = [];
+  for (const [key, f] of Object.entries(fields)) {
+    if (f.group || !out.length) out.push({ title: f.group, items: [] });
+    out.at(-1)!.items.push([key, f]);
+  }
+  return out;
+}
+
+/**
+ * Website Settings: a tab per page of the site, a pill per section of that page, and every text
+ * of that section. Changes are kept while moving between tabs and saved together.
+ */
+export function WebsiteForm({ initial, start, mayEdit }: { initial: Values; start: Spot; mayEdit: boolean }) {
   const toast = useToast();
+  const [saved, setSaved] = useState(initial);
   const [v, setV] = useState(initial);
+  const [at, setAt] = useState(start);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [pending, start] = useTransition();
+  const [pending, run] = useTransition();
 
-  const submit = (e?: FormEvent) => {
-    e?.preventDefault();
-    if (!mayEdit) return;
-    start(async () => {
-      const r = await saveWebsiteAction(v);
-      setErrors(r.ok ? {} : (r.fieldErrors ?? {}));
+  const page = pageOf(at.page);
+  const section = page.sections[at.section]!;
+  const values = v[at.page][at.section]!;
+  const changed = useMemo(() => SITE_KEYS.flatMap((p) => Object.keys(SITE[p].sections).flatMap((s) => (same(v[p][s], saved[p][s]) ? [] : [{ page: p, section: s }]))), [v, saved]);
+  const isChanged = (p: SitePageKey, s?: string) => changed.some((c) => c.page === p && (!s || c.section === s));
+
+  const go = (to: Spot) => {
+    setAt(to);
+    window.history.replaceState(null, "", `?page=${to.page}&section=${to.section}`);
+  };
+  const set = (key: string, value: unknown) => {
+    setV((all) => ({ ...all, [at.page]: { ...all[at.page], [at.section]: { ...all[at.page][at.section], [key]: value } } }));
+    const path = `${at.page}.${at.section}.${key}`;
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== path && !k.startsWith(`${path}.`))));
+  };
+  const showErrors = (found: Record<string, string>) => {
+    setErrors(found);
+    const [p, s] = (Object.keys(found)[0] ?? "").split(".") as [SitePageKey, string];
+    if (SITE[p]) go({ page: p, section: s });
+  };
+
+  // leaving with unsaved changes asks first
+  const unsaved = changed.length > 0;
+  useEffect(() => {
+    if (!unsaved) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [unsaved]);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!mayEdit || pending || !unsaved) return;
+    const found: Record<string, string> = {};
+    for (const { page: p, section: s } of changed)
+      for (const i of sectionSchema(pageOf(p).sections[s]!).safeParse(v[p][s]).error?.issues ?? []) found[[p, s, ...i.path].join(".")] ??= i.message;
+    if (Object.keys(found).length) {
+      toast("Please check the highlighted fields.");
+      return showErrors(found);
+    }
+    const sent = v;
+    run(async () => {
+      const r = await saveWebsiteAction({ changes: changed.map((c) => ({ ...c, values: sent[c.page][c.section]! })) });
       toast(r.ok ? r.message : r.error);
+      if (r.ok) setSaved(sent);
+      else if (r.fieldErrors) showErrors(r.fieldErrors);
     });
   };
 
-  const row = (key: Key, title: string, hint?: string) => (
-    <div key={key} className="set">
-      <div>
-        <b id={`w-${key}`}>{title}</b>
-        {hint && <small>{hint}</small>}
-        {errors[key] && (
-          <span className="fmsg" role="alert">
-            <Icon name="alert" size={14} />
-            {errors[key]}
-          </span>
-        )}
-      </div>
-      <div className={cx("inp", errors[key] && "bad")} style={{ width: "min(360px, 100%)" }}>
-        <input aria-labelledby={`w-${key}`} value={v[key]} readOnly={!mayEdit} onChange={(e) => setV((s) => ({ ...s, [key]: e.target.value }))} />
-      </div>
-    </div>
-  );
+  const isOriginal = Object.entries(section.fields).every(([k, f]) => same(values[k], f.value));
+  const isOffice = at.page === "home" && at.section === "header";
+  const prefix = `${at.page}.${at.section}.`;
+  const errorsHere = Object.fromEntries(Object.entries(errors).flatMap(([k, m]) => (k.startsWith(prefix) ? [[k.slice(prefix.length), m]] : [])));
 
   return (
     <>
-      <PageHeader
-        title="Contact details"
-        sub="Shown on the buyer site. Leave a box empty to hide it."
+      <FormHead
+        title="Website Settings"
+        sub="Configure your website content"
         actions={
-          <>
-            <Button href={siteUrl("buyer", "/contact")} size="sm">
-              View page
-            </Button>
-            {mayEdit && (
-              <Button variant="primary" onClick={() => submit()} loading={pending}>
-                Save changes
-              </Button>
-            )}
-          </>
+          <Button href={siteUrl(page.site, page.path)} target="_blank" rel="noopener noreferrer" external size="sm" icon="eye">
+            View page
+          </Button>
         }
       />
-      <form onSubmit={submit} noValidate>
-        <section className="card">
-          <div className="ch">
-            <h2>Contact</h2>
+      <nav className="tabs ws-p" aria-label="Pages">
+        {SITE_KEYS.map((k) => (
+          <button key={k} type="button" className={cx(k === at.page && "on")} aria-current={k === at.page ? "true" : undefined} onClick={() => go({ page: k, section: Object.keys(SITE[k].sections)[0]! })}>
+            <Icon name={SITE[k].icon} size={16} />
+            {SITE[k].label}
+            {isChanged(k) && <i className="ws-dot" title="Not saved yet" />}
+          </button>
+        ))}
+      </nav>
+
+      <form className="card fp ws" noValidate onSubmit={submit}>
+        <nav className="ws-s" aria-label={`Sections of ${page.label}`}>
+          {Object.entries(page.sections).map(([k, s]) => (
+            <button key={k} type="button" className={cx(k === at.section && "on")} aria-current={k === at.section ? "true" : undefined} onClick={() => go({ page: at.page, section: k })}>
+              {s.label}
+              {isChanged(at.page, k) && <i className="ws-dot" title="Not saved yet" />}
+            </button>
+          ))}
+        </nav>
+
+        <fieldset key={`${at.page}.${at.section}`} disabled={!mayEdit} className="ws-f">
+          <div className="ws-t">
+            <div>
+              <h2>{section.title}</h2>
+              <p>{section.sub}</p>
+            </div>
+            {mayEdit && !isOriginal && !isOffice && (
+              <Button size="sm" variant="ghost" icon="refresh" onClick={() => Object.entries(section.fields).forEach(([k, f]) => set(k, f.value))}>
+                Back to original
+              </Button>
+            )}
           </div>
-          {CONTACT.map((f) => row(f.key, f.title, f.hint))}
-        </section>
-        <section className="card">
-          <div className="ch">
-            <h2>Social links</h2>
+          {groupsOf(section.fields).map((g, i) => {
+            const body = g.items.map(([k, f]) => <SiteFieldInput key={k} name={k} field={f} value={values[k]} errors={errorsHere} disabled={!mayEdit} onChange={(x) => set(k, x)} />);
+            return g.title ? (
+              <FormSection key={i} cols={3} title={g.title}>
+                {body}
+              </FormSection>
+            ) : (
+              <div key={i} className="fp-g three">
+                {body}
+              </div>
+            );
+          })}
+        </fieldset>
+
+        {mayEdit && (
+          <div className="fp-f">
+            <Button
+              disabled={!unsaved || pending}
+              onClick={() => {
+                setV(saved);
+                setErrors({});
+              }}
+            >
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" loading={pending} disabled={!unsaved}>
+              Save Changes
+            </Button>
           </div>
-          {NETWORKS.map((n) => row(n, n))}
-        </section>
-        <button type="submit" hidden />
+        )}
       </form>
     </>
   );

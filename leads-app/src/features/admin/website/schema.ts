@@ -1,23 +1,8 @@
 import { z } from "zod";
+import { SITE_KEYS } from "@/lib/site-content/pages";
 
-const line = (max: number) => z.string().trim().max(max, `At most ${max} characters`);
-const phoneLine = line(40).regex(/^(?:\+?[0-9][0-9 ()-]{6,})?$/, "Enter a valid phone number");
-const isLink = (v: string) => v === "" || (v.startsWith("https://") && URL.canParse(v));
-const link = z.string().trim().max(300, "At most 300 characters").refine(isLink, "Enter a full link that starts with https://");
-
-export const NETWORKS = ["Facebook", "Instagram", "LinkedIn", "TikTok", "X", "YouTube"] as const;
-
+/** Sections that changed. Their values are checked against the section's own fields in the service. */
 export const websiteSchema = z.object({
-  whatsapp: phoneLine,
-  phone: phoneLine,
-  email: z.string().trim().max(120, "At most 120 characters").refine((v) => v === "" || z.email().safeParse(v).success, "Enter a valid email"),
-  office: line(200),
-  hours: line(80),
-  Facebook: link,
-  Instagram: link,
-  LinkedIn: link,
-  TikTok: link,
-  X: link,
-  YouTube: link,
+  changes: z.array(z.object({ page: z.enum(SITE_KEYS), section: z.string().max(40), values: z.record(z.string(), z.unknown()) })).min(1, "Nothing changed").max(80),
 });
-export type WebsiteInput = z.infer<typeof websiteSchema>;
+export type WebsiteChanges = z.infer<typeof websiteSchema>["changes"];

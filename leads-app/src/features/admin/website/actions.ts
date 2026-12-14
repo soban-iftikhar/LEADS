@@ -2,12 +2,13 @@
 
 import { done } from "@/lib/admin/action-result";
 import { adminAction } from "@/server/modules/admin/action";
-import { refreshAdminViews } from "@/server/modules/admin/refresh";
-import { saveWebsiteDetails } from "@/server/modules/admin/website";
+import { refreshAdminViews, refreshWebsite } from "@/server/modules/admin/refresh";
+import { saveWebsite } from "@/server/modules/admin/website";
 import { websiteSchema } from "./schema";
 
-export const saveWebsiteAction = adminAction(websiteSchema, "website:update", async (input, actor) => {
-  const n = await saveWebsiteDetails(actor, input);
+export const saveWebsiteAction = adminAction(websiteSchema, "website:update", async ({ changes }, actor) => {
+  await saveWebsite(actor, changes);
   refreshAdminViews();
-  return done(n ? "Saved. The website shows it now." : "Nothing changed");
+  refreshWebsite();
+  return done("Saved. The website shows it now.");
 });

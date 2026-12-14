@@ -28,7 +28,7 @@ export function AreaDrawer({ area, context, cityName, vsMedian, advice, months }
       onClose={close}
       footer={
         <>
-          <Button variant="primary" full href={`/admin/properties/selection?filter=${area.slug}`}>
+          <Button variant="primary" full href={`/admin/properties/selection?f_area=${area.slug}`}>
             Find properties here
           </Button>
           <Button onClick={close}>Close</Button>

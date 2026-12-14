@@ -1,0 +1,23 @@
+import { z } from "zod";
+import { category, sizeUnit } from "@/server/modules/listings/schema";
+
+const count = (label: string) => z.union([z.literal("").transform(() => null), z.coerce.number({ error: `${label} must be a number` }).int().min(0).max(50, `${label}: at most 50`)]).default(null);
+
+export const listingSchema = z.object({
+  id: z.uuid().optional(),
+  customerId: z.uuid("Pick a customer").optional(),
+  category,
+  sizeValue: z.string().trim().regex(/^\d{1,7}(\.\d{1,2})?$/, "Enter the size as a number, like 10 or 7.5"),
+  sizeUnit,
+  localityId: z.uuid("Pick an area"),
+  pricePkr: z.coerce.number({ error: "Price is needed" }).int().min(1000, "Price is needed").max(100_000_000_000),
+  bedrooms: count("Beds"),
+  bathrooms: count("Baths"),
+  addressText: z.string().trim().max(200).optional(),
+  ownerName: z.string().trim().max(80).optional(),
+  description: z.string().trim().max(4000, "At most 4000 characters").optional(),
+  state: z.string().max(20).optional(),
+});
+
+export const photoSchema = z.object({ id: z.uuid(), photoId: z.uuid() });
+export const mediaSchema = z.object({ id: z.uuid(), mediaId: z.uuid() });

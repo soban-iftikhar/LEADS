@@ -12,3 +12,8 @@ export function refreshAdminViews(): void {
   revalidatePath("/admin", "layout");
   for (const tag of Object.values(ADMIN_TAGS)) revalidateTag(tag, { expire: 0 });
 }
+
+/** After a text, blog or contact detail changed: every page of the buyer and seller sites re-reads. */
+export function refreshWebsite(): void {
+  revalidatePath("/", "layout");
+}

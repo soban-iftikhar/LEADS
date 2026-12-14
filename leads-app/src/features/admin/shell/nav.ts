@@ -1,5 +1,5 @@
 import type { IconName } from "@/components/ui/icons";
-import { can, parsePermission, type Grants, type Permission } from "@/lib/access/modules";
+import { canInConsole, type Grants, type PanelKind, type Permission } from "@/lib/access/modules";
 
 /** Counters shown on sub-menu items, from one query (getAdminBadges). */
 export type BadgeKey = "review" | "replies" | "reports" | "approvals" | "support";
@@ -11,6 +11,14 @@ export type NavGroup = { label: string; icon: IconName; items: NavItem[] };
 
 export const ADMIN_NAV: NavGroup[] = [
   { label: "Dashboards", icon: "tiles", items: [{ href: "/admin", perm: "overview:view", label: "Overview" }, { href: "/admin/market", perm: "market:view", label: "Market intelligence" }] },
+  {
+    label: "Users",
+    icon: "users",
+    items: [
+      { href: "/admin/users", perm: "users:view", label: "Users", badge: "approvals" },
+      { href: "/admin/settings/activity", perm: "audit:view", label: "Activity log" },
+    ],
+  },
   { label: "Properties", icon: "plot", items: [{ href: "/admin/properties/selection", perm: "selection:view", label: "Selection" }, { href: "/admin/properties/areas", perm: "settings:view", label: "Areas" }] },
   { label: "Listings", icon: "house", items: [{ href: "/admin/listings/review", perm: "listings:viewAll", label: "Review queue", badge: "review" }, { href: "/admin/listings", perm: "listings:viewAll", label: "All listings" }] },
   {
@@ -34,14 +42,6 @@ export const ADMIN_NAV: NavGroup[] = [
     ],
   },
   {
-    label: "Users",
-    icon: "users",
-    items: [
-      { href: "/admin/users", perm: "users:view", label: "Users", badge: "approvals" },
-      { href: "/admin/settings/activity", perm: "audit:view", label: "Activity log" },
-    ],
-  },
-  {
     label: "Customers",
     icon: "cash",
     items: [
@@ -49,7 +49,7 @@ export const ADMIN_NAV: NavGroup[] = [
       { href: "/admin/customers/payments", perm: "packages:viewAll", label: "Payments" },
     ],
   },
-  { label: "Website", icon: "doc", items: [{ href: "/admin/website", perm: "website:view", label: "Contact details" }] },
+  { label: "Website", icon: "doc", items: [{ href: "/admin/website", perm: "website:view", label: "Website Settings" }, { href: "/admin/website/blog", perm: "website:view", label: "Blog" }] },
   { label: "Crawlers", icon: "globe", items: [{ href: "/admin/crawlers/sources", perm: "crawl:view", label: "Sources" }, { href: "/admin/crawlers/schedules", perm: "crawl:view", label: "Schedules" }] },
   {
     label: "Settings",
@@ -64,12 +64,12 @@ export const ADMIN_NAV: NavGroup[] = [
 ];
 
 /** The menu as one person sees it: only items they may view, and no empty groups. */
-export function navFor(grants: Grants): NavGroup[] {
-  return ADMIN_NAV.map((g) => ({ ...g, items: g.items.filter((i) => can(grants, ...parsePermission(i.perm))) })).filter((g) => g.items.length > 0);
+export function navFor(grants: Grants, kind: PanelKind = "STAFF"): NavGroup[] {
+  return ADMIN_NAV.map((g) => ({ ...g, items: g.items.filter((i) => canInConsole(kind, grants, i.perm)) })).filter((g) => g.items.length > 0);
 }
 
 /** Where a person lands in the console: the first screen they may open, or null for none. */
-export const homeFor = (grants: Grants): string | null => navFor(grants)[0]?.items[0]?.href ?? null;
+export const homeFor = (grants: Grants, kind?: PanelKind): string | null => navFor(grants, kind)[0]?.items[0]?.href ?? null;
 
 /**
  * The menu item a path belongs to: the longest href that is the path itself or a parent of it,

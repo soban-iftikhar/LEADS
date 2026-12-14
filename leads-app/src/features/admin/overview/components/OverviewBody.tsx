@@ -51,10 +51,10 @@ export async function OverviewBody({ regionId, range, cityLabel }: { regionId: s
       <MoreNumbers
         stats={[
           { label: "Customers", value: o.more.customers, sub: "all accounts", href: "/admin/users" },
-          { label: "Agencies", value: o.more.agencies, sub: "buy for many listings", href: "/admin/users?filter=agency" },
-          { label: "Owners", value: o.more.owners, sub: "sell their own home", href: "/admin/users?filter=owner" },
+          { label: "Agencies", value: o.more.agencies, sub: "buy for many listings", href: "/admin/users?f_type=AGENCY" },
+          { label: "Owners", value: o.more.owners, sub: "sell their own home", href: "/admin/users?f_type=OWNER" },
           { label: "Suspended", value: o.more.suspended, sub: "accounts on hold", href: "/admin/users?tab=disabled" },
-          { label: "Live listings", value: o.more.live, sub: "getting leads now", href: "/admin/listings?tab=live" },
+          { label: "Live listings", value: o.more.live, sub: "getting leads now", href: "/admin/listings?f_approval=live" },
           { label: "Waiting review", value: o.more.waiting, sub: "new listings", href: "/admin/listings/review" },
           { label: "Properties found", value: o.more.found, sub: "scraped from portals", href: "/admin/properties/selection" },
           { label: "Contacts", value: o.more.contacts, sub: "buyers and sellers", href: "/admin/outreach/contacts" },

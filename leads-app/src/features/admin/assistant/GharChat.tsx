@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
 import type { GharAnswer } from "@/components/brand/Ghar";
 import "./ghar.css";
 
@@ -14,7 +15,8 @@ async function ask(message: string): Promise<GharAnswer> {
   return body.data;
 }
 
-/** The shared Ghar bot, answering from the admin's own data. */
+/** The shared Ghar bot, answering from the admin's own data. Only on the dashboard, where nothing sits under it. */
 export function GharChat() {
-  return <Ghar area="admin" answer={ask} tagline="Ask about leads, areas, customers" />;
+  const home = usePathname() === "/admin";
+  return home && <Ghar area="admin" answer={ask} tagline="Ask about leads, areas, customers" />;
 }

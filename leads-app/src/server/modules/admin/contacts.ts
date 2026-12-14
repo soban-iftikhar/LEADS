@@ -1,19 +1,21 @@
 import "server-only";
-import type { Prisma } from "@prisma/client";
-import { pageWindow, type ListParams, type ListResult, type Row } from "@/lib/admin/resource";
-import { maskPhone } from "@/lib/format";
+import type { ContactSource, DncReason, Prisma } from "@prisma/client";
+import { pageWindow, shortRef, type ListParams, type ListResult, type Row, type StatSet } from "@/lib/admin/resource";
+import { formatDay, maskPhone } from "@/lib/format";
 import { orderFor } from "@/lib/sort";
 import { normalizePhone, phoneHashOf, protectPhone, revealPhone } from "@/server/crypto/phone";
 import { prisma } from "@/server/db";
-import { archiveScope } from "@/server/db/soft-delete";
+import { archiveScope, notArchived } from "@/server/db/soft-delete";
 import { badInput, conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
 import { setting } from "@/server/modules/settings/service";
+import { days, filterWhere, has, oneOf, refSearch, when, yesNo, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
+import { onOff, startOfMonth, tabCounts } from "./lists";
 
 /**
  * Contacts (ADMIN_BUILD 6.5): every phone number we know, buyers and sellers. Numbers are only
- * stored hashed and encrypted (CLAUDE.md rule 6): the list shows them masked, and searching by
+ * stored hashed and encrypted (project rule 6): the list shows them masked, and searching by
  * number hashes what was typed.
  */
 
@@ -26,23 +28,30 @@ const TABS: Record<string, Prisma.ContactWhereInput> = {
   dnc: { dnc: true },
 };
 
+const SOURCE: Record<ContactSource, string> = { PORTAL_SELLER: "Property portal", BUYER_SIGNUP: "Buyer site", FORM: "Property form", INQUIRY: "Enquiry" };
+const DNC: Record<DncReason, string> = { STOP_REQUEST: "Asked us to stop", ANGRY_REPLY: "Angry reply", ADMIN: "Set by staff", COMPLAINT: "Complained" };
+
+const FILTERS: FilterMap<Prisma.ContactWhereInput> = {
+  type: (v) => yesNo<Prisma.ContactWhereInput>(v === "buyer" ? "yes" : v === "seller" ? "no" : "", isBuyer, { NOT: isBuyer }),
+  source: (v) => when(oneOf(v, Object.keys(SOURCE) as ContactSource[]), (firstSource) => ({ firstSource })),
+  dnc: (v) => yesNo<Prisma.ContactWhereInput>(v, { dnc: false }, { dnc: true }),
+  added: (v) => when(days(v), (createdAt) => ({ createdAt })),
+};
+
 function search(q: string): Prisma.ContactWhereInput {
   if (!q) return {};
   const phone = normalizePhone(q);
-  return phone ? { phoneHash: phoneHashOf(phone) } : { name: { contains: q, mode: "insensitive" } };
+  return phone ? { phoneHash: phoneHashOf(phone) } : { OR: [{ name: has(q) }, ...refSearch(q)] };
 }
 
-const where = (p: ListParams, tab = p.tab): Prisma.ContactWhereInput => ({
-  AND: [
-    archiveScope(tab),
-    TABS[tab] ?? {},
-    p.filter === "buyer" ? isBuyer : p.filter === "seller" ? { NOT: isBuyer } : {},
-    search(p.q),
-  ],
-});
+const where = (p: ListParams, tab = p.tab): Prisma.ContactWhereInput => ({ AND: [archiveScope(tab), TABS[tab] ?? {}, ...filterWhere(p, FILTERS), search(p.q)] });
 
 const SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.ContactOrderByWithRelationInput> = {
-  contact: (d) => ({ name: { sort: d, nulls: "last" } }),
+  name: (d) => ({ name: { sort: d, nulls: "last" } }),
+  source: (d) => ({ firstSource: d }),
+  leads: (d) => ({ leads: { _count: d } }),
+  added: (d) => ({ createdAt: d }),
+  status: (d) => ({ dnc: d }),
 };
 
 const monthStart = () => {
@@ -51,63 +60,101 @@ const monthStart = () => {
 };
 
 export async function listContacts(p: ListParams, take?: number): Promise<ListResult> {
-  const tabs = ["all", ...Object.keys(TABS), "archived"];
-  const [rows, total, cap, ...counts] = await Promise.all([
+  const [rows, total, cap, counts] = await Promise.all([
     prisma.contact.findMany({
       where: where(p),
       orderBy: orderFor(p.sort, SORTS, { createdAt: "desc" }, { id: "asc" }),
-      ...pageWindow(p.page, take),
+      ...pageWindow(p, take),
       select: {
         id: true,
         name: true,
         phoneEnc: true,
         dnc: true,
+        dncReason: true,
         firstSource: true,
+        createdAt: true,
         archivedAt: true,
         buyerProfile: { select: { preferredAreas: true } },
         capCounters: { where: { periodStart: { gte: monthStart() } }, select: { listingsSent: true } },
         campaignTargets: { take: 1, orderBy: { createdAt: "desc" }, select: { campaign: { select: { listing: { select: { title: true } } } } } },
         masterListings: { take: 1, select: { title: true } },
-        _count: { select: { leads: true, messages: { where: { direction: "IN" } }, campaignTargets: true, prospectOutreach: true } },
+        _count: { select: { leads: true, messages: { where: { direction: "IN" } }, campaignTargets: true, prospectOutreach: true, masterListings: true } },
       },
     }),
     prisma.contact.count({ where: where(p) }),
     setting("outreach.buyer_monthly_cap"),
-    ...tabs.map((t) => prisma.contact.count({ where: where(p, t) })),
+    tabCounts(["all", ...Object.keys(TABS), "archived"], (t) => prisma.contact.count({ where: where(p, t) })),
   ]);
   const areaIds = [...new Set(rows.flatMap((r) => r.buyerProfile?.preferredAreas ?? []))];
   const areas = new Map((await prisma.locality.findMany({ where: { id: { in: areaIds } }, select: { id: true, name: true } })).map((a) => [a.id, a.name]));
   return {
     total,
-    counts: Object.fromEntries(tabs.map((t, i) => [t, counts[i]])),
+    counts,
     rows: rows.map((r): Row => {
       const phone = revealPhone(r.phoneEnc);
       const buyer = !!r.buyerProfile || r._count.campaignTargets > 0 || ["BUYER_SIGNUP", "INQUIRY", "FORM"].includes(r.firstSource);
-      const wants = r.buyerProfile?.preferredAreas.map((id) => areas.get(id)).filter(Boolean).join(", ");
-      const asked = r.campaignTargets[0]?.campaign.listing.title;
       const sent = r.capCounters.reduce((a, c) => a + c.listingsSent, 0);
       return {
         id: r.id,
-        archived: !!r.archivedAt,
+        deleted: !!r.archivedAt,
         cells: {
-          contact: { a: r.name ?? "No name", b: phone ? maskPhone(phone) : "number removed" },
+          id: shortRef("CT", r.id),
+          name: r.name ?? "No name",
+          phone: phone ? maskPhone(phone) : "Removed",
           type: buyer ? { label: "Buyer", tone: "acc" } : { label: "Seller", tone: "neutral" },
-          wants: buyer ? (wants ? `Areas: ${wants}` : asked ? `Asked about ${asked}` : null) : r.masterListings[0] ? `Selling ${r.masterListings[0].title}` : null,
-          month: buyer ? `${sent} of ${cap}` : null,
-          status: r.dnc
-            ? { label: "Do not contact", tone: "warn" }
-            : r._count.leads
-              ? { label: "Lead", tone: "ok" }
-              : r._count.messages
-                ? { label: "Replied", tone: "info" }
-                : r._count.campaignTargets || r._count.prospectOutreach
-                  ? { label: "Invited", tone: "ok" }
-                  : { label: "New", tone: "neutral" },
+          source: SOURCE[r.firstSource],
+          areas: r.buyerProfile?.preferredAreas.map((id) => areas.get(id)).filter(Boolean).join(", ") || null,
+          asked: r.campaignTargets[0]?.campaign.listing.title ?? null,
+          selling: r.masterListings[0]?.title ?? null,
+          properties: r._count.masterListings,
+          month: buyer ? { value: sent, max: cap } : null,
+          replies: r._count.messages,
+          leads: r._count.leads,
+          added: formatDay(r.createdAt),
+          stage: r._count.leads
+            ? { label: "Lead", tone: "ok" }
+            : r._count.messages
+              ? { label: "Replied", tone: "info" }
+              : r._count.campaignTargets || r._count.prospectOutreach
+                ? { label: "Invited", tone: "acc" }
+                : { label: "New", tone: "neutral" },
+          why: r.dncReason ? DNC[r.dncReason] : null,
+          status: r.dnc ? { label: "Do not contact", tone: "warn" } : { label: "Can message", tone: "ok" },
         },
+        toggle: { on: !r.dnc, confirm: { title: "Stop messaging this person?", text: "No campaign or invite will reach them until you allow it again.", label: "Stop messaging" } },
         values: { name: r.name ?? "", status: r.dnc ? "dnc" : "ok" },
       };
     }),
   };
+}
+
+export async function contactStats(): Promise<StatSet> {
+  const n = (w: Prisma.ContactWhereInput) => prisma.contact.count({ where: { AND: [notArchived(), w] } });
+  const [all, buyers, dnc, leads, replied, invited, month, gone] = await Promise.all([n({}), n(isBuyer), n({ dnc: true }), n(TABS.lead!), n(TABS.replied!), n(TABS.invited!), n({ createdAt: { gte: startOfMonth() } }), n({ phoneEnc: null })]);
+  return {
+    total: { label: "Total contacts", value: all, icon: "people" },
+    types: [
+      { label: "Buyers", value: buyers, icon: "user", tone: "acc" },
+      { label: "Sellers", value: all - buyers, icon: "house" },
+    ],
+    ends: onOff(all - dnc, dnc),
+    more: [
+      { label: "Became leads", value: leads, icon: "tray", tone: "ok" },
+      { label: "Replied", value: replied, icon: "chat", tone: "info" },
+      { label: "Invited, no reply yet", value: invited, icon: "send" },
+      { label: "Added this month", value: month, icon: "cal" },
+      { label: "Number removed", value: gone, icon: "phone" },
+    ],
+  };
+}
+
+/** Can message / Do not contact. Every send checks this first. */
+export async function setContactsAllowed(actor: AdminActor, ids: string[], on: boolean): Promise<number> {
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.contact.updateMany({ where: { id: { in: ids }, dnc: on }, data: on ? { dnc: false, dncReason: null, dncAt: null } : { dnc: true, dncReason: "ADMIN", dncAt: new Date() } });
+    if (count) await audit(tx, { actorId: actor.id, action: "contact.updated", entity: "contact", entityId: ids.length === 1 ? ids[0] : null, after: { ids, dnc: !on }, summary: `${on ? "Can message again" : "Do not contact"}: ${count === 1 ? "a contact" : `${count} contacts`}`, ip: actor.ip });
+    return count;
+  });
 }
 
 export type ContactInput = { id?: string; name: string; phone?: string; type?: "buyer" | "seller"; status: "ok" | "dnc" };
@@ -136,3 +183,6 @@ export async function saveContact(actor: AdminActor, input: ContactInput): Promi
     return { created: true };
   });
 }
+
+/** For the numbers per filter. */
+export const countContacts = (p: ListParams) => prisma.contact.count({ where: where(p) });

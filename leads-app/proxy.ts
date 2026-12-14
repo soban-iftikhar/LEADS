@@ -51,5 +51,5 @@ export function proxy(request: NextRequest) {
 export const config = {
   // everything except the API, Next's own files and static assets (robots.txt and sitemap.xml are
   // served per site, so they do go through)
-  matcher: ["/((?!api/|_next/|.*\\.(?:svg|png|jpe?g|gif|webp|avif|ico|css|js|map|woff2?|ttf|webmanifest)$).*)"],
+  matcher: ["/((?!api/|_next/|.*\\.(?:svg|png|jpe?g|gif|webp|avif|ico|css|js|map|woff2?|ttf|webmanifest|mp4|webm|pdf)$).*)"],
 };

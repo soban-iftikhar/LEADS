@@ -1,92 +1,163 @@
 import "server-only";
+import type { IconName } from "@/components/ui/icons";
 import type { Prisma, ReportStatus } from "@prisma/client";
-import { pageWindow, type ListParams, type ListResult, type PillTone, type Row } from "@/lib/admin/resource";
+import { listingRef } from "@/features/buyer/format";
+import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet } from "@/lib/admin/resource";
+import { formatDateTime, formatDay, maskPhone } from "@/lib/format";
 import { REPORT_REASONS } from "@/lib/labels";
-import { formatRelative } from "@/lib/format";
 import { orderFor } from "@/lib/sort";
+import { revealPhone } from "@/server/crypto/phone";
 import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
+import { conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
 import { notifyUser } from "@/server/modules/notifications/service";
+import { days, filterWhere, has, oneOf, refSearch, when, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
+import { CUSTOMER, customerHas, customerName, tabCounts } from "./lists";
 
-/** Lead reports (ADMIN_BUILD 6.6): a customer says a lead was wrong. Uphold returns it to the package. */
+/** Lead reports (ADMIN_BUILD 6.6): a customer says a lead was wrong. Accepting returns it to the package. */
 
 const PILL: Record<ReportStatus, { label: string; tone: PillTone }> = {
   OPEN: { label: "Open", tone: "info" },
-  UPHELD: { label: "Upheld", tone: "ok" },
+  UPHELD: { label: "Accepted", tone: "ok" },
   REJECTED: { label: "Rejected", tone: "neutral" },
 };
 const TABS: Record<string, ReportStatus> = { open: "OPEN", upheld: "UPHELD", rejected: "REJECTED" };
 const reason = (r: string) => REPORT_REASONS.find((x) => x.value === r)?.label ?? r;
 
+const FILTERS: FilterMap<Prisma.LeadReportWhereInput> = {
+  reason: (v) => when(oneOf(v, REPORT_REASONS.map((r) => r.value)), (r) => ({ reason: r })),
+  city: (v) => ({ lead: { listing: { region: { slug: v } } } }),
+  customer: (v) => when(oneOf(v, ["OWNER", "AGENT", "AGENCY"]), (kind) => ({ lead: { customer: { kind } } })),
+  delivered: (v) => when(days(v), (deliveredAt) => ({ lead: { deliveredAt } })),
+  decided: (v) => when(days(v), (decidedAt) => ({ decidedAt })),
+};
+
 const where = (p: ListParams, tab = p.tab): Prisma.LeadReportWhereInput => ({
-  ...archiveScope(tab),
-  ...(TABS[tab] ? { status: TABS[tab] } : {}),
-  ...(p.filter !== "all" ? { reason: p.filter.toUpperCase() } : {}),
-  ...(p.q ? { OR: [{ lead: { buyerName: { contains: p.q, mode: "insensitive" } } }, { lead: { customer: { customer: { displayName: { contains: p.q, mode: "insensitive" } } } } }] } : {}),
+  AND: [
+    archiveScope(tab),
+    TABS[tab] ? { status: TABS[tab] } : {},
+    ...filterWhere(p, FILTERS),
+    p.q ? { OR: [{ lead: { buyerName: has(p.q) } }, { lead: { customer: customerHas(p.q) } }, { details: has(p.q) }, ...refSearch(p.q)] } : {},
+  ],
 });
 
 const SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.LeadReportOrderByWithRelationInput> = {
   buyer: (d) => ({ lead: { buyerName: d } }),
-  age: (d) => ({ lead: { deliveredAt: d === "asc" ? "desc" : "asc" } }),
+  customer: (d) => ({ lead: { customer: { customer: { displayName: d } } } }),
+  reason: (d) => ({ reason: d }),
+  delivered: (d) => ({ lead: { deliveredAt: d } }),
+  decided: (d) => ({ decidedAt: { sort: d, nulls: "last" } }),
   status: (d) => ({ status: d }),
 };
 
 export async function listReports(p: ListParams, take?: number): Promise<ListResult> {
-  const tabs = ["all", ...Object.keys(TABS), "archived"];
-  const [rows, total, ...counts] = await Promise.all([
+  const [rows, total, counts] = await Promise.all([
     prisma.leadReport.findMany({
       where: where(p),
       orderBy: orderFor(p.sort, SORTS, { status: "asc" }, { id: "asc" }),
-      ...pageWindow(p.page, take),
+      ...pageWindow(p, take),
       select: {
         id: true,
         reason: true,
         details: true,
         status: true,
+        decidedAt: true,
+        decisionNote: true,
         archivedAt: true,
-        lead: { select: { buyerName: true, deliveredAt: true, customer: { select: { email: true, customer: { select: { displayName: true } } } } } },
+        leadId: true,
+        lead: { select: { buyerName: true, deliveredAt: true, contact: { select: { name: true, phoneEnc: true } }, listing: { select: { id: true, title: true } }, customer: CUSTOMER } },
       },
     }),
     prisma.leadReport.count({ where: where(p) }),
-    ...tabs.map((t) => prisma.leadReport.count({ where: where(p, t) })),
+    tabCounts(["all", ...Object.keys(TABS), "archived"], (t) => prisma.leadReport.count({ where: where(p, t) })),
   ]);
   return {
     total,
-    counts: Object.fromEntries(tabs.map((t, i) => [t, counts[i]])),
-    rows: rows.map(
-      (r): Row => ({
+    counts,
+    rows: rows.map((r): Row => {
+      const phone = revealPhone(r.lead.contact.phoneEnc);
+      return {
         id: r.id,
-        archived: !!r.archivedAt,
+        deleted: !!r.archivedAt,
         cells: {
-          buyer: { a: r.lead.buyerName ?? "Buyer", b: r.lead.customer.customer?.displayName ?? r.lead.customer.email },
-          reason: r.details ? `${reason(r.reason)} · ${r.details}` : reason(r.reason),
-          age: formatRelative(r.lead.deliveredAt.toISOString()),
+          id: shortRef("RP", r.id),
+          lead: shortRef("LD", r.leadId),
+          buyer: r.lead.buyerName ?? r.lead.contact.name ?? "No name given",
+          phone: phone ? maskPhone(phone) : null,
+          customer: customerName(r.lead.customer),
+          property: r.lead.listing.title,
+          listing: listingRef(r.lead.listing.id),
+          reason: reason(r.reason),
+          details: r.details,
+          delivered: formatDay(r.lead.deliveredAt),
+          decided: formatDay(r.decidedAt),
+          note: r.decisionNote,
           status: PILL[r.status],
         },
-        action: r.status === "OPEN" ? { label: "Uphold" } : null,
-      }),
-    ),
+        action: r.status === "OPEN" ? {} : null,
+      };
+    }),
   };
 }
 
-/** Uphold: the lead stops counting toward the order, so the customer gets another one. */
-export async function upholdReports(actor: AdminActor, ids: string[]): Promise<number> {
-  const open = await prisma.leadReport.findMany({
-    where: { id: { in: ids }, status: "OPEN", ...notArchived() },
-    select: { id: true, leadId: true, lead: { select: { buyerName: true, customerId: true, orderId: true, countsTowardOrder: true } } },
-  });
-  await prisma.$transaction(async (tx) => {
-    for (const r of open) {
-      await tx.leadReport.update({ where: { id: r.id }, data: { status: "UPHELD", decidedById: actor.id, decidedAt: new Date() } });
-      await tx.lead.update({ where: { id: r.leadId }, data: { status: "REPORT_UPHELD", countsTowardOrder: false } });
-      if (r.lead.orderId && r.lead.countsTowardOrder) await tx.order.update({ where: { id: r.lead.orderId }, data: { deliveredCount: { decrement: 1 } } });
-      await tx.leadEvent.create({ data: { leadId: r.leadId, kind: "REPORT_DECIDED", data: { upheld: true } } });
-      const buyerName = r.lead.buyerName ?? "A buyer";
-      await notifyUser(tx, r.lead.customerId, "REPORT_DECIDED", { leadId: r.leadId, buyerName, upheld: true });
-      await audit(tx, { actorId: actor.id, action: "report.upheld", entity: "leadReport", entityId: r.id, summary: `Upheld a report · ${buyerName} returned to the package`, ip: actor.ip });
-    }
-  });
-  return open.length;
+const REASON_ICON: Record<string, IconName> = { WRONG_NUMBER: "phone", NEVER_REPLIED: "chat", NOT_BUYING: "x", IS_AGENT: "user", DUPLICATE: "layers", OTHER: "dots" };
+
+export async function reportStats(): Promise<StatSet> {
+  const live = notArchived();
+  const [reasons, open, upheld, rejected] = await Promise.all([
+    prisma.leadReport.groupBy({ by: ["reason"], where: live, _count: true }),
+    ...(["OPEN", "UPHELD", "REJECTED"] as const).map((status) => prisma.leadReport.count({ where: { ...live, status } })),
+  ]);
+  return {
+    total: { label: "Total reports", value: reasons.reduce((n, r) => n + r._count, 0), icon: "flag" },
+    types: REPORT_REASONS.map((r) => ({ label: r.label, value: reasons.find((x) => x.reason === r.value)?._count ?? 0, icon: REASON_ICON[r.value] ?? "tag" })),
+    ends: [
+      { label: "Open", value: open!, icon: "clock", tone: "info" },
+      { label: "Decided", value: upheld! + rejected!, icon: "check", tone: "ok" },
+    ],
+    more: [
+      { label: "Accepted", value: upheld!, icon: "check", tone: "ok" },
+      { label: "Rejected", value: rejected!, icon: "x" },
+    ],
+  };
 }
+
+/** The buyer's own words, so staff can judge the report. */
+export async function reportDetails(id: string): Promise<RecordDetails> {
+  const r = await prisma.leadReport.findUnique({ where: { id }, select: { details: true, lead: { select: { source: true, contactId: true, listingId: true, note: true } } } });
+  if (!r) throw notFound("We couldn't find that report.");
+  const messages = await prisma.message.findMany({
+    where: { contactId: r.lead.contactId, campaignTarget: { campaign: { listingId: r.lead.listingId } } },
+    orderBy: { createdAt: "asc" },
+    take: 30,
+    select: { direction: true, body: true, createdAt: true },
+  });
+  return {
+    body: {
+      label: "WhatsApp conversation",
+      text: messages.length ? messages.map((m) => `${m.direction === "IN" ? "Buyer" : "LEADS"} (${formatDateTime(m.createdAt.toISOString())}): ${m.body}`).join("\n\n") : "No WhatsApp messages with this buyer.",
+    },
+  };
+}
+
+/** Accepting: the lead stops counting toward the order, so the customer gets another one. Rejecting: the lead stays theirs. */
+export async function decideReport(actor: AdminActor, id: string, accept: boolean, note: string): Promise<string> {
+  return prisma.$transaction(async (tx) => {
+    // only an open report: two people deciding at once is one decision
+    const { count } = await tx.leadReport.updateMany({ where: { id, status: "OPEN", ...notArchived() }, data: { status: accept ? "UPHELD" : "REJECTED", decidedById: actor.id, decidedAt: new Date(), decisionNote: note || null } });
+    if (!count) throw conflict("That report was already decided.");
+    const { leadId, lead } = await tx.leadReport.findUniqueOrThrow({ where: { id }, select: { leadId: true, lead: { select: { buyerName: true, customerId: true, orderId: true, countsTowardOrder: true } } } });
+    await tx.lead.update({ where: { id: leadId }, data: accept ? { status: "REPORT_UPHELD", countsTowardOrder: false } : { status: "REPORT_REJECTED" } });
+    if (accept && lead.orderId && lead.countsTowardOrder) await tx.order.update({ where: { id: lead.orderId }, data: { deliveredCount: { decrement: 1 } } });
+    await tx.leadEvent.create({ data: { leadId, kind: "REPORT_DECIDED", data: { upheld: accept } } });
+    const buyerName = lead.buyerName ?? "A buyer";
+    await notifyUser(tx, lead.customerId, "REPORT_DECIDED", { leadId, buyerName, upheld: accept });
+    await audit(tx, { actorId: actor.id, action: accept ? "report.upheld" : "report.rejected", entity: "leadReport", entityId: id, after: { note: note || null }, summary: accept ? `Accepted a report · ${buyerName} returned to the package` : `Rejected a report about ${buyerName}`, ip: actor.ip });
+    return buyerName;
+  });
+}
+
+/** For the numbers per filter. */
+export const countReports = (p: ListParams) => prisma.leadReport.count({ where: where(p) });

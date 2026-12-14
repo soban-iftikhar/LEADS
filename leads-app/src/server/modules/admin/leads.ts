@@ -1,11 +1,18 @@
 import "server-only";
-import type { CustomerStage, LeadSource, Prisma } from "@prisma/client";
-import { pageWindow, type ListParams, type ListResult, type PillTone, type Row } from "@/lib/admin/resource";
-import { maskPhone } from "@/lib/format";
+import type { CustomerStage, LeadSource, LeadStatus, Prisma } from "@prisma/client";
+import { listingRef } from "@/features/buyer/format";
+import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet } from "@/lib/admin/resource";
+import { formatBudget, formatDateTime, formatDay, maskPhone } from "@/lib/format";
+import { LEAD_SOURCE } from "@/lib/labels";
 import { orderFor } from "@/lib/sort";
 import { revealPhone } from "@/server/crypto/phone";
 import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
+import { notFound } from "@/server/http/errors";
+import { audit } from "@/server/modules/audit/service";
+import { days, filterWhere, has, refSearch, when, yesNo, type FilterMap } from "./filters";
+import type { AdminActor } from "./guard";
+import { CUSTOMER, customerHas, customerName, onOff, startOfMonth, tabCounts, weekAgo } from "./lists";
 
 /** All leads (ADMIN_BUILD 6.6): every buyer delivered to a customer. Each lead is sold once. */
 
@@ -16,78 +23,158 @@ const STAGE: Record<CustomerStage, { label: string; tone: PillTone }> = {
   CLOSED_WON: { label: "Won", tone: "ok" },
   CLOSED_LOST: { label: "Lost", tone: "neutral" },
 };
+const REPORT: Record<LeadStatus, { label: string; tone: PillTone }> = {
+  DELIVERED: { label: "Delivered", tone: "ok" },
+  REPORTED: { label: "Reported", tone: "warn" },
+  REPORT_UPHELD: { label: "Taken back", tone: "neutral" },
+  REPORT_REJECTED: { label: "Report rejected", tone: "neutral" },
+};
 const TABS: Record<string, CustomerStage> = { new: "NEW", contacted: "CONTACTED", viewing: "VIEWING", won: "CLOSED_WON", lost: "CLOSED_LOST" };
 const SOURCES: Record<string, LeadSource> = { reply: "CAMPAIGN_REPLY", form: "CAMPAIGN_FORM", enquiry: "BUYER_INQUIRY" };
+const DELIVERY: Record<string, LeadStatus> = { delivered: "DELIVERED", reported: "REPORTED", upheld: "REPORT_UPHELD", rejected: "REPORT_REJECTED" };
+const pick = <T,>(map: Record<string, T>, v: string): T | null => (Object.hasOwn(map, v) ? map[v]! : null);
+
+const FILTERS: FilterMap<Prisma.LeadWhereInput> = {
+  source: (v) => when(pick(SOURCES, v), (source) => ({ source })),
+  city: (v) => ({ listing: { region: { slug: v } } }),
+  area: (v) => ({ listing: { locality: { slug: v } } }),
+  delivery: (v) => when(pick(DELIVERY, v), (status) => ({ status })),
+  received: (v) => when(days(v), (deliveredAt) => ({ deliveredAt })),
+  followUp: (v) => when(days(v), (followUpAt) => ({ followUpAt })),
+  counts: (v) => yesNo<Prisma.LeadWhereInput>(v, { countsTowardOrder: true }, { countsTowardOrder: false }),
+};
 
 const where = (p: ListParams, tab = p.tab): Prisma.LeadWhereInput => ({
-  ...archiveScope(tab),
-  ...(TABS[tab] ? { customerStage: TABS[tab] } : {}),
-  ...(SOURCES[p.filter] ? { source: SOURCES[p.filter] } : {}),
-  ...(p.q
-    ? {
-        OR: [
-          { buyerName: { contains: p.q, mode: "insensitive" } },
-          { listing: { title: { contains: p.q, mode: "insensitive" } } },
-          { customer: { customer: { displayName: { contains: p.q, mode: "insensitive" } } } },
-        ],
-      }
-    : {}),
+  AND: [
+    archiveScope(tab),
+    TABS[tab] ? { customerStage: TABS[tab] } : {},
+    ...filterWhere(p, FILTERS),
+    p.q ? { OR: [{ buyerName: has(p.q) }, { contact: { name: has(p.q) } }, { listing: { title: has(p.q) } }, { customer: customerHas(p.q) }, ...refSearch(p.q)] } : {},
+  ],
 });
 
 const SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.LeadOrderByWithRelationInput> = {
   buyer: (d) => ({ buyerName: { sort: d, nulls: "last" } }),
   property: (d) => ({ listing: { title: d } }),
+  area: (d) => ({ listing: { locality: { name: d } } }),
   customer: (d) => ({ customer: { customer: { displayName: d } } }),
+  received: (d) => ({ deliveredAt: d }),
+  followUp: (d) => ({ followUpAt: { sort: d, nulls: "last" } }),
   stage: (d) => ({ customerStage: d }),
 };
 
 export async function listLeads(p: ListParams, take?: number): Promise<ListResult> {
-  const tabs = ["all", ...Object.keys(TABS), "archived"];
-  const [rows, total, ...counts] = await Promise.all([
+  const [rows, total, counts] = await Promise.all([
     prisma.lead.findMany({
       where: where(p),
       orderBy: orderFor(p.sort, SORTS, { deliveredAt: "desc" }, { id: "asc" }),
-      ...pageWindow(p.page, take),
+      ...pageWindow(p, take),
       select: {
         id: true,
         buyerName: true,
         customerStage: true,
+        status: true,
+        source: true,
+        budgetMinPkr: true,
+        budgetMaxPkr: true,
+        timeline: true,
+        note: true,
+        deliveredAt: true,
+        followUpAt: true,
         archivedAt: true,
         contact: { select: { name: true, phoneEnc: true } },
-        listing: { select: { title: true, locality: { select: { name: true } } } },
-        customer: { select: { email: true, customer: { select: { displayName: true } } } },
+        listing: { select: { id: true, title: true, locality: { select: { name: true } }, region: { select: { name: true } } } },
+        customer: CUSTOMER,
+        order: { select: { packagePlan: { select: { name: true } } } },
       },
     }),
     prisma.lead.count({ where: where(p) }),
-    ...tabs.map((t) => prisma.lead.count({ where: where(p, t) })),
+    tabCounts(["all", ...Object.keys(TABS), "archived"], (t) => prisma.lead.count({ where: where(p, t) })),
   ]);
   return {
     total,
-    counts: Object.fromEntries(tabs.map((t, i) => [t, counts[i]])),
+    counts,
     rows: rows.map((r): Row => {
       const phone = revealPhone(r.contact.phoneEnc);
       return {
         id: r.id,
-        archived: !!r.archivedAt,
+        deleted: !!r.archivedAt,
         cells: {
-          buyer: { a: r.buyerName ?? r.contact.name ?? "Buyer", b: phone ? maskPhone(phone) : null },
-          property: [r.listing.title, r.listing.locality?.name].filter(Boolean).join(" · "),
-          customer: r.customer.customer?.displayName ?? r.customer.email,
+          id: shortRef("LD", r.id),
+          buyer: r.buyerName ?? r.contact.name ?? "No name given",
+          phone: phone ? maskPhone(phone) : null,
+          property: r.listing.title,
+          listing: listingRef(r.listing.id),
+          area: r.listing.locality?.name ?? null,
+          city: r.listing.region.name,
+          customer: customerName(r.customer),
+          source: LEAD_SOURCE[r.source],
+          budget: r.budgetMinPkr || r.budgetMaxPkr ? formatBudget(r.budgetMinPkr?.toString() ?? null, r.budgetMaxPkr?.toString() ?? null) : null,
+          timeline: r.timeline,
+          plan: r.order?.packagePlan.name ?? null,
+          received: formatDay(r.deliveredAt),
+          followUp: formatDay(r.followUpAt),
+          delivery: REPORT[r.status],
           stage: STAGE[r.customerStage],
         },
+        values: { buyerName: r.buyerName ?? r.contact.name ?? "", stage: r.customerStage, timeline: r.timeline ?? "", note: r.note ?? "" },
       };
     }),
   };
 }
 
-export async function leadKpis() {
-  const now = new Date();
-  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 5 * 3_600_000);
-  const live = notArchived();
-  const [thisMonth, fresh, won] = await Promise.all([
-    prisma.lead.count({ where: { ...live, deliveredAt: { gte: month } } }),
-    prisma.lead.count({ where: { ...live, customerStage: "NEW" } }),
-    prisma.lead.count({ where: { ...live, customerStage: "CLOSED_WON" } }),
+export async function leadStats(): Promise<StatSet> {
+  const n = (w: Prisma.LeadWhereInput) => prisma.lead.count({ where: { ...notArchived(), ...w } });
+  const [all, fresh, contacted, viewing, won, lost, counted, month, week] = await Promise.all([
+    n({}),
+    n({ customerStage: "NEW" }),
+    n({ customerStage: "CONTACTED" }),
+    n({ customerStage: "VIEWING" }),
+    n({ customerStage: "CLOSED_WON" }),
+    n({ customerStage: "CLOSED_LOST" }),
+    n({ countsTowardOrder: true }),
+    n({ deliveredAt: { gte: startOfMonth() } }),
+    n({ deliveredAt: { gte: weekAgo() } }),
   ]);
-  return { thisMonth, fresh, won };
+  return {
+    total: { label: "Total leads", value: all, icon: "tray" },
+    types: [
+      { label: "New", value: fresh, icon: "spark", tone: "info" },
+      { label: "Contacted", value: contacted, icon: "phone" },
+      { label: "Viewing", value: viewing, icon: "eye", tone: "acc" },
+      { label: "Won", value: won, icon: "star", tone: "ok" },
+      { label: "Lost", value: lost, icon: "x" },
+    ],
+    ends: onOff(counted, all - counted, "Counted in package", "Not counted"),
+    more: [
+      { label: "This month", value: month, icon: "cal" },
+      { label: "Last 7 days", value: week, icon: "clock" },
+    ],
+  };
 }
+
+export async function leadDetails(id: string): Promise<RecordDetails> {
+  const l = await prisma.lead.findUnique({ where: { id }, select: { note: true, countsTowardOrder: true, followUpAt: true, report: { select: { details: true } } } });
+  if (!l) throw notFound("We couldn't find that lead.");
+  const lines: [string, string | null][] = [
+    ["Counts toward the package", l.countsTowardOrder ? "Yes" : "No"],
+    ["Next follow-up", l.followUpAt ? formatDateTime(l.followUpAt.toISOString()) : null],
+    ["Customer's report", l.report?.details ?? null],
+  ];
+  return { lines: lines.filter((x): x is [string, string] => !!x[1]).map(([label, value]) => ({ label, value })), body: l.note ? { label: "Note", text: l.note } : undefined };
+}
+
+export type LeadEdit = { id: string; buyerName: string; stage: CustomerStage; timeline?: string; note?: string };
+
+export async function editLead(actor: AdminActor, input: LeadEdit): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const l = await tx.lead.findUnique({ where: { id: input.id }, select: { buyerName: true, customerStage: true } });
+    if (!l) throw notFound("We couldn't find that lead.");
+    await tx.lead.update({ where: { id: input.id }, data: { buyerName: input.buyerName, customerStage: input.stage, timeline: input.timeline || null, note: input.note || null } });
+    if (l.customerStage !== input.stage) await tx.leadEvent.create({ data: { leadId: input.id, kind: "STAGE_CHANGED", data: { from: l.customerStage, to: input.stage, byStaff: true } } });
+    await audit(tx, { actorId: actor.id, action: "lead.updated", entity: "lead", entityId: input.id, before: l, after: { buyerName: input.buyerName, customerStage: input.stage }, summary: `Edited lead ${input.buyerName}`, ip: actor.ip });
+  });
+}
+
+/** For the numbers per filter. */
+export const countLeads = (p: ListParams) => prisma.lead.count({ where: where(p) });

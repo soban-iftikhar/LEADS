@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_GRANTS, type Grants } from "@/lib/access/modules";
 import { prisma } from "@/server/db";
-import { approveUser, listUsers, rejectUser, saveUser, saveUserPermissions, toggleUsers, userDetails } from "@/server/modules/admin/users";
+import { approveUser, listUsers, rejectUser, saveUser, saveUserPermissions, setUsersActive, userDetails } from "@/server/modules/admin/users";
 import { parseListParams } from "@/lib/admin/resource";
 import { insertUser, resetIdentity } from "./db";
 
@@ -25,34 +25,34 @@ describe("approval", () => {
     await expect(approveUser(me, id)).rejects.toThrow(/isn't waiting/);
   });
 
-  it("enabling a rejected account sends it back to waiting, never straight in", async () => {
+  it("unblocking a rejected account sends it back to waiting, never straight in", async () => {
     const me = await actor();
     const id = await insertUser({ kind: "AGENCY", status: "PENDING_APPROVAL" });
     await rejectUser(me, id, "Office address is wrong");
     expect(await statusOf(id)).toBe("SUSPENDED");
-    await toggleUsers(me, [id]);
+    await setUsersActive(me, [id], true);
     expect(await statusOf(id)).toBe("PENDING_APPROVAL");
     // and the on/off switch doesn't touch a waiting account
-    expect(await toggleUsers(me, [id])).toEqual({ off: 0, on: 0 });
+    expect(await setUsersActive(me, [id], false)).toBe(0);
   });
 
-  it("an approved agent comes back active after being disabled", async () => {
+  it("an approved agent comes back active after being blocked", async () => {
     const me = await actor();
     const id = await insertUser({ kind: "AGENT", status: "PENDING_APPROVAL" });
     await approveUser(me, id);
-    await toggleUsers(me, [id]);
+    await setUsersActive(me, [id], false);
     expect(await statusOf(id)).toBe("SUSPENDED");
-    await toggleUsers(me, [id]);
+    await setUsersActive(me, [id], true);
     expect(await statusOf(id)).toBe("ACTIVE");
   });
 });
 
 describe("permissions", () => {
-  it("saves, caps customers and bumps the version", async () => {
+  it("saves any action for a customer and bumps the version", async () => {
     const me = await actor();
     const id = await insertUser({ kind: "AGENT" });
     await saveUserPermissions(me, id, { listings: ["view", "approve", "viewAll"], users: ["view"], packages: ["update"] });
-    expect(await grantsIn(id)).toEqual({ listings: ["view"] });
+    expect(await grantsIn(id)).toEqual({ listings: ["view", "viewAll", "approve"], users: ["view"], packages: ["view", "update"] });
     expect((await prisma.user.findUniqueOrThrow({ where: { id } })).permVersion).toBe(2);
   });
 
@@ -69,16 +69,28 @@ describe("permissions", () => {
   });
 });
 
+describe("editing", () => {
+  it("changes every field, and a new email has to be confirmed again", async () => {
+    const me = await actor();
+    const made = await saveUser(me, { kind: "AGENT", name: "Old Name", email: "old@test.leads" });
+    const u = await prisma.user.update({ where: { email: made!.email }, data: { emailVerifiedAt: new Date() } });
+    expect(u.source).toBe("ADMIN");
+    await saveUser(me, { id: u.id, kind: "AGENCY", name: "New Name", email: "New@test.leads", agencyName: "New Homes" });
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: u.id }, include: { customer: true } })).toMatchObject({ kind: "AGENCY", fullName: "New Name", email: "new@test.leads", emailVerifiedAt: null, customer: { displayName: "New Homes", contactPerson: "New Name" } });
+    await expect(saveUser(me, { id: u.id, kind: "STAFF", name: "New Name" })).rejects.toMatchObject({ errors: { kind: expect.any(String) } });
+  });
+});
+
 describe("the super admin", () => {
   it("is not listed, counted or reachable", async () => {
     const me = await actor();
     const id = await insertUser({ kind: "STAFF", email: "super@test.leads" });
     await prisma.user.update({ where: { id }, data: { isSuperAdmin: true } });
-    const list = await listUsers(parseListParams({}), me);
+    const list = await listUsers(parseListParams({}), undefined, me);
     expect(list.total).toBe(1);
     expect(list.rows.map((r) => r.id)).toEqual([me.id]);
     await expect(userDetails(id)).rejects.toThrow(/couldn't find/);
     await expect(saveUserPermissions(me, id, {})).rejects.toThrow(/couldn't find/);
-    expect(await toggleUsers(me, [id])).toEqual({ off: 0, on: 0 });
+    expect(await setUsersActive(me, [id], false)).toBe(0);
   });
 });

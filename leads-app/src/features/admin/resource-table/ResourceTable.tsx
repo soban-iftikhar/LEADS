@@ -1,25 +1,32 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { PageHeader } from "@/components/app/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Empty } from "@/components/ui/Empty";
-import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { useToast } from "@/components/ui/Toast";
 import type { ActionResult, Reveal } from "@/lib/admin/action-result";
-import { PAGE_SIZE } from "@/lib/admin/constants";
-import { listQuery, type ListParams, type ListResult, type Option, type ResourceConfig, type Row } from "@/lib/admin/resource";
+import { listQuery, type Confirm, type ListAbilities, type ListParams, type ListResult, type Option, type ResourceConfig, type Row, type StatSet } from "@/lib/admin/resource";
 import { useOnline } from "@/lib/hooks/useOnline";
-import { archiveRecord, restoreRecord } from "./actions";
+import { deleteRecords, restoreRecords, toggleRecords } from "./actions";
 import { BulkBar } from "./BulkBar";
 import { Cell } from "./Cell";
+import { DetailsDialog } from "./DetailsDialog";
+import { FilterBar } from "./FilterBar";
+import { Menu } from "./Menu";
 import { Pager } from "./Pager";
 import { ResourceDrawer, type SaveAction } from "./ResourceDrawer";
 import { RevealDialog } from "./RevealDialog";
+import { ReviewDialog, type Decision } from "./ReviewDialog";
+import { RowButton } from "./RowButton";
 import { SortHeader } from "./SortHeader";
-import { Toolbar } from "./Toolbar";
+import { Stats } from "./Stats";
+import { StatusSelect } from "./StatusSelect";
+import { Tabs } from "./Tabs";
+import { useColumns } from "./useColumns";
 import { useTableParams } from "./useTableParams";
 import "./resource-table.css";
 
@@ -29,38 +36,63 @@ type Props = {
   config: ResourceConfig;
   result: ListResult;
   params: ListParams;
-  /** KPI boxes between the title and the table (server-rendered). */
-  kpis?: ReactNode;
-  /** Field choices loaded from the database, keyed by field. */
+  /** What this person may do here (abilitiesFor). */
+  can: ListAbilities;
+  stats?: StatSet;
+  /** Filter and form choices loaded from the database, by key. */
   options?: Record<string, Option[]>;
-  rowAction?: RowActionFn;
   save?: SaveAction;
-  /** A screen's own buttons at the start of each row's actions. */
+  /** The list's own action: runs straight away… */
+  rowAction?: RowActionFn;
+  /** …or opens the record with these decisions on it. */
+  review?: { title: string; decisions: Decision[] };
+  /** A screen's own buttons in each row. */
   rowExtras?: (row: Row) => ReactNode;
 };
 
-type Confirm = { title: string; text: string; label: string; run: () => void };
+type Open = { what: "view" | "review" | "form"; row: Row | null };
+type Ask = Confirm & { run: () => void };
 
-const ARCHIVE_TEXT = "It's hidden from lists but kept in the database. You can restore it from the Archived tab.";
+const RESTORABLE_TEXT = "It moves to the Deleted tab, where you can restore it.";
+const NO_RIGHT = "you don't have this permission";
 const OFFLINE = "You're offline. Changes are paused until you're back.";
+const DELETED_TAB: Option = { value: "archived", label: "Deleted" };
 
-/** The list engine: every admin list screen is this component with a config and a query. */
-export function ResourceTable({ config, result, params, kpis, options = {}, rowAction, save, rowExtras }: Props) {
+/**
+ * The list engine: every admin list screen is this component with a config and a query. Top to
+ * bottom: title, stats, tabs, filters, the table, and the page controls.
+ */
+export function ResourceTable({ config, result, params, can, stats, options = {}, save, rowAction, review, rowExtras }: Props) {
   const toast = useToast();
+  const router = useRouter();
   const online = useOnline();
   const { pending, set, hrefFor } = useTableParams(params);
+  const columns = useColumns(config.resource, config.columns);
   const [, startAction] = useTransition();
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [drawer, setDrawer] = useState<{ row: Row | null } | null>(null);
-  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [gone, hide] = useOptimistic<Set<string>, string[]>(new Set(), (s, ids) => new Set([...s, ...ids]));
 
-  const archivedTab = params.tab === "archived";
+  const inDeleted = !!config.restorable && params.tab === DELETED_TAB.value;
   const rows = result.rows.filter((r) => !gone.has(r.id));
   const sortKeys = config.columns.flatMap((c) => (c.sort ? [c.sort] : []));
-  const offline = online ? undefined : OFFLINE;
-  const writable = !config.readOnly;
+  const first = (params.page - 1) * params.size + 1;
+  const formHref = config.formHref;
+  const editable = can.update && (!!formHref || (!!save && !!config.fields));
+  /** Why a row button is greyed, or false when it works. */
+  const offFor = (row: Row) => ({
+    edit: row.deleted ? "restore it first" : row.locked ? "this is you" : !config.perms.update || (!formHref && (!config.fields || !row.values)) ? "can't be edited" : !editable && NO_RIGHT,
+    act: row.deleted ? "restore it first" : !row.action ? "not needed now" : !acts && NO_RIGHT,
+    remove: row.locked ? "this is you" : !config.perms.delete ? "can't be deleted" : !can.delete && NO_RIGHT,
+  });
+  const acts = can.run && (!!rowAction || !!review);
+  const bulkRun = acts && !!rowAction && !!config.rowAction?.bulk && !inDeleted;
+  const selectable = can.delete || bulkRun;
+  const close = () => setOpen(null);
+  /** Opens the add or edit form: the side panel, or the list's own page. */
+  const openForm = (row: Row | null) => (!online ? toast(OFFLINE) : formHref ? router.push(`${formHref}/${row?.id ?? "new"}`) : setOpen({ what: "form", row }));
 
   // a new page of rows clears the selection
   const [rowsKey, setRowsKey] = useState(result.rows);
@@ -73,45 +105,55 @@ export function ResourceTable({ config, result, params, kpis, options = {}, rowA
     if (!r.ok) toast(r.error);
     else toast(r.message, r.undo && undo ? { undo } : undefined);
   };
+  /** Runs a change, unless there is no connection. */
+  const change = (run: () => Promise<void>) => (online ? startAction(run) : toast(OFFLINE));
+  const askFirst = (confirm: Confirm | undefined, run: () => void) => (!online ? toast(OFFLINE) : confirm ? setAsk({ ...confirm, run }) : run());
 
-  const runArchive = (ids: string[], restoreBack: boolean) =>
-    startAction(async () => {
+  const restore = (ids: string[]) =>
+    change(async () => {
       hide(ids);
       setPicked(new Set());
-      if (restoreBack) return report(await restoreRecord({ resource: config.resource, ids }));
-      const r = await archiveRecord({ resource: config.resource, ids });
-      report(r, () => startAction(async () => report(await restoreRecord({ resource: config.resource, ids }))));
+      report(await restoreRecords({ resource: config.resource, ids }));
     });
-
-  const askArchive = (ids: string[]) =>
-    setConfirm({ title: ids.length === 1 ? `Archive this ${config.noun}?` : `Archive ${ids.length} ${config.noun}s?`, text: ARCHIVE_TEXT, label: "Archive", run: () => runArchive(ids, false) });
-
-  const runRowAction = (ids: string[]) =>
-    rowAction &&
-    startAction(async () => {
-      setPicked(new Set());
-      const r = await rowAction({ ids });
-      report(r, () => startAction(async () => report(await rowAction({ ids }))));
-    });
-
-  const onRowAction = (row: Row) => {
-    if (offline) return toast(OFFLINE);
-    const c = row.action?.confirm;
-    if (c) setConfirm({ ...c, run: () => runRowAction([row.id]) });
-    else runRowAction([row.id]);
+  const remove = (ids: string[]) =>
+    askFirst(
+      { title: ids.length === 1 ? `Delete this ${config.noun}?` : `Delete ${ids.length} selected?`, text: config.restorable ? RESTORABLE_TEXT : (config.deleteText ?? "This can't be undone."), label: "Delete" },
+      () =>
+        change(async () => {
+          hide(ids);
+          setPicked(new Set());
+          report(await deleteRecords({ resource: config.resource, ids }), () => restore(ids));
+        }),
+    );
+  const switchTo = (row: Row, on: boolean) => {
+    const run = (to: boolean) => change(async () => report(await toggleRecords({ resource: config.resource, ids: [row.id], on: to }), () => run(!to)));
+    // only switching off asks first
+    askFirst(on ? undefined : row.toggle?.confirm, () => run(on));
   };
+  const act = (row: Row) => {
+    if (review) return setOpen({ what: "review", row });
+    askFirst(row.action?.confirm, () => runAction([row.id]));
+  };
+  const runAction = (ids: string[]) =>
+    rowAction &&
+    change(async () => {
+      setPicked(new Set());
+      report(await rowAction({ ids }));
+    });
 
-  const toggle = (id: string) =>
+  const pick = (id: string) =>
     setPicked((s) => {
       const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
+      if (!n.delete(id)) n.add(id);
       return n;
     });
   const allOn = rows.length > 0 && rows.every((r) => picked.has(r.id));
-  const ids = [...picked];
-  const bulkAction = config.rowAction?.bulk && rowAction && !archivedTab ? rows.find((r) => picked.has(r.id) && r.action)?.action?.label : undefined;
-  const exportHref = `/api/admin/export/${config.resource}${listQuery({ ...params, page: 1 }) ? `?${listQuery({ ...params, page: 1 })}` : ""}`;
+  const exportHref = (format: "pdf" | "csv") => {
+    const q = new URLSearchParams(listQuery({ ...params, page: 1 }));
+    q.set("format", format);
+    q.set("cols", columns.visible.map((c) => c.key).join(","));
+    return `/api/admin/export/${config.resource}?${q}`;
+  };
 
   return (
     <>
@@ -120,139 +162,140 @@ export function ResourceTable({ config, result, params, kpis, options = {}, rowA
         sub={config.sub}
         actions={
           <>
-            {config.canExport !== false && (
-              <Button size="sm" icon="download" href={exportHref} download>
-                Export
-              </Button>
+            {can.export && (
+              <Menu label="Export" icon="download">
+                <a className="menu-i" href={exportHref("pdf")} download>
+                  PDF
+                </a>
+                <a className="menu-i" href={exportHref("csv")} download>
+                  CSV (Excel)
+                </a>
+              </Menu>
             )}
-            {config.addLabel && save && writable && (
-              <Button variant="primary" icon="plus" onClick={() => (offline ? toast(OFFLINE) : setDrawer({ row: null }))}>
+            {config.addLabel && (save || formHref) && can.create && (
+              <Button variant="primary" icon="plus" onClick={() => openForm(null)}>
                 {config.addLabel}
               </Button>
             )}
           </>
         }
       />
-      {kpis}
-      <section className={cx("card rtable", pending && "busy")} aria-busy={pending || undefined}>
-        <Toolbar config={config} params={params} counts={result.counts} set={set} />
-        {writable && ids.length > 0 && (
+      {stats && <Stats resource={config.resource} set={stats} />}
+      <Tabs tabs={[...(config.tabs ?? []), ...(config.restorable ? [DELETED_TAB] : [])]} current={params.tab} counts={result.counts} onPick={(tab) => set({ tab })} />
+      <FilterBar config={config} params={params} options={options} set={set} />
+
+      <div className="t-bar">
+        {picked.size > 0 && (
           <BulkBar
-            count={ids.length}
-            actionLabel={bulkAction ? (config.rowAction?.bulkLabel ?? bulkAction) : undefined}
-            onAction={() => (offline ? toast(OFFLINE) : runRowAction(ids))}
-            archiveLabel={config.canArchive ? (archivedTab ? "Restore" : "Archive") : undefined}
-            onArchive={() => (offline ? toast(OFFLINE) : archivedTab ? runArchive(ids, true) : askArchive(ids))}
+            count={picked.size}
+            action={bulkRun && rows.some((r) => picked.has(r.id) && r.action) ? { label: config.rowAction!.label, run: () => runAction([...picked]) } : undefined}
+            remove={can.delete ? (inDeleted ? { label: "Restore", run: () => restore([...picked]) } : { label: "Delete", run: () => remove([...picked]) }) : undefined}
             onClear={() => setPicked(new Set())}
-            disabled={offline}
           />
         )}
+        <Menu label="Columns" icon="columns">
+          {config.columns.map((c) => (
+            <label key={c.key} className="menu-i">
+              <input className="cbx" type="checkbox" checked={columns.visible.includes(c)} disabled={c.fixed} onChange={() => columns.toggle(c.key)} />
+              {c.label}
+            </label>
+          ))}
+          {columns.changed && (
+            <button type="button" className="menu-i menu-r" onClick={columns.reset}>
+              Reset to default
+            </button>
+          )}
+        </Menu>
+      </div>
+
+      <section className={cx("card rtable", pending && "busy")} aria-busy={pending || undefined}>
         <div className="scroll">
           <table className="t">
             <caption className="sr-only">{config.title}</caption>
             <thead>
               <tr>
-                {writable && (
+                {selectable && (
                   <th className="ck">
                     <input className="cbx" type="checkbox" aria-label="Select all on this page" checked={allOn} onChange={() => setPicked(allOn ? new Set() : new Set(rows.map((r) => r.id)))} />
                   </th>
                 )}
-                <th className="sr">Sr.</th>
-                {config.columns.map((c) => (
+                <th>S.No</th>
+                {columns.visible.map((c) => (
                   <SortHeader key={c.key} col={c} sort={params.sort} sortKeys={sortKeys} onSort={(sort) => set({ sort, page: 1 })} />
                 ))}
-                {writable && <th className="r">Actions</th>}
+                <th className="end">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, i) => (
-                <tr key={row.id} className={cx(picked.has(row.id) && "pick", row.archived && "arch")}>
-                  {writable && (
-                    <td className="ck">
-                      <input className="cbx" type="checkbox" aria-label={`Select row ${(params.page - 1) * PAGE_SIZE + i + 1}`} checked={picked.has(row.id)} onChange={() => toggle(row.id)} />
-                    </td>
-                  )}
-                  <td className="sr">{(params.page - 1) * PAGE_SIZE + i + 1}</td>
-                  {config.columns.map((c) => (
-                    <td key={c.key} className={cx(c.right && "r")}>
-                      <Cell col={c} v={row.cells[c.key] ?? null} />
-                    </td>
-                  ))}
-                  {writable && (
-                    <td>
+              {rows.map((row, i) => {
+                const live = !row.deleted;
+                const off = offFor(row);
+                return (
+                  <tr key={row.id} className={cx(picked.has(row.id) && "pick")}>
+                    {selectable && (
+                      <td className="ck">
+                        <input className="cbx" type="checkbox" aria-label={`Select row ${first + i}`} checked={picked.has(row.id)} disabled={row.locked} onChange={() => pick(row.id)} />
+                      </td>
+                    )}
+                    <td className="num">{first + i}</td>
+                    {columns.visible.map((c) => (
+                      <td key={c.key}>
+                        {c.type === "status" && config.toggle && row.toggle && can.toggle && live ? <StatusSelect labels={config.toggle} on={row.toggle.on} onChange={(on) => switchTo(row, on)} /> : <Cell col={c} v={row.cells[c.key]} />}
+                      </td>
+                    ))}
+                    <td className="end">
                       <div className="acts">
                         {rowExtras?.(row)}
-                        {row.action && !row.archived && rowAction && (
-                          <button className="btn xs" type="button" onClick={() => onRowAction(row)} aria-disabled={!!offline || undefined} title={offline}>
-                            {row.action.label}
-                          </button>
-                        )}
-                        {config.canEdit && save && !row.archived && (
-                          <button className="ib sm ghost" type="button" aria-label="Edit" title="Edit" onClick={() => (offline ? toast(OFFLINE) : setDrawer({ row }))}>
-                            <Icon name="pen" size={16} strokeWidth={1.9} />
-                          </button>
-                        )}
-                        {config.canArchive && !row.archived && (
-                          <button className="ib sm ghost" type="button" aria-label="Archive" title="Archive (can be restored)" onClick={() => (offline ? toast(OFFLINE) : askArchive([row.id]))}>
-                            <Icon name="archive" size={16} strokeWidth={1.9} />
-                          </button>
-                        )}
-                        {config.canArchive && row.archived && (
-                          <button className="btn xs" type="button" onClick={() => (offline ? toast(OFFLINE) : runArchive([row.id], true))}>
-                            Restore
-                          </button>
-                        )}
+                        <RowButton icon="eye" label="View" onClick={() => setOpen({ what: "view", row })} />
+                        <RowButton icon="pen" label="Edit" off={off.edit} onClick={() => openForm(row)} />
+                        {config.rowAction && <RowButton icon={config.rowAction.icon} label={config.rowAction.label} off={off.act} onClick={() => act(row)} />}
+                        {live ? <RowButton icon="trash" label="Delete" danger off={off.remove} onClick={() => remove([row.id])} /> : <RowButton icon="refresh" label="Restore" off={off.remove} onClick={() => restore([row.id])} />}
                       </div>
                     </td>
-                  )}
-                </tr>
-              ))}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
         {rows.length === 0 && (
           <Empty art="house" title="Nothing here">
-            {params.q || params.filter !== "all" ? "Try another filter or clear the search." : (config.emptyHint ?? "New records show up here as they arrive.")}
+            {params.q || Object.keys(params.f).length > 0 ? "Try another filter or clear the search." : (config.emptyHint ?? "New records show up here as they arrive.")}
           </Empty>
         )}
-        <Pager page={params.page} total={result.total} hrefFor={(page) => hrefFor({ page })} note={config.canArchive ? "Archived items are kept and can be restored" : undefined} />
+        <Pager page={params.page} size={params.size} total={result.total} hrefFor={hrefFor} set={set} />
       </section>
 
-      {drawer && save && (
+      {open?.what === "view" && open.row && (
+        <DetailsDialog config={config} row={open.row} onClose={close} onEdit={!offFor(open.row).edit ? () => openForm(open.row) : undefined} />
+      )}
+      {open?.what === "review" && open.row && review && <ReviewDialog config={config} row={open.row} title={review.title} decisions={review.decisions} onClose={close} />}
+      {open?.what === "form" && save && (
         <ResourceDrawer
           config={config}
-          row={drawer.row}
+          row={open.row}
           options={options}
           onSave={save}
-          onSaved={(m, r) => {
-            toast(m);
+          onSaved={(message, r) => {
+            toast(message);
             if (r) setReveal(r);
           }}
           onError={(m) => toast(m)}
-          onArchive={
-            drawer.row
-              ? () => {
-                  const id = drawer.row?.id as string;
-                  setDrawer(null);
-                  askArchive([id]);
-                }
-              : undefined
-          }
-          disabled={offline}
-          onClose={() => setDrawer(null)}
+          disabled={online ? undefined : OFFLINE}
+          onClose={close}
         />
       )}
       {reveal && <RevealDialog reveal={reveal} onClose={() => setReveal(null)} />}
-      {confirm && (
+      {ask && (
         <ConfirmDialog
-          title={confirm.title}
-          text={confirm.text}
-          confirmLabel={confirm.label}
+          title={ask.title}
+          text={ask.text}
+          confirmLabel={ask.label}
           onConfirm={() => {
-            confirm.run();
-            setConfirm(null);
+            ask.run();
+            setAsk(null);
           }}
-          onCancel={() => setConfirm(null)}
+          onCancel={() => setAsk(null)}
         />
       )}
     </>

@@ -3,8 +3,7 @@ import type { Prisma } from "@prisma/client";
 
 /**
  * Soft delete for every admin-managed table: "archive" stamps `archived_at`, "restore" clears it,
- * and lists show only rows where it is null unless the Archived tab is open. Rows are never
- * deleted from the admin.
+ * and lists show only rows where it is null unless the Deleted tab is open.
  */
 
 export type ArchivableModel =
@@ -21,10 +20,14 @@ export type ArchivableModel =
   | "portal"
   | "packagePlan"
   | "crawlSchedule"
-  | "apiCredential";
+  | "apiCredential"
+  | "blogPost";
 
 /** Default filter for every admin query. */
 export const notArchived = () => ({ archivedAt: null });
+
+/** A listing buyers may see at all: not deleted and not blocked by staff. Its status decides the rest. */
+export const ON_SITE = { archivedAt: null, blockedAt: null } as const;
 
 /** The list tab decides which side of the archive a query reads. */
 export const archiveScope = (tab: string | undefined) => (tab === "archived" ? { archivedAt: { not: null } } : notArchived());

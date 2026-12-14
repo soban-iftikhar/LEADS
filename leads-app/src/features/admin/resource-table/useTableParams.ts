@@ -15,7 +15,7 @@ export function useTableParams(params: ListParams) {
 
   const hrefFor = useCallback(
     (patch: Partial<ListParams>) => {
-      const resetsPage = "q" in patch || "tab" in patch || "filter" in patch;
+      const resetsPage = ["q", "tab", "f", "size"].some((k) => k in patch);
       const qs = listQuery({ ...params, ...(resetsPage ? { page: 1 } : {}), ...patch });
       return qs ? `${path}?${qs}` : path;
     },

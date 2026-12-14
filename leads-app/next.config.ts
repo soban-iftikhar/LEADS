@@ -19,14 +19,16 @@ const nextConfig: NextConfig = {
   images: { remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }] },
   // the Python service lives in this folder but is never part of the web bundle
   outputFileTracingExcludes: { "*": ["python-service/**", "e2e/**", "test/**", "scripts/**", ".data/**"] },
+  // pdfkit reads its font files from its own folder at runtime
+  serverExternalPackages: ["pdfkit"],
   // sharp loads libvips from @img/* at runtime; file tracing misses the .so, so serverless
   // bundles (Vercel) must include it explicitly.
-  outputFileTracingIncludes: { "*": ["node_modules/@img/sharp-linux-x64/**", "node_modules/@img/sharp-libvips-linux-x64/**"] },
+  outputFileTracingIncludes: { "*": ["node_modules/@img/sharp-linux-x64/**", "node_modules/@img/sharp-libvips-linux-x64/**", "node_modules/pdfkit/js/data/**"] },
   // Accounts and Team became one Users screen
   async redirects() {
     return [
       { source: "/admin/customers/accounts", destination: "/admin/users", permanent: true },
-      { source: "/admin/settings/team", destination: "/admin/users?filter=staff", permanent: true },
+      { source: "/admin/settings/team", destination: "/admin/users?f_type=STAFF", permanent: true },
     ];
   },
   async headers() {

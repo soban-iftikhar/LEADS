@@ -8,6 +8,7 @@ import { cx } from "@/components/ui/cx";
 import type { ActionResult, Reveal } from "@/lib/admin/action-result";
 import type { Field, Option, ResourceConfig, Row } from "@/lib/admin/resource";
 import { parseSortableNumber } from "@/lib/format";
+import { byLabel } from "@/lib/options";
 
 export type SaveAction = (input: Record<string, string>) => Promise<ActionResult<unknown>>;
 
@@ -18,17 +19,17 @@ type Props = {
   onSave: SaveAction;
   onSaved: (message: string, reveal?: Reveal) => void;
   onError: (message: string) => void;
-  onArchive?: () => void;
   disabled?: string;
   onClose: () => void;
 };
 
 const blank = (fields: Field[], options: Record<string, Option[]>) =>
-  Object.fromEntries(fields.map((f) => [f.key, f.kind === "select" ? (options[f.key] ?? f.options ?? [])[0]?.value ?? "" : ""]));
+  // a short fixed list starts on its first choice; one from the database has to be picked
+  Object.fromEntries(fields.map((f) => [f.key, f.kind === "select" && !options[f.key] ? (f.options?.[0]?.value ?? "") : ""]));
 
 /** Add / edit form built from the config's fields. The server validates with the same schema. */
-export function ResourceDrawer({ config, row, options, onSave, onSaved, onError, onArchive, disabled, onClose }: Props) {
-  const all = (config.fields ?? []).filter((f) => !(row && f.createOnly));
+export function ResourceDrawer({ config, row, options, onSave, onSaved, onError, disabled, onClose }: Props) {
+  const all = (config.fields ?? []).filter((f) => !(row ? f.createOnly : f.editOnly));
   const [values, setValues] = useState<Record<string, string>>(() => ({ ...blank(all, options), ...(row?.values ?? {}) }));
   const fields = all.filter((f) => !f.when || f.when.in.includes(values[f.when.key] ?? ""));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -69,11 +70,6 @@ export function ResourceDrawer({ config, row, options, onSave, onSaved, onError,
       onClose={onClose}
       footer={
         <>
-          {row && onArchive && config.canArchive && (
-            <Button variant="ghost" onClick={onArchive}>
-              Archive
-            </Button>
-          )}
           <span style={{ flex: 1 }} />
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" type="submit" form="resource-form" loading={pending} disabled={!!disabled} title={disabled}>
@@ -101,7 +97,8 @@ export function ResourceDrawer({ config, row, options, onSave, onSaved, onError,
                 <div className={cx("inp", err && "bad")}>
                   {f.kind === "select" ? (
                     <select {...common} value={values[f.key] ?? ""} onChange={(e) => set(e.target.value)}>
-                      {(options[f.key] ?? f.options ?? []).map((o) => (
+                      {!values[f.key] && <option value="">Choose one</option>}
+                      {byLabel(options[f.key] ?? f.options ?? []).map((o) => (
                         <option key={o.value} value={o.value}>
                           {o.label}
                         </option>
@@ -110,7 +107,7 @@ export function ResourceDrawer({ config, row, options, onSave, onSaved, onError,
                   ) : (
                     <input
                       {...common}
-                      type={f.kind === "email" ? "email" : f.kind === "tel" ? "tel" : "text"}
+                      type={f.kind === "email" ? "email" : f.kind === "tel" ? "tel" : f.kind === "date" ? "date" : "text"}
                       inputMode={f.kind === "number" ? "decimal" : undefined}
                       value={values[f.key] ?? ""}
                       onChange={(e) => set(e.target.value)}

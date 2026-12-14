@@ -21,7 +21,7 @@ import { prepareDocument, preparePhoto, safeFileName } from "./uploads";
  * scoped by it: someone else's listing id behaves exactly like a missing one.
  */
 
-export type Owner = { id: string; kind: CustomerKind; phoneVerified: boolean };
+export type Owner = { id: string; kind: CustomerKind; phoneVerified: boolean; /** Our team working on the customer's listing: allowed in any status, and it needs no second review. */ staff?: true };
 
 const DAY = 86_400_000;
 const MAX_PHOTOS = 30;
@@ -144,6 +144,9 @@ export const countMyListings = (ownerId: string) => prisma.listing.count({ where
 
 // ---------------------------------------------------------------- writes
 
+/** A readable, stable address for the buyer site. */
+export const listingSlug = (title: string, area: string | undefined) => `${slugify(`${title} ${area ?? ""}`, "listing")}-${crypto.randomBytes(3).toString("hex")}`;
+
 export async function createListing(owner: Owner, category: ListingCategory): Promise<{ id: string }> {
   const profile = await prisma.customerProfile.findUnique({ where: { userId: owner.id }, select: { regionId: true } });
   const region = (profile?.regionId && (await activeRegionById(profile.regionId))) || (await prisma.region.findFirst({ where: { active: true }, orderBy: { name: "asc" } }));
@@ -169,7 +172,7 @@ export async function createListing(owner: Owner, category: ListingCategory): Pr
 
 export async function updateListing(owner: Owner, id: string, patch: ListingPatchInput): Promise<ListingDetail> {
   const l = await ownListingRow(owner.id, id);
-  if (!canEdit(l)) throw conflict(l.status === "SOLD" ? "This listing is sold." : "This listing is under review. You can edit it after we reply.");
+  if (!owner.staff && !canEdit(l)) throw conflict(l.status === "SOLD" ? "This listing is sold." : "This listing is under review. You can edit it after we reply.");
 
   const data: Prisma.ListingUncheckedUpdateInput = {};
   if (patch.category) data.category = patch.category;
@@ -181,7 +184,7 @@ export async function updateListing(owner: Owner, id: string, patch: ListingPatc
   if (patch.addressText !== undefined) data.addressText = patch.addressText || null;
   if (patch.description !== undefined) data.description = patch.description || null;
   if (patch.amenities) data.amenities = patch.amenities;
-  if (patch.ownerName !== undefined && listsForOthers(owner.kind)) data.ownerName = patch.ownerName || null;
+  if (patch.ownerName !== undefined && (owner.staff || listsForOthers(owner.kind))) data.ownerName = patch.ownerName || null;
 
   const regionId = patch.regionId ?? l.regionId;
   if (patch.regionId && patch.regionId !== l.regionId) {
@@ -206,7 +209,7 @@ export async function updateListing(owner: Owner, id: string, patch: ListingPatc
     throw badInput({ form: "A submitted listing needs its price, size and area." });
   }
   // changing the facts we checked sends a live listing back to review (SPEC_02 5.12)
-  const live = l.status === "APPROVED" || l.status === "PAUSED";
+  const live = !owner.staff && (l.status === "APPROVED" || l.status === "PAUSED");
   const reReview = live && REVIEWED_FIELDS.some((f) => f in data && String(data[f] ?? "") !== String(l[f] ?? ""));
   if (reReview) data.status = "UNDER_REVIEW";
 
@@ -232,7 +235,7 @@ export async function submitListing(owner: Owner, id: string): Promise<{ status:
         status: "UNDER_REVIEW",
         criteriaResult: { passed: true, checks: checks.map((c) => ({ key: c.key, passed: c.passed })) },
         // a readable, stable address once the facts are in (only before the first publish)
-        ...(l.publishedAt ? {} : { slug: `${slugify(`${l.title} ${l.locality?.name ?? ""}`, "listing")}-${crypto.randomBytes(3).toString("hex")}` }),
+        ...(l.publishedAt ? {} : { slug: listingSlug(l.title, l.locality?.name) }),
       },
     });
     await tx.listingStatusEvent.create({ data: { listingId: l.id, status: "UNDER_REVIEW" } });
@@ -271,7 +274,7 @@ async function closeOrdersForSoldListing(tx: Prisma.TransactionClient, listingId
 
 export async function addPhoto(owner: Owner, id: string, file: File) {
   const l = await ownListingRow(owner.id, id);
-  if (!canEdit(l)) throw conflict("This listing can't be changed right now.");
+  if (!owner.staff && !canEdit(l)) throw conflict("This listing can't be changed right now.");
   const count = await prisma.listingImage.count({ where: { listingId: l.id } });
   if (count >= MAX_PHOTOS) throw conflict(`A listing can have up to ${MAX_PHOTOS} photos.`);
   const stored = await (await mediaStore()).putImage(await preparePhoto(file), `listings/${l.id}`);
@@ -289,7 +292,7 @@ export async function addPhoto(owner: Owner, id: string, file: File) {
 
 export async function deletePhoto(owner: Owner, id: string, imageId: string): Promise<void> {
   const l = await ownListingRow(owner.id, id);
-  if (!canEdit(l)) throw conflict("This listing can't be changed right now.");
+  if (!owner.staff && !canEdit(l)) throw conflict("This listing can't be changed right now.");
   const img = await prisma.listingImage.findFirst({ where: { id: imageId, listingId: l.id } });
   if (!img) throw notFound("We couldn't find that photo.");
   await prisma.$transaction(async (tx) => {
@@ -301,7 +304,7 @@ export async function deletePhoto(owner: Owner, id: string, imageId: string): Pr
 
 export async function reorderPhotos(owner: Owner, id: string, ids: string[]): Promise<void> {
   const l = await ownListingRow(owner.id, id);
-  if (!canEdit(l)) throw conflict("This listing can't be changed right now.");
+  if (!owner.staff && !canEdit(l)) throw conflict("This listing can't be changed right now.");
   const current = await prisma.listingImage.findMany({ where: { listingId: l.id }, select: { id: true } });
   const known = new Set(current.map((i) => i.id));
   if (ids.length !== known.size || new Set(ids).size !== ids.length || ids.some((i) => !known.has(i))) throw badInput({ ids: "Send every photo of this listing exactly once." });
@@ -317,7 +320,7 @@ async function renumber(tx: Prisma.TransactionClient, listingId: string, ids: st
 /** One ownership document per listing: a new upload replaces the old one. */
 export async function setDocument(owner: Owner, id: string, kind: DocumentKind, file: File) {
   const l = await ownListingRow(owner.id, id);
-  if (!canEdit(l)) throw conflict("This listing can't be changed right now.");
+  if (!owner.staff && !canEdit(l)) throw conflict("This listing can't be changed right now.");
   const fileName = safeFileName(file.name);
   const stored = await (await mediaStore()).putDocument(await prepareDocument(file), `documents/${l.id}`, fileName);
   const old = await prisma.listingDocument.findMany({ where: { listingId: l.id } });

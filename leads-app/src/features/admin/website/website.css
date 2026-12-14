@@ -1,0 +1,22 @@
+/* website settings: page tabs, section pills, repeated rows (the form itself is form-page.css) */
+.adm .ws-p{justify-content:safe center}
+.adm .ws-p button{align-items:center;gap:8px}
+.adm .ws-dot{width:7px;height:7px;border-radius:50%;background:var(--m)}
+.adm .ws{gap:28px}
+.adm .ws-s{display:flex;flex-wrap:wrap;gap:6px;padding:5px;border-radius:6px;background:var(--surface-2)}
+.adm .ws-s button{display:inline-flex;align-items:center;gap:7px;padding:8px 15px;border:0;border-radius:4px;background:transparent;font:inherit;font-size:14px;font-weight:500;color:var(--ink-2);cursor:pointer}
+.adm .ws-s button:hover{color:var(--ink)}
+.adm .ws-s button.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.adm .ws-f{display:flex;flex-direction:column;gap:30px;min-width:0;margin:0;padding:0;border:0}
+.adm .ws-t{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.adm .ws-t h2{margin:0;font-size:20px;font-weight:700;letter-spacing:-.02em}
+.adm .ws-t p{margin:3px 0 0;font-size:14px;color:var(--ink-3)}
+.adm .ws-r{display:flex;flex-direction:column;gap:12px}
+.adm .ws-rh{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.adm .ws-rh b{font-size:14px}
+.adm .ws-rh small{display:block;font-size:12.5px;color:var(--ink-3)}
+.adm .ws-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:14px;padding:16px;border:1px solid var(--line);border-radius:6px}
+.adm .ws-row>.num{padding-top:30px;font-size:13px;color:var(--ink-3)}
+.adm .ws-a{display:flex;align-items:flex-start;padding-top:24px}
+.adm .ws-a .up svg{transform:rotate(180deg)}
+@media (max-width:760px){.adm .ws-row{grid-template-columns:minmax(0,1fr)}.adm .ws-row>.num{padding:0}.adm .ws-a{padding:0}}

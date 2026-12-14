@@ -1,4 +1,6 @@
 import type { ResourceConfig } from "@/lib/admin/resource";
+import { LEAD_SOURCE } from "@/lib/labels";
+import { YES_NO } from "@/lib/options";
 
 export const leadsConfig: ResourceConfig = {
   resource: "leads",
@@ -6,10 +8,22 @@ export const leadsConfig: ResourceConfig = {
   sub: "Each lead is sold once",
   noun: "lead",
   columns: [
-    { key: "buyer", label: "Buyer", type: "title", sort: "buyer" },
+    { key: "id", label: "Lead ID", type: "text", fixed: true },
+    { key: "buyer", label: "Buyer", type: "text", sort: "buyer", fixed: true },
+    { key: "phone", label: "WhatsApp", type: "text" },
     { key: "property", label: "Property", type: "text", sort: "property" },
+    { key: "listing", label: "Listing ID", type: "text" },
+    { key: "area", label: "Area", type: "text", sort: "area" },
+    { key: "city", label: "City", type: "text", off: true },
     { key: "customer", label: "Customer", type: "text", sort: "customer" },
-    { key: "stage", label: "Stage", type: "pill", sort: "stage" },
+    { key: "source", label: "Source", type: "text" },
+    { key: "budget", label: "Budget", type: "text", off: true },
+    { key: "timeline", label: "Wants to buy", type: "text", off: true },
+    { key: "plan", label: "Package", type: "text", off: true },
+    { key: "received", label: "Delivered", type: "text", sort: "received" },
+    { key: "followUp", label: "Follow-up", type: "text", sort: "followUp", off: true },
+    { key: "delivery", label: "Delivery", type: "pill", off: true },
+    { key: "stage", label: "Stage", type: "pill", sort: "stage", fixed: true },
   ],
   tabs: [
     { value: "all", label: "All" },
@@ -19,14 +33,53 @@ export const leadsConfig: ResourceConfig = {
     { value: "won", label: "Won" },
     { value: "lost", label: "Lost" },
   ],
-  filter: {
-    label: "Source",
-    options: [
-      { value: "reply", label: "Campaign reply" },
-      { value: "form", label: "Property form" },
-      { value: "enquiry", label: "Buyer enquiry" },
-    ],
-  },
-  canArchive: true,
+  filters: [
+    {
+      key: "source",
+      label: "Source",
+      kind: "select",
+      options: [
+        { value: "reply", label: LEAD_SOURCE.CAMPAIGN_REPLY },
+        { value: "form", label: LEAD_SOURCE.CAMPAIGN_FORM },
+        { value: "enquiry", label: LEAD_SOURCE.BUYER_INQUIRY },
+      ],
+    },
+    { key: "city", label: "City", kind: "select" },
+    { key: "area", label: "Area", kind: "select" },
+    {
+      key: "delivery",
+      label: "Delivery",
+      kind: "select",
+      more: true,
+      options: [
+        { value: "delivered", label: "Delivered" },
+        { value: "reported", label: "Reported" },
+        { value: "upheld", label: "Taken back" },
+        { value: "rejected", label: "Report rejected" },
+      ],
+    },
+    { key: "counts", label: "Counts toward package", kind: "select", options: YES_NO, more: true },
+    { key: "received", label: "Delivered", kind: "date", more: true },
+    { key: "followUp", label: "Follow-up", kind: "date", more: true },
+  ],
+  fields: [
+    { key: "buyerName", label: "Buyer", kind: "text", required: true },
+    {
+      key: "stage",
+      label: "Stage",
+      kind: "select",
+      options: [
+        { value: "NEW", label: "New" },
+        { value: "CONTACTED", label: "Contacted" },
+        { value: "VIEWING", label: "Viewing" },
+        { value: "CLOSED_WON", label: "Won" },
+        { value: "CLOSED_LOST", label: "Lost" },
+      ],
+    },
+    { key: "timeline", label: "Wants to buy", kind: "text", hint: "For example: within 2 months" },
+    { key: "note", label: "Note", kind: "textarea", hint: "The customer sees this note too" },
+  ],
+  perms: { update: "leads:update", delete: "leads:delete", export: "leads:export" },
+  restorable: true,
   emptyHint: "Leads appear here as they are delivered.",
 };

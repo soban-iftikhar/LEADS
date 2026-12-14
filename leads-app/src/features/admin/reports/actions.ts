@@ -1,16 +1,20 @@
 "use server";
 
-import { z } from "zod";
-import { done, failed } from "@/lib/admin/action-result";
-import { BULK_MAX } from "@/lib/admin/constants";
+import { decisionSchema, reasonSchema } from "@/features/admin/decision";
+import { done } from "@/lib/admin/action-result";
 import { adminAction } from "@/server/modules/admin/action";
 import { refreshAdminViews } from "@/server/modules/admin/refresh";
-import { upholdReports } from "@/server/modules/admin/reports";
+import { decideReport } from "@/server/modules/admin/reports";
 
-/** Uphold (open reports): the lead goes back to the customer's package. */
-export const upholdReportsAction = adminAction(z.object({ ids: z.array(z.uuid()).min(1).max(BULK_MAX) }), "reports:approve", async ({ ids }, actor) => {
-  const n = await upholdReports(actor, ids);
+/** The lead goes back to the customer's package. */
+export const acceptReportAction = adminAction(decisionSchema, "reports:approve", async ({ id, note }, actor) => {
+  await decideReport(actor, id, true, note);
   refreshAdminViews();
-  if (!n) return failed("That report was already decided.");
-  return done(n === 1 ? "Lead returned to the package" : `${n} leads returned to their packages`);
+  return done("Report accepted, the customer gets another lead");
+});
+
+export const rejectReportAction = adminAction(reasonSchema, "reports:approve", async ({ id, note }, actor) => {
+  await decideReport(actor, id, false, note);
+  refreshAdminViews();
+  return done("Report rejected");
 });

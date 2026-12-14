@@ -66,13 +66,13 @@ const initialsOf = (name: string) =>
     .join("");
 
 /**
- * Admin pages: signed out (or second step not done) -> /admin/login?next=<path>; any other role
- * -> /dashboard. Every server action re-checks this on its own (features/admin/guard).
+ * The admin layout: signed out (or second step not done) -> /admin/login?next=<path>. Which screens
+ * open is decided per page (requireStaffPage). Every server action re-checks this on its own (features/admin/guard).
  */
 export async function requireAdmin(path = "/admin"): Promise<AdminViewer> {
   const auth = await currentAuth();
   if (!auth || needsSecondStep(auth)) redirect(`/admin/login?next=${encodeURIComponent(path)}`);
-  if (auth.user.kind !== "STAFF") redirect("/dashboard");
+  if (auth.user.kind === "BUYER") redirect("/login");
   const name = auth.user.fullName.trim() || auth.user.email;
   return { auth, admin: { id: auth.user.id, name, firstName: name.split(/\s+/)[0] ?? name, initials: initialsOf(name) } };
 }

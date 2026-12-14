@@ -22,13 +22,18 @@ export interface PaymentProvider {
 
 const reference = (order: Order) => `LD-${order.id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
 
-async function bankTransfer(tx: Prisma.TransactionClient, order: Order): Promise<{ result: PayResult; confirmNow: null }> {
-  const account = await setting("payments.bank_transfer");
-  if (!account) throw new AppError(503, "Bank transfer isn't set up yet. Please contact us to pay.");
+/** The payment an admin confirms once the transfer is in; asking twice keeps the first. */
+export async function awaitTransfer(tx: Prisma.TransactionClient, order: Order): Promise<string> {
   const ref = reference(order);
   const existing = await tx.payment.findFirst({ where: { orderId: order.id, provider: "BANK_TRANSFER", status: "PENDING" } });
   if (!existing) await tx.payment.create({ data: { orderId: order.id, provider: "BANK_TRANSFER", providerRef: ref, amountPkr: order.pricePkr, status: "PENDING" } });
-  return { result: { instructions: { ...account, reference: ref } }, confirmNow: null };
+  return ref;
+}
+
+async function bankTransfer(tx: Prisma.TransactionClient, order: Order): Promise<{ result: PayResult; confirmNow: null }> {
+  const account = await setting("payments.bank_transfer");
+  if (!account) throw new AppError(503, "Bank transfer isn't set up yet. Please contact us to pay.");
+  return { result: { instructions: { ...account, reference: await awaitTransfer(tx, order) } }, confirmNow: null };
 }
 
 const manual: PaymentProvider = {

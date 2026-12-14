@@ -97,16 +97,22 @@ export async function setPrefs(userId: string, patch: Partial<NotificationSettin
 export async function deleteAccount(user: User, password: string): Promise<void> {
   if (!(await verifyPassword(password, user.passwordHash))) throw new AppError(422, "That password is wrong.", { password: "That password is wrong." });
   if (await hasActivePackage(user.id)) throw conflict("You have an active package.");
+  await eraseAccount(user.id);
+}
+
+/** The deletion itself; staff use it too (admin users and buyers). Callers check that it's allowed. */
+export async function eraseAccount(id: string): Promise<void> {
   const passwordHash = await unusableHash();
   await prisma.$transaction([
     prisma.user.update({
-      where: { id: user.id },
-      data: { status: "DELETED", deletedAt: new Date(), email: `deleted+${user.id}@invalid.leads`, fullName: "Deleted user", phoneHash: null, phoneEnc: null, phoneVerifiedAt: null, passwordHash, totpSecretEnc: null, totpEnabledAt: null },
+      where: { id },
+      data: { status: "DELETED", deletedAt: new Date(), email: `deleted+${id}@invalid.leads`, fullName: "Deleted user", phoneHash: null, phoneEnc: null, phoneVerifiedAt: null, passwordHash, totpSecretEnc: null, totpEnabledAt: null },
     }),
-    prisma.recoveryCode.deleteMany({ where: { userId: user.id } }),
-    prisma.oAuthAccount.deleteMany({ where: { userId: user.id } }),
-    prisma.listing.updateMany({ where: { customerId: user.id }, data: { status: "ARCHIVED" } }),
-    prisma.order.updateMany({ where: { customerId: user.id, status: "PENDING_PAYMENT" }, data: { status: "CANCELLED" } }),
+    prisma.customerProfile.updateMany({ where: { userId: id }, data: { displayName: "Deleted user", contactPerson: null, officeAddress: null, officePhoneEnc: null, officeHours: null } }),
+    prisma.recoveryCode.deleteMany({ where: { userId: id } }),
+    prisma.oAuthAccount.deleteMany({ where: { userId: id } }),
+    prisma.listing.updateMany({ where: { customerId: id }, data: { status: "ARCHIVED" } }),
+    prisma.order.updateMany({ where: { customerId: id, status: "PENDING_PAYMENT" }, data: { status: "CANCELLED" } }),
   ]);
-  await revokeAllSessions(user.id, "deleted");
+  await revokeAllSessions(id, "deleted");
 }

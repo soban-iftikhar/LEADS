@@ -13,20 +13,19 @@ import { AdminHeader } from "./AdminHeader";
 import { AdminRail } from "./AdminRail";
 import type { AdminBadges, NavGroup } from "./nav";
 
-const COUNT_SELECTOR = ".kpi .v, .ms b, .ny b";
-
-type Props = { admin: { name: string; initials: string; role: string }; badges: AdminBadges; nav: NavGroup[]; children: ReactNode };
+type Props = { admin: { name: string; initials: string; role: string; /** Where logging out goes. */ loginPath: string }; badges: AdminBadges; nav: NavGroup[]; children: ReactNode };
 
 /** Floating dark rail with sub-menus, slim header, page transition. */
 export function AdminShell({ admin, badges, nav, children }: Props) {
   const router = useRouter();
   const { collapsed, toggle } = useRailCollapsed(ADMIN_RAIL_STORAGE_KEY);
-  const { path, out, go, stage, onClickCapture } = usePageTransition({ countSelector: COUNT_SELECTOR, countMs: 900, leaveMs: 170 });
+  const { path, out, go, onClickCapture } = usePageTransition({ leaveMs: 170 });
   const [menuOpen, setMenuOpen] = useState(false);
   const [askLogout, setAskLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const online = useOnline();
-  const waiting = badges.review + badges.replies + badges.reports + badges.approvals + badges.support;
+  // only what this person can open
+  const waiting = nav.flatMap((g) => g.items).reduce((n, i) => n + (i.badge ? badges[i.badge] : 0), 0);
 
   // the mobile drawer closes on every navigation and on Esc
   const [menuPath, setMenuPath] = useState(path);
@@ -46,7 +45,7 @@ export function AdminShell({ admin, badges, nav, children }: Props) {
     try {
       await logout();
     } finally {
-      router.replace("/admin/login");
+      router.replace(admin.loginPath);
     }
   };
 
@@ -62,7 +61,7 @@ export function AdminShell({ admin, badges, nav, children }: Props) {
               You&apos;re offline. This is the last data we had; changes are paused until you&apos;re back.
             </div>
           )}
-          <div ref={stage} className={cx("stage", out && "out")}>
+          <div className={cx("stage", out && "out")}>
             <div className="pane" key={path}>
               {children}
             </div>

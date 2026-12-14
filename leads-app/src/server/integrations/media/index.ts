@@ -3,15 +3,19 @@ import { env } from "@/server/env";
 import { AppError } from "@/server/http/errors";
 import { cloudinaryStore } from "./cloudinary";
 
+export type StoredKind = "image" | "video" | "file" | "document";
+
 /**
- * Where uploaded files go. Listing photos are public; ownership documents are private (only the
+ * Where uploaded files go. Listing photos, videos and brochures are public; ownership documents are private (only the
  * review team may open them). Production always uses Cloudinary. Without Cloudinary keys, local
  * development keeps files on disk so the listing flow can be used end to end.
  */
 export interface MediaStore {
   putImage(data: Buffer, folder: string): Promise<{ id: string; url: string }>;
+  /** A video or document anyone may open; `fileName` gives the extension of its address. */
+  putPublicFile(data: Buffer, folder: string, fileName: string, kind: "video" | "file"): Promise<{ id: string; url: string }>;
   putDocument(data: Buffer, folder: string, fileName: string): Promise<{ id: string }>;
-  remove(id: string, kind: "image" | "document"): Promise<void>;
+  remove(id: string, kind: StoredKind): Promise<void>;
 }
 
 export async function mediaStore(): Promise<MediaStore> {

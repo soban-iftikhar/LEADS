@@ -4,12 +4,15 @@ import { AppError, badInput } from "@/server/http/errors";
 
 /**
  * Upload checks. The browser's declared type is never trusted: photos must decode as an image,
- * documents must start with a PDF, JPEG or PNG signature.
+ * documents must start with a PDF, JPEG or PNG signature, videos with an MP4 or WebM one.
  */
 
 const MB = 1024 * 1024;
 export const PHOTO_MAX_BYTES = 8 * MB;
+/** Blog covers and website pictures. */
+export const SITE_IMAGE_MAX_BYTES = 5 * MB;
 export const DOCUMENT_MAX_BYTES = 10 * MB;
+export const VIDEO_MAX_BYTES = 60 * MB;
 const PHOTO_MIN_SIDE = 400;
 const PHOTO_MAX_SIDE = 8000;
 /** Photos are re-encoded to this size: smaller files, and any EXIF (GPS) data is dropped. */
@@ -56,6 +59,18 @@ export async function prepareDocument(file: File): Promise<Buffer> {
   const png = data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   if (!pdf && !jpeg && !png) throw badInput({ file: "Upload a PDF, JPG or PNG." });
   return data;
+}
+
+/** A video or document for buyers: what it is, from its content, with the extension it is stored under. */
+export async function prepareMedia(file: File): Promise<{ kind: "VIDEO" | "DOCUMENT"; data: Buffer; ext: string }> {
+  const head = Buffer.from(await file.slice(0, 12).arrayBuffer());
+  const video = head.subarray(4, 8).toString("latin1") === "ftyp" ? ".mp4" : head.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) ? ".webm" : null;
+  if (video) return { kind: "VIDEO", data: Buffer.from(await file.arrayBuffer()), ext: video };
+  if (file.size > DOCUMENT_MAX_BYTES) throw new AppError(413, `Documents can be up to ${DOCUMENT_MAX_BYTES / MB} MB, videos up to ${VIDEO_MAX_BYTES / MB} MB (MP4 or WebM).`);
+  const data = await prepareDocument(file).catch(() => {
+    throw badInput({ file: "Upload an MP4 or WebM video, or a PDF, JPG or PNG." });
+  });
+  return { kind: "DOCUMENT", data, ext: data[0] === 0x25 ? ".pdf" : data[0] === 0xff ? ".jpg" : ".png" };
 }
 
 export const safeFileName = (name: string) => name.replace(/[\\/\0-\x1f]/g, "").trim().slice(0, 120) || "document";

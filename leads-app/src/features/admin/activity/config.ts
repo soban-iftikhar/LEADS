@@ -4,14 +4,22 @@ import type { ResourceConfig } from "@/lib/admin/resource";
 export const activityConfig: ResourceConfig = {
   resource: "activity",
   title: "Activity log",
-  sub: "Everything that changed · read only",
+  sub: "Everything that changed, read only",
   noun: "entry",
   columns: [
-    { key: "when", label: "When", type: "text", sort: "when" },
-    { key: "who", label: "Who", type: "title" },
-    { key: "what", label: "What", type: "text" },
+    { key: "id", label: "Entry ID", type: "text", fixed: true },
+    { key: "when", label: "When", type: "text", sort: "when", fixed: true },
+    { key: "who", label: "Who", type: "text" },
+    { key: "section", label: "Where", type: "text" },
+    { key: "action", label: "Action", type: "text", sort: "action", off: true },
+    { key: "what", label: "What", type: "text", fixed: true },
   ],
-  filter: { label: "Where", options: SECTIONS.map((s) => ({ value: s.toLowerCase(), label: s })) },
-  readOnly: true,
+  filters: [
+    { key: "section", label: "Where", kind: "select", options: SECTIONS.map((s) => ({ value: s.toLowerCase(), label: s })) },
+    { key: "who", label: "Who", kind: "select" },
+    { key: "when", label: "When", kind: "date" },
+    { key: "action", label: "Action", kind: "text", more: true },
+  ],
+  perms: { export: "audit:export" },
   emptyHint: "Changes made in the admin are listed here.",
 };

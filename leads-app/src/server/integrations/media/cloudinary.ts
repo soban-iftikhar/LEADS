@@ -1,4 +1,6 @@
 import "server-only";
+import crypto from "node:crypto";
+import path from "node:path";
 import { v2 as cloudinary, type UploadApiOptions, type UploadApiResponse } from "cloudinary";
 import type { MediaStore } from "./index";
 
@@ -28,13 +30,19 @@ export function cloudinaryStore(keys: Keys): MediaStore {
       const r = await upload(keys, data, { folder: `leads/${folder}`, resource_type: "image" });
       return { id: r.public_id, url: r.secure_url };
     },
+    async putPublicFile(data, folder, fileName, kind) {
+      // raw files keep their extension in the id, so a PDF opens as a PDF
+      const raw = kind === "file" ? { resource_type: "raw" as const, public_id: `${crypto.randomUUID()}${path.extname(fileName)}` } : { resource_type: "video" as const };
+      const r = await upload(keys, data, { folder: `leads/${folder}`, ...raw });
+      return { id: r.public_id, url: r.secure_url };
+    },
     async putDocument(data, folder) {
       // "authenticated": not reachable by URL without a signed link
       const r = await upload(keys, data, { folder: `leads/${folder}`, resource_type: "auto", type: "authenticated" });
       return { id: r.public_id };
     },
     async remove(id, kind) {
-      await sdk(keys).uploader.destroy(id, kind === "image" ? { resource_type: "image" } : { type: "authenticated", resource_type: "image" });
+      await sdk(keys).uploader.destroy(id, kind === "document" ? { type: "authenticated", resource_type: "image" } : { resource_type: kind === "file" ? "raw" : kind });
     },
   };
 }

@@ -134,7 +134,7 @@ export async function setSuspended(actor: Actor, userId: string, suspend: boolea
   const status = suspend ? ("SUSPENDED" as const) : enabled;
   await prisma.$transaction(async (tx) => {
     await tx.user.update({ where: { id: u.id }, data: suspend ? { status: "SUSPENDED", suspendedAt: new Date(), suspendedReason: reason ?? null } : { status: enabled, suspendedAt: null, suspendedReason: null, deactivatedAt: null } });
-    await audit(tx, { actorId: actor.id, action: suspend ? "user.suspended" : "user.unsuspended", entity: "user", entityId: u.id, before: { status: u.status }, after: { status }, summary: `${suspend ? "Disabled" : "Enabled"} ${u.customer?.displayName ?? u.fullName}`, ip: actor.ip });
+    await audit(tx, { actorId: actor.id, action: suspend ? "user.suspended" : "user.unsuspended", entity: "user", entityId: u.id, before: { status: u.status }, after: { status }, summary: `${suspend ? "Blocked" : "Unblocked"} ${u.customer?.displayName ?? u.fullName}`, ip: actor.ip });
   });
   if (suspend) await revokeAllSessions(u.id, "suspended");
   return { status };

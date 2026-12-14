@@ -1,56 +1,66 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
-import { pageWindow, type ListParams, type ListResult, type PillTone, type Row } from "@/lib/admin/resource";
-import { can } from "@/lib/access/modules";
-import { formatRelative, maskPhone } from "@/lib/format";
+import { listingRef, slotText } from "@/features/buyer/format";
+import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet } from "@/lib/admin/resource";
+import { formatDateTime, formatDay, maskPhone } from "@/lib/format";
+import { byLabel } from "@/lib/options";
 import { orderFor } from "@/lib/sort";
 import { revealPhone } from "@/server/crypto/phone";
 import { prisma } from "@/server/db";
 import { notFound } from "@/server/http/errors";
+import { eraseAccount } from "@/server/modules/account/service";
 import { audit } from "@/server/modules/audit/service";
-import { today, visitWhen } from "@/server/modules/visits/service";
-import { listingRef } from "@/features/buyer/format";
+import { today } from "@/server/modules/visits/service";
+import { days, filterWhere, has, oneOf, refSearch, when, yesNo, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
+import { CUSTOMER, customerHas, customerName, onOff, startOfMonth, tabCounts, weekAgo, yesNoPill } from "./lists";
 import { setSuspended } from "./service";
 
 /** Buyers module: accounts from leads.pk, the visits they ask for, and contact-page messages. */
 
-type Viewer = Pick<AdminActor, "grants">;
-const mayUpdate = (a?: Viewer) => !!a && can(a.grants, "buyers", "update");
-const has = (q: string) => ({ contains: q, mode: "insensitive" as const });
+const kept = (lines: [string, string | null | undefined][]) => lines.filter((l): l is [string, string] => !!l[1]).map(([label, value]) => ({ label, value }));
 
 // ---------------------------------------------------------------- accounts
 
-const BUYER_TABS = ["all", "active", "disabled"] as const;
-const buyerWhere = (p: ListParams, tab = p.tab): Prisma.UserWhereInput => ({
-  kind: "BUYER",
-  // a number that never entered its code is not a buyer yet
-  phoneVerifiedAt: { not: null },
-  status: tab === "active" ? "ACTIVE" : tab === "disabled" ? "SUSPENDED" : { not: "DELETED" },
-  ...(p.q ? { fullName: has(p.q) } : {}),
-});
-const BUYER_SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.UserOrderByWithRelationInput> = {
-  buyer: (d) => ({ fullName: d }),
-  saved: (d) => ({ savedListings: { _count: d } }),
-  visits: (d) => ({ visitRequests: { _count: d } }),
-  joined: (d) => ({ createdAt: d }),
-  last: (d) => ({ lastLoginAt: { sort: d, nulls: "last" } }),
+// a number that never entered its code is not a buyer yet
+const isBuyer = { kind: "BUYER", phoneVerifiedAt: { not: null }, status: { not: "DELETED" } } satisfies Prisma.UserWhereInput;
+
+const some = <T extends "savedListings" | "visitRequests" | "buyerContacts">(rel: T) => (v: string) => yesNo<Prisma.UserWhereInput>(v, { [rel]: { some: {} } }, { [rel]: { none: {} } });
+const BUYER_FILTERS: FilterMap<Prisma.UserWhereInput> = {
+  saved: some("savedListings"),
+  visits: some("visitRequests"),
+  contacted: some("buyerContacts"),
+  joined: (v) => when(days(v), (createdAt) => ({ createdAt })),
+  login: (v) => when(days(v), (lastLoginAt) => ({ lastLoginAt })),
 };
 
-export async function listBuyers(p: ListParams, actor?: Viewer, take?: number): Promise<ListResult> {
-  const [rows, total, ...counts] = await Promise.all([
+const buyerWhere = (p: ListParams, tab = p.tab): Prisma.UserWhereInput => ({
+  AND: [isBuyer, tab === "active" ? { status: "ACTIVE" } : tab === "disabled" ? { status: "SUSPENDED" } : {}, ...filterWhere(p, BUYER_FILTERS), p.q ? { OR: [{ fullName: has(p.q) }, ...refSearch(p.q)] } : {}],
+});
+const BUYER_SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.UserOrderByWithRelationInput> = {
+  name: (d) => ({ fullName: d }),
+  saved: (d) => ({ savedListings: { _count: d } }),
+  visits: (d) => ({ visitRequests: { _count: d } }),
+  contacted: (d) => ({ buyerContacts: { _count: d } }),
+  joined: (d) => ({ createdAt: d }),
+  last: (d) => ({ lastLoginAt: { sort: d, nulls: "last" } }),
+  status: (d) => ({ status: d }),
+};
+
+export async function listBuyers(p: ListParams, take?: number): Promise<ListResult> {
+  const [rows, total, counts] = await Promise.all([
     prisma.user.findMany({
       where: buyerWhere(p),
       orderBy: orderFor(p.sort, BUYER_SORTS, { createdAt: "desc" }, { id: "asc" }),
-      ...pageWindow(p.page, take),
+      ...pageWindow(p, take),
       select: { id: true, fullName: true, phoneEnc: true, status: true, createdAt: true, lastLoginAt: true, _count: { select: { savedListings: true, visitRequests: true, buyerContacts: true } } },
     }),
     prisma.user.count({ where: buyerWhere(p) }),
-    ...BUYER_TABS.map((t) => prisma.user.count({ where: buyerWhere(p, t) })),
+    tabCounts(["all", "active", "disabled"], (t) => prisma.user.count({ where: buyerWhere(p, t) })),
   ]);
   return {
     total,
-    counts: Object.fromEntries(BUYER_TABS.map((t, i) => [t, counts[i]!])),
+    counts,
     rows: rows.map((u): Row => {
       const phone = revealPhone(u.phoneEnc);
       const name = u.fullName || "No name given";
@@ -58,30 +68,98 @@ export async function listBuyers(p: ListParams, actor?: Viewer, take?: number): 
       return {
         id: u.id,
         cells: {
-          buyer: { a: name, b: phone ? maskPhone(phone) : null },
+          id: shortRef("BY", u.id),
+          name,
+          phone: phone ? maskPhone(phone) : null,
           saved: u._count.savedListings,
-          visits: u._count.visitRequests,
           contacted: u._count.buyerContacts,
-          joined: formatRelative(u.createdAt.toISOString()),
-          last: u.lastLoginAt ? formatRelative(u.lastLoginAt.toISOString()) : "never",
-          status: off ? { label: "Disabled", tone: "warn" } : { label: "Active", tone: "ok" },
+          visits: u._count.visitRequests,
+          joined: formatDay(u.createdAt),
+          last: formatDay(u.lastLoginAt) ?? "Never",
+          status: off ? { label: "Blocked", tone: "warn" } : { label: "Active", tone: "ok" },
         },
-        action: !mayUpdate(actor)
-          ? null
-          : off
-            ? { label: "Enable" }
-            : { label: "Disable", confirm: { title: `Disable ${name}?`, text: "They are signed out and can't contact sellers or book visits until you enable them again.", label: "Disable" } },
+        toggle: { on: !off, confirm: { title: `Block ${name}?`, text: "They are signed out and can't contact sellers or book visits until you set them to Active again.", label: "Block" } },
+        values: { name: u.fullName },
       };
     }),
   };
 }
 
-/** Disable active buyers, enable disabled ones. Only buyer accounts: this can't reach panel users. */
-export async function toggleBuyers(actor: AdminActor, ids: string[]): Promise<{ off: number; on: number }> {
-  const users = await prisma.user.findMany({ where: { id: { in: ids }, kind: "BUYER", status: { in: ["ACTIVE", "SUSPENDED"] } }, select: { id: true, status: true } });
-  for (const u of users) await setSuspended(actor, u.id, u.status === "ACTIVE");
-  const off = users.filter((u) => u.status === "ACTIVE").length;
-  return { off, on: users.length - off };
+export async function buyerStats(): Promise<StatSet> {
+  const n = (w: Prisma.UserWhereInput) => prisma.user.count({ where: { AND: [isBuyer, w] } });
+  const [all, confirmed, active, blocked, month, saved, visits, contacted, week] = await Promise.all([
+    n({}),
+    n({ emailVerifiedAt: { not: null } }),
+    n({ status: "ACTIVE" }),
+    n({ status: "SUSPENDED" }),
+    n({ createdAt: { gte: startOfMonth() } }),
+    n({ savedListings: { some: {} } }),
+    n({ visitRequests: { some: {} } }),
+    n({ buyerContacts: { some: {} } }),
+    n({ lastLoginAt: { gte: weekAgo() } }),
+  ]);
+  return {
+    total: { label: "Total buyers", value: all, icon: "people" },
+    types: [
+      { label: "Email confirmed", value: confirmed, icon: "mail", tone: "acc" },
+      { label: "Email not confirmed", value: all - confirmed, icon: "mail" },
+    ],
+    ends: onOff(active, blocked),
+    more: [
+      { label: "Joined this month", value: month, icon: "cal" },
+      { label: "Asked for a visit", value: visits, icon: "pin", tone: "info" },
+      { label: "Contacted a seller", value: contacted, icon: "phone", tone: "acc" },
+      { label: "Saved a property", value: saved, icon: "heart" },
+      { label: "Logged in this week", value: week, icon: "key" },
+    ],
+  };
+}
+
+/** What they saved and asked about lately. */
+export async function buyerDetails(id: string): Promise<RecordDetails> {
+  const u = await prisma.user.findFirst({
+    where: { id, ...isBuyer },
+    select: {
+      suspendedReason: true,
+      savedListings: { take: 10, orderBy: { createdAt: "desc" }, select: { listing: { select: { title: true, locality: { select: { name: true } } } } } },
+      visitRequests: { take: 10, orderBy: { createdAt: "desc" }, select: { day: true, listing: { select: { title: true, locality: { select: { name: true } } } } } },
+    },
+  });
+  if (!u) throw notFound("We couldn't find that buyer.");
+  const place = (l: { title: string; locality: { name: string } | null }) => [l.title, l.locality?.name].filter(Boolean).join(", ");
+  return {
+    lines: kept([
+      ["Saved", u.savedListings.map((s) => place(s.listing)).join("; ")],
+      ["Visits asked for", u.visitRequests.map((v) => `${place(v.listing)} (${formatDay(v.day)})`).join("; ")],
+      ["Why they're blocked", u.suspendedReason],
+    ]),
+  };
+}
+
+/** Active or Blocked. Only buyer accounts: this can't reach panel users. */
+export async function setBuyersActive(actor: AdminActor, ids: string[], on: boolean): Promise<number> {
+  const users = await prisma.user.findMany({ where: { id: { in: ids }, kind: "BUYER", status: on ? "SUSPENDED" : "ACTIVE" }, select: { id: true } });
+  for (const u of users) await setSuspended(actor, u.id, !on);
+  return users.length;
+}
+
+export async function renameBuyer(actor: AdminActor, id: string, name: string): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.user.updateMany({ where: { id, ...isBuyer }, data: { fullName: name } });
+    if (!count) throw notFound("We couldn't find that buyer.");
+    await audit(tx, { actorId: actor.id, action: "buyer.updated", entity: "user", entityId: id, after: { name }, summary: `Renamed a buyer to ${name}`, ip: actor.ip });
+  });
+}
+
+/** Removes buyer accounts for good. Coming visits are cancelled so the seller isn't left waiting. */
+export async function deleteBuyers(actor: AdminActor, ids: string[]): Promise<number> {
+  const users = await prisma.user.findMany({ where: { id: { in: ids }, ...isBuyer }, select: { id: true, fullName: true } });
+  for (const u of users) {
+    await prisma.visitRequest.updateMany({ where: { buyerUserId: u.id, day: { gte: today() } }, data: { status: "CANCELLED" } });
+    await eraseAccount(u.id);
+    await audit(prisma, { actorId: actor.id, action: "buyer.deleted", entity: "user", entityId: u.id, summary: `Deleted buyer ${u.fullName || "with no name"}`, ip: actor.ip });
+  }
+  return users.length;
 }
 
 // ---------------------------------------------------------------- visits
@@ -91,130 +169,244 @@ const VISIT_PILL: Record<string, { label: string; tone: PillTone }> = {
   CONFIRMED: { label: "Confirmed", tone: "ok" },
   CANCELLED: { label: "Cancelled", tone: "neutral" },
 };
-const VISIT_TABS = ["all", "requested", "confirmed", "cancelled"] as const;
+export const VISIT_STATUSES = ["REQUESTED", "CONFIRMED", "CANCELLED"] as const;
+const VISIT_TABS = ["all", ...VISIT_STATUSES.map((s) => s.toLowerCase())];
+
+/** Visit days are stored as plain dates (UTC midnight); the range comes in Karachi time. */
+const visitDays = (v: string) => {
+  const d = days(v);
+  const plain = (x?: Date) => (x ? new Date(x.getTime() + 5 * 3_600_000) : undefined);
+  return d && { gte: plain(d.gte), lt: plain(d.lt) };
+};
+
+const VISIT_FILTERS: FilterMap<Prisma.VisitRequestWhereInput> = {
+  time: (v) => (v === "upcoming" ? { day: { gte: today() } } : v === "past" ? { day: { lt: today() } } : null),
+  city: (v) => ({ listing: { region: { slug: v } } }),
+  area: (v) => ({ listing: { locality: { slug: v } } }),
+  day: (v) => when(visitDays(v), (day) => ({ day })),
+  asked: (v) => when(days(v), (createdAt) => ({ createdAt })),
+};
+
 const visitWhere = (p: ListParams, tab = p.tab): Prisma.VisitRequestWhereInput => ({
-  ...(tab !== "all" && (VISIT_TABS as readonly string[]).includes(tab) ? { status: tab.toUpperCase() } : {}),
-  ...(p.filter === "upcoming" ? { day: { gte: today() } } : p.filter === "past" ? { day: { lt: today() } } : {}),
-  ...(p.q ? { OR: [{ buyer: { fullName: has(p.q) } }, { listing: { title: has(p.q) } }, { listing: { customer: { customer: { displayName: has(p.q) } } } }] } : {}),
+  AND: [
+    tab !== "all" && VISIT_TABS.includes(tab) ? { status: tab.toUpperCase() } : {},
+    ...filterWhere(p, VISIT_FILTERS),
+    p.q ? { OR: [{ buyer: { fullName: has(p.q) } }, { listing: { title: has(p.q) } }, { listing: { customer: customerHas(p.q) } }, ...refSearch(p.q)] } : {},
+  ],
 });
 const VISIT_SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.VisitRequestOrderByWithRelationInput> = {
-  when: (d) => ({ day: d }),
   buyer: (d) => ({ buyer: { fullName: d } }),
+  property: (d) => ({ listing: { title: d } }),
+  area: (d) => ({ listing: { locality: { name: d } } }),
+  day: (d) => ({ day: d }),
   asked: (d) => ({ createdAt: d }),
+  status: (d) => ({ status: d }),
 };
 
 export async function listBuyerVisits(p: ListParams, take?: number): Promise<ListResult> {
-  const [rows, total, ...counts] = await Promise.all([
+  const [rows, total, counts] = await Promise.all([
     prisma.visitRequest.findMany({
       where: visitWhere(p),
       orderBy: orderFor(p.sort, VISIT_SORTS, { createdAt: "desc" }, { id: "asc" }),
-      ...pageWindow(p.page, take),
+      ...pageWindow(p, take),
       select: {
         id: true,
         day: true,
         slot: true,
+        note: true,
         status: true,
         createdAt: true,
         buyer: { select: { fullName: true, phoneEnc: true } },
-        listing: { select: { id: true, title: true, locality: { select: { name: true } }, customer: { select: { fullName: true, customer: { select: { displayName: true } } } } } },
+        listing: { select: { id: true, title: true, locality: { select: { name: true } }, region: { select: { name: true } }, customer: CUSTOMER } },
       },
     }),
     prisma.visitRequest.count({ where: visitWhere(p) }),
-    ...VISIT_TABS.map((t) => prisma.visitRequest.count({ where: visitWhere(p, t) })),
+    tabCounts(VISIT_TABS, (t) => prisma.visitRequest.count({ where: visitWhere(p, t) })),
   ]);
   return {
     total,
-    counts: Object.fromEntries(VISIT_TABS.map((t, i) => [t, counts[i]!])),
+    counts,
     rows: rows.map((v): Row => {
       const phone = revealPhone(v.buyer.phoneEnc);
       return {
         id: v.id,
         cells: {
-          buyer: { a: v.buyer.fullName || "No name given", b: phone ? maskPhone(phone) : null },
-          property: { a: [v.listing.title, v.listing.locality?.name].filter(Boolean).join(", "), b: listingRef(v.listing.id) },
-          seller: v.listing.customer.customer?.displayName ?? v.listing.customer.fullName,
-          when: visitWhen(v),
-          asked: formatRelative(v.createdAt.toISOString()),
+          id: shortRef("VS", v.id),
+          buyer: v.buyer.fullName || "No name given",
+          phone: phone ? maskPhone(phone) : null,
+          property: v.listing.title,
+          listing: listingRef(v.listing.id),
+          area: v.listing.locality?.name ?? null,
+          city: v.listing.region.name,
+          seller: customerName(v.listing.customer),
+          day: formatDay(v.day),
+          time: slotText(v.slot),
+          asked: formatDay(v.createdAt),
+          note: v.note,
           status: VISIT_PILL[v.status] ?? null,
         },
+        values: { status: v.status },
       };
     }),
   };
 }
 
+export async function visitStats(): Promise<StatSet> {
+  const n = (w: Prisma.VisitRequestWhereInput) => prisma.visitRequest.count({ where: w });
+  const [all, waiting, confirmed, cancelled, coming, month] = await Promise.all([
+    n({}),
+    n({ status: "REQUESTED" }),
+    n({ status: "CONFIRMED" }),
+    n({ status: "CANCELLED" }),
+    n({ day: { gte: today() } }),
+    n({ createdAt: { gte: startOfMonth() } }),
+  ]);
+  return {
+    total: { label: "Total visits", value: all, icon: "pin" },
+    types: [
+      { label: "Waiting for seller", value: waiting, icon: "clock", tone: "info" },
+      { label: "Confirmed", value: confirmed, icon: "check", tone: "ok" },
+      { label: "Cancelled", value: cancelled, icon: "x" },
+    ],
+    ends: [
+      { label: "Coming up", value: coming, icon: "cal", tone: "acc" },
+      { label: "Past", value: all - coming, icon: "archive" },
+    ],
+    more: [{ label: "Asked this month", value: month, icon: "people" }],
+  };
+}
+
+export async function editVisit(actor: AdminActor, id: string, status: (typeof VISIT_STATUSES)[number]): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.visitRequest.updateMany({ where: { id }, data: { status } });
+    if (!count) throw notFound("We couldn't find that visit.");
+    await audit(tx, { actorId: actor.id, action: "visit.updated", entity: "visitRequest", entityId: id, after: { status }, summary: `Visit set to ${VISIT_PILL[status]!.label}`, ip: actor.ip });
+  });
+}
+
+export async function deleteVisits(actor: AdminActor, ids: string[]): Promise<number> {
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.visitRequest.deleteMany({ where: { id: { in: ids } } });
+    if (count) await audit(tx, { actorId: actor.id, action: "visit.deleted", entity: "visitRequest", entityId: ids.length === 1 ? ids[0] : null, after: { ids }, summary: `Deleted ${count === 1 ? "a visit" : `${count} visits`}`, ip: actor.ip });
+    return count;
+  });
+}
+
 // ---------------------------------------------------------------- messages and complaints
 
-const SUPPORT_TABS = ["all", "open", "closed"] as const;
-const supportWhere = (p: ListParams, tab = p.tab): Prisma.SupportRequestWhereInput => ({
-  ...(tab === "open" || tab === "closed" ? { status: tab.toUpperCase() } : {}),
-  ...(p.filter === "message" || p.filter === "complaint" ? { kind: p.filter.toUpperCase() } : {}),
-  ...(p.q ? { OR: [{ name: has(p.q) }, { ref: has(p.q) }, { listingRef: has(p.q) }] } : {}),
-});
-const SUPPORT_SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.SupportRequestOrderByWithRelationInput> = {
-  from: (d) => ({ name: d }),
-  topic: (d) => ({ topic: d }),
-  age: (d) => ({ createdAt: d === "asc" ? "desc" : "asc" }),
+const SUPPORT_FILTERS: FilterMap<Prisma.SupportRequestWhereInput> = {
+  kind: (v) => when(oneOf(v, ["MESSAGE", "COMPLAINT"]), (kind) => ({ kind })),
+  topic: (v) => ({ topic: v }),
+  share: (v) => yesNo<Prisma.SupportRequestWhereInput>(v, { consent: true }, { consent: false }),
+  received: (v) => when(days(v), (createdAt) => ({ createdAt })),
+  closed: (v) => when(days(v), (closedAt) => ({ closedAt })),
 };
 
-export async function listSupport(p: ListParams, actor?: Viewer, take?: number): Promise<ListResult> {
-  const [rows, total, ...counts] = await Promise.all([
+const supportWhere = (p: ListParams, tab = p.tab): Prisma.SupportRequestWhereInput => ({
+  AND: [tab === "open" || tab === "closed" ? { status: tab.toUpperCase() } : {}, ...filterWhere(p, SUPPORT_FILTERS), p.q ? { OR: [{ name: has(p.q) }, { ref: has(p.q) }, { listingRef: has(p.q) }, { body: has(p.q) }] } : {}],
+});
+const SUPPORT_SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.SupportRequestOrderByWithRelationInput> = {
+  name: (d) => ({ name: d }),
+  kind: (d) => ({ kind: d }),
+  topic: (d) => ({ topic: d }),
+  received: (d) => ({ createdAt: d }),
+  closed: (d) => ({ closedAt: { sort: d, nulls: "last" } }),
+  status: (d) => ({ status: d }),
+};
+
+export async function listSupport(p: ListParams, take?: number): Promise<ListResult> {
+  const [rows, total, counts] = await Promise.all([
     prisma.supportRequest.findMany({
       where: supportWhere(p),
       // open ones first, oldest on top: those have waited longest
       orderBy: p.sort ? orderFor(p.sort, SUPPORT_SORTS, { createdAt: "asc" }, { id: "asc" }) : [{ status: "desc" }, { createdAt: "asc" }, { id: "asc" }],
-      ...pageWindow(p.page, take),
-      select: { id: true, ref: true, kind: true, name: true, topic: true, listingRef: true, status: true, createdAt: true },
+      ...pageWindow(p, take),
     }),
     prisma.supportRequest.count({ where: supportWhere(p) }),
-    ...SUPPORT_TABS.map((t) => prisma.supportRequest.count({ where: supportWhere(p, t) })),
+    tabCounts(["all", "open", "closed"], (t) => prisma.supportRequest.count({ where: supportWhere(p, t) })),
   ]);
   return {
     total,
-    counts: Object.fromEntries(SUPPORT_TABS.map((t, i) => [t, counts[i]!])),
-    rows: rows.map(
-      (s): Row => ({
+    counts,
+    rows: rows.map((s): Row => {
+      const phone = revealPhone(s.phoneEnc);
+      return {
         id: s.id,
         cells: {
-          from: { a: s.name, b: s.ref },
+          id: s.ref,
+          name: s.name,
+          phone: phone ? maskPhone(phone) : null,
+          email: s.email,
           kind: s.kind === "COMPLAINT" ? { label: "Complaint", tone: "warn" } : { label: "Message", tone: "neutral" },
-          topic: s.listingRef ? `${s.topic} · ${s.listingRef}` : s.topic,
-          age: formatRelative(s.createdAt.toISOString()),
+          topic: s.topic,
+          listing: s.listingRef,
+          body: s.body,
+          share: s.kind === "COMPLAINT" ? yesNoPill(s.consent) : null,
+          received: formatDateTime(s.createdAt.toISOString()),
+          closed: formatDay(s.closedAt),
           status: s.status === "OPEN" ? { label: "Open", tone: "info" } : { label: "Closed", tone: "neutral" },
         },
-        meta: { name: s.name },
-        action: mayUpdate(actor) ? { label: s.status === "OPEN" ? "Close" : "Reopen" } : null,
-      }),
-    ),
+        // "on" = still open
+        toggle: { on: s.status === "OPEN" },
+      };
+    }),
   };
 }
 
-export type SupportDetails = { lines: { label: string; value: string }[]; body: string; phone: string | null };
+export async function supportStats(): Promise<StatSet> {
+  const n = (w: Prisma.SupportRequestWhereInput) => prisma.supportRequest.count({ where: w });
+  const late = new Date(Date.now() - 48 * 3_600_000);
+  const [all, complaints, open, closed, waiting, month] = await Promise.all([n({}), n({ kind: "COMPLAINT" }), n({ status: "OPEN" }), n({ status: "CLOSED" }), n({ kind: "COMPLAINT", status: "OPEN", createdAt: { lt: late } }), n({ createdAt: { gte: startOfMonth() } })]);
+  return {
+    total: { label: "Total messages", value: all, icon: "inbox" },
+    types: [
+      { label: "Complaints", value: complaints, icon: "flag", tone: "acc" },
+      { label: "Messages", value: all - complaints, icon: "chat" },
+    ],
+    ends: onOff(open, closed, "Open", "Closed"),
+    more: [
+      { label: "Complaints open over 48 hours", value: waiting, icon: "alert", tone: "warn" },
+      { label: "This month", value: month, icon: "cal" },
+    ],
+  };
+}
 
-export async function supportDetails(id: string): Promise<SupportDetails> {
-  const s = await prisma.supportRequest.findUnique({ where: { id } });
+/** The number to call back; the list only shows part of it. */
+export async function supportDetails(id: string): Promise<RecordDetails> {
+  const s = await prisma.supportRequest.findUnique({ where: { id }, select: { phoneEnc: true } });
   if (!s) throw notFound("We couldn't find that message.");
   const phone = revealPhone(s.phoneEnc);
-  const lines: [string, string | null][] = [
-    ["Reference", s.ref],
-    ["Topic", s.topic],
-    ["Listing", s.listingRef],
-    ["Phone", phone],
-    ["Email", s.email],
-    ["May share with the seller", s.kind === "COMPLAINT" ? (s.consent ? "Yes" : "No") : null],
-  ];
-  return { lines: lines.filter((l): l is [string, string] => !!l[1]).map(([label, value]) => ({ label, value })), body: s.body, phone };
+  return { lines: kept([["Full number", phone]]), link: phone ? { label: "Call", href: `tel:${phone}` } : undefined };
 }
 
-/** Close open ones, reopen closed ones. */
-export async function toggleSupport(actor: AdminActor, ids: string[]): Promise<{ closed: number; reopened: number }> {
-  const rows = await prisma.supportRequest.findMany({ where: { id: { in: ids } }, select: { id: true, ref: true, status: true } });
+/** Topics people have written about, for the filter. */
+export async function supportTopics() {
+  const rows = await prisma.supportRequest.findMany({ distinct: ["topic"], select: { topic: true } });
+  return byLabel(rows.map((r) => ({ value: r.topic, label: r.topic })));
+}
+
+/** Open or Closed. */
+export async function setSupportOpen(actor: AdminActor, ids: string[], on: boolean): Promise<number> {
+  const rows = await prisma.supportRequest.findMany({ where: { id: { in: ids }, status: on ? "CLOSED" : "OPEN" }, select: { id: true, ref: true } });
   await prisma.$transaction(async (tx) => {
     for (const r of rows) {
-      const close = r.status === "OPEN";
-      await tx.supportRequest.update({ where: { id: r.id }, data: { status: close ? "CLOSED" : "OPEN", closedAt: close ? new Date() : null } });
-      await audit(tx, { actorId: actor.id, action: close ? "support.closed" : "support.reopened", entity: "supportRequest", entityId: r.id, summary: `${close ? "Closed" : "Reopened"} ${r.ref}`, ip: actor.ip });
+      await tx.supportRequest.update({ where: { id: r.id }, data: { status: on ? "OPEN" : "CLOSED", closedAt: on ? null : new Date() } });
+      await audit(tx, { actorId: actor.id, action: on ? "support.reopened" : "support.closed", entity: "supportRequest", entityId: r.id, summary: `${on ? "Reopened" : "Closed"} ${r.ref}`, ip: actor.ip });
     }
   });
-  const closed = rows.filter((r) => r.status === "OPEN").length;
-  return { closed, reopened: rows.length - closed };
+  return rows.length;
 }
+
+export async function deleteSupport(actor: AdminActor, ids: string[]): Promise<number> {
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.supportRequest.findMany({ where: { id: { in: ids } }, select: { ref: true } });
+    await tx.supportRequest.deleteMany({ where: { id: { in: ids } } });
+    if (rows.length) await audit(tx, { actorId: actor.id, action: "support.deleted", entity: "supportRequest", entityId: ids.length === 1 ? ids[0] : null, summary: `Deleted ${rows.map((r) => r.ref).join(", ")}`, ip: actor.ip });
+    return rows.length;
+  });
+}
+
+/** For the numbers per filter. */
+export const countBuyers = (p: ListParams) => prisma.user.count({ where: buyerWhere(p) });
+export const countVisits = (p: ListParams) => prisma.visitRequest.count({ where: visitWhere(p) });
+export const countSupport = (p: ListParams) => prisma.supportRequest.count({ where: supportWhere(p) });

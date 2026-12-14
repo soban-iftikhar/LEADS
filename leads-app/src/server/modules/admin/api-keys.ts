@@ -1,15 +1,17 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
-import { pageWindow, type ListParams, type ListResult, type PillTone, type Row } from "@/lib/admin/resource";
-import { formatDate } from "@/lib/format";
+import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type Row, type StatSet } from "@/lib/admin/resource";
+import { formatDay } from "@/lib/format";
 import { orderFor } from "@/lib/sort";
 import { open, seal } from "@/server/crypto/aead";
 import { prisma } from "@/server/db";
-import { archiveScope } from "@/server/db/soft-delete";
+import { archiveScope, notArchived } from "@/server/db/soft-delete";
 import { env } from "@/server/env";
 import { AppError, conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
+import { days, filterWhere, has, refSearch, when, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
+import { tabCounts } from "./lists";
 
 /**
  * API keys (ADMIN_BUILD 6.9). Keys are sealed with SECRETS_ENC_KEY and only their last four
@@ -37,42 +39,68 @@ const TESTERS: Record<string, (key: string) => Promise<Response>> = {
   whatsapp: (key) => fetch("https://graph.facebook.com/v19.0/me", { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(TEST_TIMEOUT_MS) }),
 };
 
+const FILTERS: FilterMap<Prisma.ApiCredentialWhereInput> = {
+  provider: (v) => ({ service: v }),
+  changed: (v) => when(days(v), (changedAt) => ({ changedAt })),
+  tested: (v) => when(days(v), (lastTestedAt) => ({ lastTestedAt })),
+};
+
 const where = (p: ListParams, tab = p.tab): Prisma.ApiCredentialWhereInput => ({
-  ...archiveScope(tab),
-  ...(STATUS[tab.toUpperCase()] ? { status: tab.toUpperCase() } : {}),
-  ...(p.q ? { OR: [{ label: { contains: p.q, mode: "insensitive" } }, { purpose: { contains: p.q, mode: "insensitive" } }] } : {}),
+  AND: [archiveScope(tab), STATUS[tab.toUpperCase()] ? { status: tab.toUpperCase() } : {}, ...filterWhere(p, FILTERS), p.q ? { OR: [{ label: has(p.q) }, { purpose: has(p.q) }, ...refSearch(p.q)] } : {}],
 });
 
 const SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.ApiCredentialOrderByWithRelationInput> = {
   service: (d) => ({ label: d }),
   changed: (d) => ({ changedAt: { sort: d, nulls: "last" } }),
+  tested: (d) => ({ lastTestedAt: { sort: d, nulls: "last" } }),
+  state: (d) => ({ status: d }),
 };
 
 export async function listApiKeys(p: ListParams, take?: number): Promise<ListResult> {
-  const tabs = ["all", "connected", "expired", "not_set", "archived"];
-  const [rows, total, ...counts] = await Promise.all([
-    prisma.apiCredential.findMany({ where: where(p), orderBy: orderFor(p.sort, SORTS, { label: "asc" }, { id: "asc" }), ...pageWindow(p.page, take), select: { id: true, service: true, label: true, purpose: true, last4: true, status: true, changedAt: true, archivedAt: true } }),
+  const [rows, total, counts] = await Promise.all([
+    prisma.apiCredential.findMany({
+      where: where(p),
+      orderBy: orderFor(p.sort, SORTS, { label: "asc" }, { id: "asc" }),
+      ...pageWindow(p, take),
+      select: { id: true, service: true, label: true, purpose: true, last4: true, status: true, changedAt: true, lastTestedAt: true, archivedAt: true },
+    }),
     prisma.apiCredential.count({ where: where(p) }),
-    ...tabs.map((t) => prisma.apiCredential.count({ where: where(p, t) })),
+    tabCounts(["all", "connected", "expired", "not_set", "archived"], (t) => prisma.apiCredential.count({ where: where(p, t) })),
   ]);
   return {
     total,
-    counts: Object.fromEntries(tabs.map((t, i) => [t, counts[i]])),
+    counts,
     rows: rows.map(
       (r): Row => ({
         id: r.id,
-        archived: !!r.archivedAt,
+        deleted: !!r.archivedAt,
         cells: {
-          service: { a: r.label, b: r.purpose },
+          id: shortRef("KY", r.id),
+          service: r.label,
+          purpose: r.purpose,
           key: r.last4 ? `••••${r.last4}` : null,
-          changed: r.changedAt ? formatDate(r.changedAt.toISOString()) : null,
-          status: STATUS[r.status] ?? STATUS.NOT_SET,
+          changed: formatDay(r.changedAt),
+          tested: formatDay(r.lastTestedAt),
+          state: STATUS[r.status] ?? STATUS.NOT_SET!,
         },
-        action: r.last4 ? { label: "Test" } : null,
+        action: r.last4 ? {} : null,
         // never the key itself: leaving the field empty keeps the current one
         values: { service: r.service, label: r.label, purpose: r.purpose, key: "" },
       }),
     ),
+  };
+}
+
+export async function apiKeyStats(): Promise<StatSet> {
+  const n = (w: Prisma.ApiCredentialWhereInput) => prisma.apiCredential.count({ where: { ...notArchived(), ...w } });
+  const [all, ok, expired, unset] = await Promise.all([n({}), n({ status: "CONNECTED" }), n({ status: "EXPIRED" }), n({ status: "NOT_SET" })]);
+  return {
+    total: { label: "Total services", value: all, icon: "key" },
+    types: [{ label: "Expired", value: expired, icon: "alert", tone: "warn" }],
+    ends: [
+      { label: "Connected", value: ok, icon: "check", tone: "ok" },
+      { label: "Not set", value: unset, icon: "ban", tone: "warn" },
+    ],
   };
 }
 
@@ -126,3 +154,6 @@ export async function testApiKey(actor: AdminActor, id: string): Promise<{ ok: b
   });
   return { ok, ms, detail };
 }
+
+/** For the numbers per filter. */
+export const countApiKeys = (p: ListParams) => prisma.apiCredential.count({ where: where(p) });

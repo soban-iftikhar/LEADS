@@ -14,6 +14,5 @@ export const userSchema = z.object({
 });
 
 export const userIdSchema = z.object({ id: z.uuid() });
-export const rejectSchema = z.object({ id: z.uuid(), reason: z.string().trim().min(3, "Write a short reason").max(300) });
 /** module -> actions; unknown names are dropped by normalizeGrants on the server. */
 export const permissionsSchema = z.object({ id: z.uuid(), grants: z.record(z.string().max(40), z.array(z.string().max(40)).max(20)) });

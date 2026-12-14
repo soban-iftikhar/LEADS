@@ -1,16 +1,10 @@
 import type { Metadata } from "next";
-import { forBuyers, visitsConfig } from "@/features/admin/buyers/config";
+import { saveVisitAction } from "@/features/admin/buyers/actions";
+import { adminList, type SearchParams } from "@/features/admin/registry";
 import { ResourceTable } from "@/features/admin/resource-table/ResourceTable";
-import { listBuyerVisits } from "@/server/modules/admin/buyers";
-import { parseListParams } from "@/lib/admin/resource";
-import { requireStaffPage } from "@/server/access";
 
 export const metadata: Metadata = { title: "Visits" };
 
-type SP = Promise<Record<string, string | string[] | undefined>>;
-
-export default async function BuyerVisitsPage({ searchParams }: { searchParams: SP }) {
-  const actor = await requireStaffPage("buyers:view", "/admin/buyers/visits");
-  const params = parseListParams(await searchParams);
-  return <ResourceTable config={forBuyers(visitsConfig, actor.grants)} result={await listBuyerVisits(params)} params={params} />;
+export default async function BuyerVisitsPage({ searchParams }: { searchParams: SearchParams }) {
+  return <ResourceTable {...await adminList("visits", searchParams)} save={saveVisitAction} />;
 }

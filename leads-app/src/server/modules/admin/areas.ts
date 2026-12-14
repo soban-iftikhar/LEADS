@@ -1,75 +1,125 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
-import { pageWindow, type ListParams, type ListResult, type Row } from "@/lib/admin/resource";
-import { formatLac } from "@/lib/format";
+import { pageWindow, shortRef, type ListParams, type ListResult, type Row, type StatSet } from "@/lib/admin/resource";
 import { slugify } from "@/lib/slug";
 import { orderFor } from "@/lib/sort";
 import { prisma } from "@/server/db";
-import { archiveScope } from "@/server/db/soft-delete";
+import { archiveScope, notArchived } from "@/server/db/soft-delete";
 import { conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
+import { filterWhere, has, oneOf, refSearch, when, yesNo, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
+import { onOff, tabCounts } from "./lists";
 
 /**
  * Areas (ADMIN_BUILD 6.3): the localities we crawl and run campaigns in (config.localities).
- * New areas are added here, never in code (CLAUDE.md rule 5). Price per marla is the latest
+ * New areas are added here, never in code (project rule 5). Price per marla is the latest
  * 10 Marla house snapshot; listings are active portal listings in the area.
  */
 
 export const AREA_KINDS = { SECTOR: "Sector", SOCIETY: "Society", AREA: "Area" } as const;
 export type AreaKind = keyof typeof AREA_KINDS;
 
-const base = (p: ListParams): Prisma.LocalityWhereInput => ({
-  ...archiveScope(p.tab),
-  ...(p.tab === "active" ? { active: true } : p.tab === "off" ? { active: false } : {}),
-  ...(p.filter !== "all" ? { kind: p.filter.toUpperCase() } : {}),
-  ...(p.q ? { OR: [{ name: { contains: p.q, mode: "insensitive" } }, { region: { name: { contains: p.q, mode: "insensitive" } } }] } : {}),
+const onSale = { status: "active", archivedAt: null } satisfies Prisma.MasterListingWhereInput;
+
+const FILTERS: FilterMap<Prisma.LocalityWhereInput> = {
+  city: (v) => ({ region: { slug: v } }),
+  kind: (v) => when(oneOf(v, Object.keys(AREA_KINDS)), (kind) => ({ kind })),
+  hasListings: (v) => yesNo<Prisma.LocalityWhereInput>(v, { masterListings: { some: onSale } }, { masterListings: { none: onSale } }),
+};
+
+const where = (p: ListParams, tab = p.tab): Prisma.LocalityWhereInput => ({
+  AND: [
+    archiveScope(tab),
+    tab === "active" ? { active: true } : tab === "off" ? { active: false } : {},
+    ...filterWhere(p, FILTERS),
+    p.q ? { OR: [{ name: has(p.q) }, { region: { name: has(p.q) } }, ...refSearch(p.q)] } : {},
+  ],
 });
 
 const SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.LocalityOrderByWithRelationInput> = {
   area: (d) => ({ name: d }),
+  city: (d) => ({ region: { name: d } }),
+  kind: (d) => ({ kind: d }),
   listings: (d) => ({ masterListings: { _count: d } }),
+  ours: (d) => ({ listings: { _count: d } }),
+  status: (d) => ({ active: d }),
 };
 
 export async function listAreas(p: ListParams, take?: number): Promise<ListResult> {
-  const where = base(p);
-  const [rows, total, all, active, off, archived] = await Promise.all([
+  const [rows, total, counts] = await Promise.all([
     prisma.locality.findMany({
-      where,
+      where: where(p),
       orderBy: orderFor(p.sort, SORTS, { name: "asc" }, { id: "asc" }),
-      ...pageWindow(p.page, take),
-      select: { id: true, name: true, kind: true, active: true, archivedAt: true, regionId: true, region: { select: { name: true } } },
+      ...pageWindow(p, take),
+      select: {
+        id: true,
+        name: true,
+        kind: true,
+        active: true,
+        archivedAt: true,
+        regionId: true,
+        region: { select: { name: true } },
+        parent: { select: { name: true } },
+        _count: { select: { masterListings: { where: onSale }, listings: { where: { status: "APPROVED", archivedAt: null } } } },
+      },
     }),
-    prisma.locality.count({ where }),
-    prisma.locality.count({ where: base({ ...p, tab: "all" }) }),
-    prisma.locality.count({ where: base({ ...p, tab: "active" }) }),
-    prisma.locality.count({ where: base({ ...p, tab: "off" }) }),
-    prisma.locality.count({ where: base({ ...p, tab: "archived" }) }),
+    prisma.locality.count({ where: where(p) }),
+    tabCounts(["all", "active", "off", "archived"], (t) => prisma.locality.count({ where: where(p, t) })),
   ]);
-  const ids = rows.map((r) => r.id);
-  const [counts, prices] = await Promise.all([
-    prisma.masterListing.groupBy({ by: ["localityId"], where: { localityId: { in: ids }, status: "active", archivedAt: null }, _count: { _all: true } }),
-    prisma.areaPriceSnapshot.findMany({ where: { localityId: { in: ids }, category: "HOUSE", sizeBand: "10" }, distinct: ["localityId"], orderBy: [{ localityId: "asc" }, { day: "desc" }], select: { localityId: true, medianPerMarla: true } }),
-  ]);
+  const prices = await prisma.areaPriceSnapshot.findMany({
+    where: { localityId: { in: rows.map((r) => r.id) }, category: "HOUSE", sizeBand: "10" },
+    distinct: ["localityId"],
+    orderBy: [{ localityId: "asc" }, { day: "desc" }],
+    select: { localityId: true, medianPerMarla: true },
+  });
   return {
     total,
-    counts: { all, active, off, archived },
+    counts,
     rows: rows.map((r): Row => {
       const price = prices.find((x) => x.localityId === r.id)?.medianPerMarla;
       return {
         id: r.id,
-        archived: !!r.archivedAt,
+        deleted: !!r.archivedAt,
         cells: {
-          area: { a: r.name, b: r.region.name },
-          kind: { label: AREA_KINDS[r.kind as AreaKind] ?? r.kind, tone: r.kind === "SECTOR" ? "acc" : "neutral" },
-          price: price ? formatLac(Number(price)) : null,
-          listings: counts.find((c) => c.localityId === r.id)?._count._all ?? 0,
-          status: r.active ? { label: "Active", tone: "ok" } : { label: "Off", tone: "neutral" },
+          id: shortRef("AR", r.id),
+          area: r.name,
+          city: r.region.name,
+          kind: AREA_KINDS[r.kind as AreaKind] ?? r.kind,
+          parent: r.parent?.name ?? null,
+          price: price ? Number(price) : null,
+          listings: r._count.masterListings,
+          ours: r._count.listings,
+          status: r.active ? { label: "Active", tone: "ok" } : { label: "Blocked", tone: "warn" },
         },
+        toggle: { on: r.active, confirm: { title: `Block ${r.name}?`, text: "No crawling or campaigns here until you set it to Active again.", label: "Block" } },
         values: { name: r.name, regionId: r.regionId, kind: r.kind, status: r.active ? "active" : "off" },
       };
     }),
   };
+}
+
+export async function areaStats(): Promise<StatSet> {
+  const n = (w: Prisma.LocalityWhereInput) => prisma.locality.count({ where: { ...notArchived(), ...w } });
+  const [all, sectors, societies, areas, on, off, withListings] = await Promise.all([n({}), n({ kind: "SECTOR" }), n({ kind: "SOCIETY" }), n({ kind: "AREA" }), n({ active: true }), n({ active: false }), n({ masterListings: { some: onSale } })]);
+  return {
+    total: { label: "Total areas", value: all, icon: "map" },
+    types: [
+      { label: "Sectors", value: sectors, icon: "pin" },
+      { label: "Societies", value: societies, icon: "house", tone: "acc" },
+      { label: "Other areas", value: areas, icon: "plot" },
+    ],
+    ends: onOff(on, off),
+    more: [{ label: "With listings", value: withListings, icon: "house" }],
+  };
+}
+
+export async function setAreasActive(actor: AdminActor, ids: string[], on: boolean): Promise<number> {
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.locality.updateMany({ where: { id: { in: ids }, active: !on }, data: { active: on } });
+    if (count) await audit(tx, { actorId: actor.id, action: "area.updated", entity: "locality", entityId: ids.length === 1 ? ids[0] : null, after: { ids, active: on }, summary: `Turned ${on ? "on" : "off"} ${count === 1 ? "an area" : `${count} areas`}`, ip: actor.ip });
+    return count;
+  });
 }
 
 export type AreaInput = { id?: string; name: string; regionId: string; kind: AreaKind; status: "active" | "off" };
@@ -99,3 +149,6 @@ export async function regionOptions() {
   const rows = await prisma.region.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
   return rows.map((r) => ({ value: r.id, label: r.name }));
 }
+
+/** For the numbers per filter. */
+export const countAreas = (p: ListParams) => prisma.locality.count({ where: where(p) });

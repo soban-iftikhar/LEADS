@@ -1,12 +1,19 @@
 import "server-only";
+import type { IconName } from "@/components/ui/icons";
 import type { Prisma } from "@prisma/client";
-import { pageWindow, type ListParams, type ListResult, type Row } from "@/lib/admin/resource";
+import { pageWindow, shortRef, type ListParams, type ListResult, type RecordDetails, type Row, type StatSet } from "@/lib/admin/resource";
 import { MARLA_SQFT } from "@/lib/admin/market";
+import { formatDay } from "@/lib/format";
+import { byLabel } from "@/lib/options";
 import { orderFor } from "@/lib/sort";
 import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
+import { notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
+import { INT_MAX, days, filterWhere, has, range, refSearch, when, yesNo, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
+import { portalFilter } from "./options";
+import { tabCounts, weekAgo, yesNoPill } from "./lists";
 
 /**
  * Property selection (ADMIN_BUILD 6.3): scraped sale listings ranked for outreach to their
@@ -14,83 +21,169 @@ import type { AdminActor } from "./guard";
  * messaging worker. A property without a known seller number can't be invited.
  */
 
-const WEEK_MS = 7 * 86_400_000;
-
-const base = (p: ListParams): Prisma.MasterListingWhereInput => ({
-  ...archiveScope(p.tab),
-  status: "active",
-  purpose: "sale",
-  ...(p.filter !== "all" ? { localityRef: { slug: p.filter } } : {}),
-  ...(p.q ? { OR: [{ title: { contains: p.q, mode: "insensitive" } }, { locality: { contains: p.q, mode: "insensitive" } }] } : {}),
-});
+const FILTERS: FilterMap<Prisma.MasterListingWhereInput> = {
+  portal: (v) => ({ platform: v }),
+  city: (v) => ({ region: { slug: v } }),
+  area: (v) => ({ localityRef: { slug: v } }),
+  type: (v) => ({ category: v }),
+  seller: (v) => yesNo<Prisma.MasterListingWhereInput>(v === "agency" ? "yes" : v === "owner" ? "no" : "", { isAgency: true }, { NOT: { isAgency: true } }),
+  number: (v) => yesNo<Prisma.MasterListingWhereInput>(v, { contactId: { not: null } }, { contactId: null }),
+  beds: (v) => when(range(`${v}~${v}`, INT_MAX), (bedrooms) => ({ bedrooms })),
+  price: (v) => when(range(v), (pricePkr) => ({ pricePkr })),
+  size: (v) => when(range(v), (sizeSqft) => ({ sizeSqft })),
+  listed: (v) => when(days(v), (listedAt) => ({ listedAt })),
+};
 
 const byTab = (tab: string): Prisma.MasterListingWhereInput => (tab === "new" ? { prospectOutreach: null } : tab === "invited" ? { prospectOutreach: { isNot: null } } : {});
 
+const where = (p: ListParams, tab = p.tab): Prisma.MasterListingWhereInput => ({
+  AND: [
+    archiveScope(tab),
+    { status: "active", purpose: "sale" },
+    byTab(tab),
+    ...filterWhere(p, FILTERS),
+    p.q ? { OR: [{ title: has(p.q) }, { locality: has(p.q) }, { sellerName: has(p.q) }, { agencyName: has(p.q) }, ...refSearch(p.q)] } : {},
+  ],
+});
+
 const SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.MasterListingOrderByWithRelationInput> = {
-  property: (d) => ({ title: d }),
+  title: (d) => ({ title: d }),
+  portal: (d) => ({ platform: d }),
+  type: (d) => ({ category: d }),
+  area: (d) => ({ locality: d }),
+  size: (d) => ({ sizeSqft: d }),
   price: (d) => ({ pricePkr: d }),
   vs: (d) => ({ score: { priceDeviationPct: d } }),
   score: (d) => ({ score: { rankScore: d } }),
+  listed: (d) => ({ listedAt: d }),
 };
 
 const pct = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(1)}%`;
+/** "residential_plot" -> "Residential plot". */
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase().replaceAll("_", " ");
+/** Portal names as the config has them ("OLX"), by slug. */
+const portalNames = async () => new Map((await portalFilter()).map((p) => [p.value, p.label]));
 
 export async function listSelection(p: ListParams, take?: number): Promise<ListResult> {
-  const where = { ...base(p), ...byTab(p.tab) };
-  const [rows, total, all, fresh, invited, archived] = await Promise.all([
+  const [rows, total, counts, portals] = await Promise.all([
     prisma.masterListing.findMany({
-      where,
+      where: where(p),
       orderBy: orderFor(p.sort, SORTS, { score: { rankScore: "desc" } }, { id: "asc" }),
-      ...pageWindow(p.page, take),
+      ...pageWindow(p, take),
       select: {
         id: true,
         title: true,
         platform: true,
+        category: true,
+        city: true,
         locality: true,
         pricePkr: true,
         sizeSqft: true,
+        bedrooms: true,
+        bathrooms: true,
+        sellerName: true,
+        agencyName: true,
+        isAgency: true,
         contactId: true,
+        listedAt: true,
         archivedAt: true,
         score: { select: { rankScore: true, priceDeviationPct: true } },
-        prospectOutreach: { select: { status: true } },
+        prospectOutreach: { select: { status: true, createdAt: true } },
       },
     }),
-    prisma.masterListing.count({ where }),
-    prisma.masterListing.count({ where: base({ ...p, tab: "all" }) }),
-    prisma.masterListing.count({ where: { ...base({ ...p, tab: "all" }), ...byTab("new") } }),
-    prisma.masterListing.count({ where: { ...base({ ...p, tab: "all" }), ...byTab("invited") } }),
-    prisma.masterListing.count({ where: base({ ...p, tab: "archived" }) }),
+    prisma.masterListing.count({ where: where(p) }),
+    tabCounts(["all", "new", "invited", "archived"], (t) => prisma.masterListing.count({ where: where(p, t) })),
+    portalNames(),
   ]);
   return {
     total,
-    counts: { all, new: fresh, invited, archived },
+    counts,
     rows: rows.map((r): Row => {
-      const isNew = !r.prospectOutreach;
+      const invited = r.prospectOutreach;
       const marla = Number(r.sizeSqft) / MARLA_SQFT;
       return {
         id: r.id,
-        archived: !!r.archivedAt,
+        deleted: !!r.archivedAt,
         cells: {
-          property: { a: r.title, b: `${r.locality} · ${r.platform[0].toUpperCase()}${r.platform.slice(1)}${marla ? ` · ${marla.toFixed(0)} Marla` : ""}` },
+          id: shortRef("PR", r.id),
+          title: r.title,
+          portal: portals.get(r.platform) ?? cap(r.platform),
+          type: cap(r.category),
+          area: r.locality,
+          city: cap(r.city),
+          size: marla ? `${marla.toFixed(marla < 10 && marla % 1 ? 1 : 0)} Marla` : null,
+          beds: r.bedrooms,
+          baths: r.bathrooms,
           price: Number(r.pricePkr),
           vs: r.score?.priceDeviationPct == null ? null : pct(Number(r.score.priceDeviationPct)),
           score: r.score ? Math.round(Number(r.score.rankScore) * 100) : null,
-          status: isNew ? { label: "New", tone: "info" } : { label: "Invited", tone: "ok" },
+          seller: r.sellerName ?? r.agencyName,
+          sellerType: r.isAgency ? "Agency" : "Owner",
+          number: yesNoPill(!!r.contactId),
+          listed: formatDay(r.listedAt),
+          invitedOn: formatDay(invited?.createdAt),
+          status: invited ? { label: "Invited", tone: "ok" } : { label: "New", tone: "info" },
         },
-        action: isNew ? { label: "Invite" } : null,
+        action: invited ? null : {},
       };
     }),
   };
 }
 
-export async function selectionKpis() {
+const TYPE_ICON: Record<string, IconName> = { house: "house", plot: "plot", flat: "layers", commercial: "bank" };
+
+export async function selectionStats(): Promise<StatSet> {
   const live = { ...notArchived(), status: "active", purpose: "sale" } satisfies Prisma.MasterListingWhereInput;
-  const [toInvite, week, avg] = await Promise.all([
-    prisma.masterListing.count({ where: { ...live, prospectOutreach: null } }),
-    prisma.prospectOutreach.count({ where: { createdAt: { gte: new Date(Date.now() - WEEK_MS) } } }),
+  const n = (w: Prisma.MasterListingWhereInput) => prisma.masterListing.count({ where: { ...live, ...w } });
+  const [types, toInvite, invited, ready, week, avg, cheap, converted] = await Promise.all([
+    prisma.masterListing.groupBy({ by: ["category"], where: live, _count: true, orderBy: { category: "asc" } }),
+    n({ prospectOutreach: null }),
+    n({ prospectOutreach: { isNot: null } }),
+    n({ prospectOutreach: null, contactId: { not: null } }),
+    prisma.prospectOutreach.count({ where: { createdAt: { gte: weekAgo() } } }),
     prisma.listingScore.aggregate({ where: { masterListing: live }, _avg: { rankScore: true } }),
+    n({ score: { priceDeviationPct: { lt: 0 } } }),
+    prisma.prospectOutreach.count({ where: { status: "CONVERTED" } }),
   ]);
-  return { toInvite, week, avgScore: avg._avg.rankScore === null ? null : Math.round(Number(avg._avg.rankScore) * 100) };
+  return {
+    total: { label: "Total properties", value: toInvite + invited, icon: "tiles" },
+    types: types.map((t) => ({ label: cap(t.category), value: t._count, icon: TYPE_ICON[t.category.toLowerCase()] ?? "tag" })),
+    ends: [
+      { label: "To invite", value: toInvite, icon: "clock", tone: "info" },
+      { label: "Invited", value: invited, icon: "send", tone: "ok" },
+    ],
+    more: [
+      { label: "Ready (number known)", value: ready, icon: "phone", tone: "ok" },
+      { label: "Invited this week", value: week, icon: "cal" },
+      { label: "Average score", value: avg._avg.rankScore === null ? "—" : Math.round(Number(avg._avg.rankScore) * 100), icon: "star" },
+      { label: "Below the usual price", value: cheap, icon: "trend" },
+      { label: "Became customers", value: converted, icon: "check", tone: "ok" },
+    ],
+  };
+}
+
+export async function selectionDetails(id: string): Promise<RecordDetails> {
+  const l = await prisma.masterListing.findUnique({ where: { id }, select: { url: true, platform: true, locationText: true, agencyName: true, amenities: true, description: true, imageUrls: true, firstSeenAt: true, lastSeenAt: true } });
+  if (!l) throw notFound("We couldn't find that property.");
+  const lines: [string, string | null][] = [
+    ["Address on the portal", l.locationText],
+    ["Agency", l.agencyName],
+    ["Amenities", l.amenities.join(", ") || null],
+    ["First seen", formatDay(l.firstSeenAt)],
+    ["Last seen", formatDay(l.lastSeenAt)],
+  ];
+  return {
+    lines: lines.filter((x): x is [string, string] => !!x[1]).map(([label, value]) => ({ label, value })),
+    body: l.description ? { label: "Description", text: l.description } : undefined,
+    images: l.imageUrls.slice(0, 12),
+    link: /^https:\/\//.test(l.url) ? { label: `Open on ${(await portalNames()).get(l.platform) ?? cap(l.platform)}`, href: l.url } : undefined,
+  };
+}
+
+/** Property types the crawl has found, for the filter. */
+export async function scrapedTypes() {
+  const rows = await prisma.masterListing.findMany({ where: { purpose: "sale" }, distinct: ["category"], select: { category: true } });
+  return byLabel(rows.map((r) => ({ value: r.category, label: cap(r.category) })));
 }
 
 /** Invite the sellers of the picked properties. Returns how many were invited and skipped. */
@@ -115,3 +208,6 @@ export async function inviteSellers(actor: AdminActor, ids: string[]): Promise<{
   });
   return { invited: withNumber.length, noNumber: picked.length - withNumber.length };
 }
+
+/** For the numbers per filter. */
+export const countSelection = (p: ListParams) => prisma.masterListing.count({ where: where(p) });

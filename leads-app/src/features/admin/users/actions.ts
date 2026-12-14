@@ -1,12 +1,11 @@
 "use server";
 
-import { z } from "zod";
-import { done, failed } from "@/lib/admin/action-result";
-import { BULK_MAX } from "@/lib/admin/constants";
+import { done } from "@/lib/admin/action-result";
 import { adminAction } from "@/server/modules/admin/action";
 import { refreshAdminViews } from "@/server/modules/admin/refresh";
-import { approveUser, rejectUser, saveUser, saveUserPermissions, toggleUsers, userDetails, userPermissions, type UserDetails, type UserPermissions } from "@/server/modules/admin/users";
-import { permissionsSchema, rejectSchema, userIdSchema, userSchema } from "./schema";
+import { approveUser, rejectUser, saveUser, saveUserPermissions, userPermissions, type UserPermissions } from "@/server/modules/admin/users";
+import { decisionSchema, reasonSchema } from "@/features/admin/decision";
+import { permissionsSchema, userIdSchema, userSchema } from "./schema";
 
 export const saveUserAction = adminAction(userSchema, (i) => (i.id ? "users:update" : "users:create"), async (input, actor) => {
   const login = await saveUser(actor, input);
@@ -25,24 +24,14 @@ export const saveUserAction = adminAction(userSchema, (i) => (i.id ? "users:upda
   });
 });
 
-/** Disable / Enable. Undo runs it again. */
-export const toggleUsersAction = adminAction(z.object({ ids: z.array(z.uuid()).min(1).max(BULK_MAX) }), "users:update", async ({ ids }, actor) => {
-  const r = await toggleUsers(actor, ids);
-  refreshAdminViews();
-  if (!r.off && !r.on) return failed("We couldn't find that user.");
-  return done(r.off && !r.on ? "User disabled" : r.on && !r.off ? "User enabled" : "Users updated", { undo: true });
-});
-
-export const userDetailsAction = adminAction<typeof userIdSchema, UserDetails>(userIdSchema, "users:view", async ({ id }) => done("", { data: await userDetails(id) }));
-
-export const approveUserAction = adminAction(userIdSchema, "users:approve", async ({ id }, actor) => {
+export const approveUserAction = adminAction(decisionSchema, "users:approve", async ({ id }, actor) => {
   const name = await approveUser(actor, id);
   refreshAdminViews();
   return done(`${name} approved`);
 });
 
-export const rejectUserAction = adminAction(rejectSchema, "users:approve", async ({ id, reason }, actor) => {
-  const name = await rejectUser(actor, id, reason);
+export const rejectUserAction = adminAction(reasonSchema, "users:approve", async ({ id, note }, actor) => {
+  const name = await rejectUser(actor, id, note);
   refreshAdminViews();
   return done(`${name} rejected`);
 });

@@ -28,7 +28,7 @@ async function main(e: string, n: string) {
   const password = crypto.randomBytes(18).toString("base64url");
   // const totp = newTotpSecret(e);
   await prisma.user.create({
-    data: { email: e, fullName: n, kind: "STAFF", permissions: { create: permissionRows(defaultGrants("STAFF")) }, passwordHash: await bcrypt.hash(password, 12), emailVerifiedAt: new Date() /* , totpSecretEnc: totp.secretEnc, totpEnabledAt: new Date() */ },
+    data: { email: e, fullName: n, kind: "STAFF", source: "ADMIN", permissions: { create: permissionRows(defaultGrants("STAFF")) }, passwordHash: await bcrypt.hash(password, 12), emailVerifiedAt: new Date() /* , totpSecretEnc: totp.secretEnc, totpEnabledAt: new Date() */ },
   });
   console.log(`Staff account created: ${e}`);
   console.log(`Password (shown once, change it after signing in): ${password}`);

@@ -61,9 +61,9 @@ describe("grantsFor", () => {
     expect(db.reads).toBe(0);
   });
 
-  it("caps owners at their own rows even if view all was saved", async () => {
+  it("gives customers whatever an admin saved for them", async () => {
     db.rows = [{ module: "leads", actions: ["view", "viewAll"] }, { module: "market", actions: ["view"] }];
-    expect(await grantsFor(user({ kind: "OWNER" }))).toEqual({ leads: ["view"] });
+    expect(await grantsFor(user({ kind: "OWNER" }))).toEqual({ leads: ["view", "viewAll"], market: ["view"] });
   });
 
   it("gives disabled users and buyers nothing, pending users only their profile", async () => {

@@ -2,31 +2,27 @@
 
 type Props = {
   count: number;
-  actionLabel?: string;
-  onAction?: () => void;
-  archiveLabel?: "Archive" | "Restore";
-  onArchive?: () => void;
+  action?: { label: string; run: () => void };
+  remove?: { label: "Delete" | "Restore"; run: () => void };
   onClear: () => void;
-  disabled?: string;
 };
 
-/** Dark bar over the table while rows are ticked. */
-export function BulkBar({ count, actionLabel, onAction, archiveLabel, onArchive, onClear, disabled }: Props) {
+/** Over the table while rows are ticked. */
+export function BulkBar({ count, action, remove, onClear }: Props) {
   return (
     <div className="bulk" role="region" aria-label="Selected rows">
       <span aria-live="polite">{count} selected</span>
-      <span style={{ flex: 1 }} />
-      {actionLabel && onAction && (
-        <button className="btn pri" type="button" onClick={onAction} aria-disabled={!!disabled || undefined} title={disabled}>
-          {actionLabel}
+      {action && (
+        <button className="btn sm" type="button" onClick={action.run}>
+          {action.label}
         </button>
       )}
-      {archiveLabel && onArchive && (
-        <button className="btn ghost" type="button" onClick={onArchive} aria-disabled={!!disabled || undefined} title={disabled}>
-          {archiveLabel}
+      {remove && (
+        <button className="btn sm" type="button" onClick={remove.run}>
+          {remove.label}
         </button>
       )}
-      <button className="btn ghost" type="button" onClick={onClear}>
+      <button className="btn sm ghost" type="button" onClick={onClear}>
         Clear
       </button>
     </div>

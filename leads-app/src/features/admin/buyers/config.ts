@@ -1,5 +1,5 @@
-import { can, type Grants } from "@/lib/access/modules";
 import type { ResourceConfig } from "@/lib/admin/resource";
+import { YES_NO } from "@/lib/options";
 
 export const buyersConfig: ResourceConfig = {
   resource: "buyers",
@@ -7,20 +7,32 @@ export const buyersConfig: ResourceConfig = {
   sub: "People who signed in on the buyer site with their phone",
   noun: "buyer",
   columns: [
-    { key: "buyer", label: "Buyer", type: "title", sort: "buyer" },
-    { key: "saved", label: "Saved", type: "num", sort: "saved", right: true },
-    { key: "contacted", label: "Contacts", type: "num", right: true },
-    { key: "visits", label: "Visits", type: "num", sort: "visits", right: true },
+    { key: "id", label: "Buyer ID", type: "text", fixed: true },
+    { key: "name", label: "Name", type: "text", sort: "name", fixed: true },
+    { key: "phone", label: "WhatsApp", type: "text" },
+    { key: "saved", label: "Saved", type: "num", sort: "saved" },
+    { key: "contacted", label: "Sellers contacted", type: "num", sort: "contacted" },
+    { key: "visits", label: "Visits", type: "num", sort: "visits" },
     { key: "joined", label: "Joined", type: "text", sort: "joined" },
     { key: "last", label: "Last login", type: "text", sort: "last" },
-    { key: "status", label: "Status", type: "pill" },
+    { key: "status", label: "Status", type: "status", sort: "status", fixed: true },
   ],
   tabs: [
     { value: "all", label: "All" },
     { value: "active", label: "Active" },
-    { value: "disabled", label: "Disabled" },
+    { value: "disabled", label: "Blocked" },
   ],
-  rowAction: {},
+  filters: [
+    { key: "visits", label: "Asked for a visit", kind: "select", options: YES_NO },
+    { key: "contacted", label: "Contacted a seller", kind: "select", options: YES_NO },
+    { key: "saved", label: "Saved a property", kind: "select", options: YES_NO },
+    { key: "joined", label: "Joined", kind: "date", more: true },
+    { key: "login", label: "Last login", kind: "date", more: true },
+  ],
+  fields: [{ key: "name", label: "Name", kind: "text", required: true }],
+  perms: { update: "buyers:update", delete: "buyers:delete", export: "buyers:export", toggle: "buyers:update" },
+  deleteText: "Their login, name and number are removed for good and coming visits are cancelled. To only stop them, set them to Blocked.",
+  toggle: { on: "Active", off: "Blocked" },
   emptyHint: "Buyers appear here once they verify their phone on the buyer site.",
 };
 
@@ -30,12 +42,19 @@ export const visitsConfig: ResourceConfig = {
   sub: "Visits buyers asked for. The seller confirms them.",
   noun: "visit",
   columns: [
-    { key: "buyer", label: "Buyer", type: "title", sort: "buyer" },
-    { key: "property", label: "Property", type: "title" },
+    { key: "id", label: "Visit ID", type: "text", fixed: true },
+    { key: "buyer", label: "Buyer", type: "text", sort: "buyer", fixed: true },
+    { key: "phone", label: "WhatsApp", type: "text" },
+    { key: "property", label: "Property", type: "text", sort: "property" },
+    { key: "listing", label: "Listing ID", type: "text" },
+    { key: "area", label: "Area", type: "text", sort: "area" },
+    { key: "city", label: "City", type: "text", off: true },
     { key: "seller", label: "Seller", type: "text" },
-    { key: "when", label: "When", type: "text", sort: "when" },
-    { key: "asked", label: "Asked", type: "text", sort: "asked" },
-    { key: "status", label: "Status", type: "pill" },
+    { key: "day", label: "Day", type: "text", sort: "day", fixed: true },
+    { key: "time", label: "Time", type: "text" },
+    { key: "asked", label: "Asked on", type: "text", sort: "asked", off: true },
+    { key: "note", label: "Note", type: "long", off: true },
+    { key: "status", label: "Status", type: "pill", sort: "status", fixed: true },
   ],
   tabs: [
     { value: "all", label: "All" },
@@ -43,14 +62,35 @@ export const visitsConfig: ResourceConfig = {
     { value: "confirmed", label: "Confirmed" },
     { value: "cancelled", label: "Cancelled" },
   ],
-  filter: {
-    label: "Date",
-    options: [
-      { value: "upcoming", label: "Coming up" },
-      { value: "past", label: "Past" },
-    ],
-  },
-  readOnly: true,
+  filters: [
+    {
+      key: "time",
+      label: "When",
+      kind: "select",
+      options: [
+        { value: "upcoming", label: "Coming up" },
+        { value: "past", label: "Past" },
+      ],
+    },
+    { key: "city", label: "City", kind: "select" },
+    { key: "area", label: "Area", kind: "select" },
+    { key: "day", label: "Day", kind: "date", more: true },
+    { key: "asked", label: "Asked on", kind: "date", more: true },
+  ],
+  fields: [
+    {
+      key: "status",
+      label: "Status",
+      kind: "select",
+      options: [
+        { value: "REQUESTED", label: "Waiting for seller" },
+        { value: "CONFIRMED", label: "Confirmed" },
+        { value: "CANCELLED", label: "Cancelled" },
+      ],
+    },
+  ],
+  perms: { update: "buyers:update", delete: "buyers:delete", export: "buyers:export" },
+  deleteText: "The visit is removed for the buyer and the seller. This can't be undone.",
   emptyHint: "No visits yet.",
 };
 
@@ -60,27 +100,41 @@ export const supportConfig: ResourceConfig = {
   sub: "Messages and complaints from the buyer site. Answer complaints within 48 hours.",
   noun: "message",
   columns: [
-    { key: "from", label: "From", type: "title", sort: "from" },
-    { key: "kind", label: "Type", type: "pill" },
+    { key: "id", label: "Message ID", type: "text", fixed: true },
+    { key: "name", label: "Name", type: "text", sort: "name", fixed: true },
+    { key: "phone", label: "Phone", type: "text" },
+    { key: "email", label: "Email", type: "text", off: true },
+    { key: "kind", label: "Type", type: "pill", sort: "kind" },
     { key: "topic", label: "Topic", type: "text", sort: "topic" },
-    { key: "age", label: "Received", type: "text", sort: "age" },
-    { key: "status", label: "Status", type: "pill" },
+    { key: "listing", label: "Listing ID", type: "text" },
+    { key: "body", label: "Message", type: "long" },
+    { key: "share", label: "May share with seller", type: "pill", off: true },
+    { key: "received", label: "Received", type: "text", sort: "received" },
+    { key: "closed", label: "Closed on", type: "text", sort: "closed", off: true },
+    { key: "status", label: "Status", type: "status", sort: "status", fixed: true },
   ],
   tabs: [
     { value: "all", label: "All" },
     { value: "open", label: "Open" },
     { value: "closed", label: "Closed" },
   ],
-  filter: {
-    label: "Type",
-    options: [
-      { value: "complaint", label: "Complaint" },
-      { value: "message", label: "Message" },
-    ],
-  },
-  rowAction: {},
+  filters: [
+    {
+      key: "kind",
+      label: "Type",
+      kind: "select",
+      options: [
+        { value: "COMPLAINT", label: "Complaint" },
+        { value: "MESSAGE", label: "Message" },
+      ],
+    },
+    { key: "topic", label: "Topic", kind: "select" },
+    { key: "share", label: "May share with seller", kind: "select", options: YES_NO, more: true },
+    { key: "received", label: "Received", kind: "date", more: true },
+    { key: "closed", label: "Closed on", kind: "date", more: true },
+  ],
+  perms: { delete: "buyers:delete", export: "buyers:export", toggle: "buyers:update" },
+  deleteText: "The message and the sender's details are removed for good.",
+  toggle: { on: "Open", off: "Closed" },
   emptyHint: "Nothing here yet.",
 };
-
-/** Export only for people who may export buyers. */
-export const forBuyers = (config: ResourceConfig, g: Grants): ResourceConfig => ({ ...config, canExport: can(g, "buyers", "export") });

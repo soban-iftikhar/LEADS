@@ -66,9 +66,9 @@ export async function listOrders(customerId: string, scope: "active" | "past") {
 export const hasActivePackage = async (customerId: string) => (await prisma.order.count({ where: { customerId, status: "ACTIVE" } })) > 0;
 
 export async function createOrder(customerId: string, listingId: string, planId: string): Promise<{ orderId: string }> {
-  const [listing, plan] = await Promise.all([prisma.listing.findFirst({ where: { id: listingId, customerId, status: { not: "ARCHIVED" } }, select: { id: true, status: true } }), activePlanById(planId)]);
+  const [listing, plan] = await Promise.all([prisma.listing.findFirst({ where: { id: listingId, customerId, status: { not: "ARCHIVED" } }, select: { id: true, status: true, blockedAt: true } }), activePlanById(planId)]);
   if (!listing) throw notFound("We couldn't find that listing.");
-  if (listing.status !== "APPROVED") throw conflict("Only live listings can get a package.");
+  if (listing.status !== "APPROVED" || listing.blockedAt) throw conflict("Only live listings can get a package.");
   if (!plan) throw badInput({ packagePlanId: "Pick a package." }, "Pick a package.");
   try {
     const o = await prisma.order.create({

@@ -48,7 +48,7 @@ export default async function MarketPage({ searchParams }: { searchParams: SP })
       <PageHeader
         title="Market intelligence"
         sub={`${context} · ${formatNumber(homes)} homes on sale${m.crawledAt ? ` · updated ${updatedAgo(m.crawledAt)}` : ""}`}
-        actions={top && <Button size="sm" variant="primary" href={`/admin/properties/selection?filter=${top.slug}`}>{`Find properties in ${top.name}`}</Button>}
+        actions={top && <Button size="sm" variant="primary" href={`/admin/properties/selection?f_area=${top.slug}`}>{`Find properties in ${top.name}`}</Button>}
       />
       <div className="filters">
         <UrlSeg label="City" name="city" value={m.region.slug} options={m.cities} resets={["areas", "area"]} />

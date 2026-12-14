@@ -1,29 +1,19 @@
 "use server";
 
 import { z } from "zod";
-import { done, failed } from "@/lib/admin/action-result";
-import { BULK_MAX } from "@/lib/admin/constants";
+import { done } from "@/lib/admin/action-result";
 import { adminAction } from "@/server/modules/admin/action";
-import { supportDetails, toggleBuyers, toggleSupport, type SupportDetails } from "@/server/modules/admin/buyers";
+import { editVisit, renameBuyer } from "@/server/modules/admin/buyers";
 import { refreshAdminViews } from "@/server/modules/admin/refresh";
 
-const idsSchema = z.object({ ids: z.array(z.uuid()).min(1).max(BULK_MAX) });
-const idSchema = z.object({ id: z.uuid() });
-
-/** Disable / Enable. Undo runs it again. */
-export const toggleBuyersAction = adminAction(idsSchema, "buyers:update", async ({ ids }, actor) => {
-  const r = await toggleBuyers(actor, ids);
+export const saveBuyerAction = adminAction(z.object({ id: z.uuid(), name: z.string().trim().min(2, "Name is needed").max(80) }), "buyers:update", async ({ id, name }, actor) => {
+  await renameBuyer(actor, id, name);
   refreshAdminViews();
-  if (!r.off && !r.on) return failed("We couldn't find that buyer.");
-  return done(r.off && !r.on ? "Buyer disabled" : r.on && !r.off ? "Buyer enabled" : "Buyers updated", { undo: true });
+  return done("Buyer saved");
 });
 
-/** Close / Reopen. Undo runs it again. */
-export const toggleSupportAction = adminAction(idsSchema, "buyers:update", async ({ ids }, actor) => {
-  const r = await toggleSupport(actor, ids);
+export const saveVisitAction = adminAction(z.object({ id: z.uuid(), status: z.enum(["REQUESTED", "CONFIRMED", "CANCELLED"]) }), "buyers:update", async ({ id, status }, actor) => {
+  await editVisit(actor, id, status);
   refreshAdminViews();
-  if (!r.closed && !r.reopened) return failed("We couldn't find that message.");
-  return done(r.closed ? "Closed" : "Reopened", { undo: true });
+  return done("Visit saved");
 });
-
-export const supportDetailsAction = adminAction<typeof idSchema, SupportDetails>(idSchema, "buyers:view", async ({ id }) => done("", { data: await supportDetails(id) }));

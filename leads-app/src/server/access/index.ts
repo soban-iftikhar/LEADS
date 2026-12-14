@@ -2,7 +2,7 @@ import "server-only";
 import { STAFF_TWO_FACTOR } from "@/server/auth/two-factor";
 import type { Prisma, User } from "@prisma/client";
 import { redirect } from "next/navigation";
-import { ALL_GRANTS, can, defaultGrants, normalizeGrants, parsePermission, permissionRows, scopeOf, type Grants, type Module, type PanelKind, type Permission } from "@/lib/access/modules";
+import { ALL_GRANTS, can, canInConsole, defaultGrants, normalizeGrants, parsePermission, permissionRows, scopeOf, type Grants, type Module, type PanelKind, type Permission } from "@/lib/access/modules";
 import { currentAuth } from "@/server/auth/current";
 import type { Auth } from "@/server/auth/session";
 import { prisma } from "@/server/db";
@@ -38,7 +38,7 @@ export async function grantsFor(user: AccessUser): Promise<Grants> {
   if (hit) return JSON.parse(hit) as Grants;
 
   const rows = await prisma.userPermission.findMany({ where: { userId: user.id }, select: { module: true, actions: true } });
-  const grants = normalizeGrants(user.kind as PanelKind, Object.fromEntries(rows.map((r) => [r.module, r.actions])));
+  const grants = normalizeGrants(Object.fromEntries(rows.map((r) => [r.module, r.actions])));
   await redis()
     .set(key, JSON.stringify(grants), "EX", CACHE_TTL_SEC)
     .catch(() => {});
@@ -121,12 +121,15 @@ export function newAccountAccess(kind: PanelKind): { kind: PanelKind; status: "A
   return { kind, status: kind === "AGENT" || kind === "AGENCY" ? "PENDING_APPROVAL" : "ACTIVE", permissions: { create: permissionRows(defaultGrants(kind)) } };
 }
 
+/** Admin screens and actions: staff, or a customer an admin gave the module to (DR-53). */
+export const mayInConsole = (actor: Actor, permission: Permission): boolean => (actor.kind === "STAFF" || !!actor.auth.user.emailVerifiedAt) && canInConsole(actor.kind, actor.grants, permission);
+
 /**
- * Staff console pages: like requirePagePermission, and customers are sent to their own overview.
+ * Admin console pages: like requirePagePermission, on every customer's rows (canInConsole).
  * Call it first in every page under /admin; layouts don't re-run on client navigation.
  */
 export async function requireStaffPage(permission: Permission, path: string): Promise<Actor> {
   const actor = await requirePagePermission(permission, path);
-  if (actor.kind !== "STAFF") redirect("/dashboard");
+  if (!mayInConsole(actor, permission)) redirect("/");
   return actor;
 }
