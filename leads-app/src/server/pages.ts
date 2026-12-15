@@ -6,6 +6,7 @@ import { currentAuth } from "@/server/auth/current";
 import type { Auth } from "@/server/auth/session";
 import { AppError } from "@/server/http/errors";
 import type { Permission } from "@/lib/access/modules";
+import { needsPhoneFor } from "@/lib/access/modules";
 import { mayDo } from "@/lib/customer-nav";
 import { isUuid } from "@/lib/ids";
 import { getMe, isCustomerUser, ownerOf } from "@/server/modules/account/service";
@@ -35,16 +36,17 @@ export async function requireGuest(): Promise<void> {
 }
 
 /**
- * Customer pages, in order: signed out -> /login; email not confirmed -> /signup/verify; WhatsApp
- * number not verified -> /verify-phone (DR-49); `permission` switched off -> the panel home, which
- * picks a screen they may open, or the waiting page for accounts not approved yet (DR-48).
+ * Customer pages, in order: signed out -> /login; email not confirmed -> /signup/verify;
+ * `permission` switched off -> the panel home, which picks a screen they may open, or the waiting
+ * page for accounts not approved yet (DR-48); a page that changes something (listings:create…)
+ * without a verified WhatsApp number -> /verify-phone (DR-56). Looking around needs no number.
  */
 export async function requireCustomer(path = "/dashboard", permission?: Permission): Promise<Viewer> {
   const v = await getViewer();
   if (!v) redirect(`/login?next=${encodeURIComponent(path)}`);
   if (!v.me.user.emailVerified) redirect(`/signup/verify?next=${encodeURIComponent(path)}`);
-  if (!v.me.user.phoneVerified) redirect(`/verify-phone?next=${encodeURIComponent(path)}`);
   if (permission && !mayDo(v.me.grants, permission)) redirect("/");
+  if (permission && needsPhoneFor(v.owner.kind, v.me.user.phoneVerified, permission)) redirect(`/verify-phone?next=${encodeURIComponent(path)}`);
   return v;
 }
 

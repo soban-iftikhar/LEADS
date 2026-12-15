@@ -209,6 +209,17 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           <main className="content2">
             <div className={`stage2 ${out ? "out" : ""}`}>
               <div className="pane" key={paneKey(path)}>
+                {!me.user.phoneVerified && (
+                  <div className="note" role="status" style={{ marginBottom: 20 }}>
+                    <Icon name="whatsapp" size={19} />
+                    <span className="note-b">
+                      Verify your WhatsApp number to add a listing, buy leads or make changes. Leads are sent to this number.{" "}
+                      <Link href={`/verify-phone?next=${encodeURIComponent(path)}`} className="lnk">
+                        Verify now
+                      </Link>
+                    </span>
+                  </div>
+                )}
                 {children}
               </div>
             </div>

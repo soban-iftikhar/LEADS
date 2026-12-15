@@ -2,7 +2,7 @@ import "server-only";
 import { STAFF_TWO_FACTOR } from "@/server/auth/two-factor";
 import type { Prisma, User } from "@prisma/client";
 import { redirect } from "next/navigation";
-import { ALL_GRANTS, can, canInConsole, defaultGrants, normalizeGrants, parsePermission, permissionRows, scopeOf, type Grants, type Module, type PanelKind, type Permission } from "@/lib/access/modules";
+import { ALL_GRANTS, can, canInConsole, defaultGrants, needsPhoneFor, normalizeGrants, parsePermission, permissionRows, scopeOf, type Grants, type Module, type PanelKind, type Permission } from "@/lib/access/modules";
 import { currentAuth } from "@/server/auth/current";
 import type { Auth } from "@/server/auth/session";
 import { prisma } from "@/server/db";
@@ -20,7 +20,7 @@ import { redis } from "@/server/redis";
 
 type AccessUser = Pick<User, "id" | "kind" | "status" | "isSuperAdmin" | "permVersion" | "phoneVerifiedAt">;
 
-/** Customers who are waiting for approval, or have no verified WhatsApp number yet (DR-48, DR-49), can only reach their profile. */
+/** Customers who are waiting for approval (DR-48) can only reach their profile. */
 const LIMITED: Grants = { notifications: ["view"], profile: ["view", "update"] };
 const CACHE_TTL_SEC = 3600;
 
@@ -29,7 +29,6 @@ export async function grantsFor(user: AccessUser): Promise<Grants> {
   if (user.isSuperAdmin && user.status === "ACTIVE") return ALL_GRANTS;
   if (user.status === "PENDING_APPROVAL") return LIMITED;
   if (user.status !== "ACTIVE") return {};
-  if (user.kind !== "STAFF" && !user.phoneVerifiedAt) return LIMITED;
 
   const key = `perm:${user.id}:${user.permVersion}`;
   const hit = await redis()
@@ -63,10 +62,14 @@ export async function actorOf(auth: Auth): Promise<Actor> {
 /** With STAFF_TWO_FACTOR on, staff sessions are usable only after the authenticator step (DR-38, DR-49). */
 export const needsSecondStep = (auth: Auth): boolean => STAFF_TWO_FACTOR && auth.user.kind === "STAFF" && !auth.session.twoFactorPassed;
 
-/** Throws 403 unless `actor` holds `permission`. */
+/** The 403 for a customer who must verify their WhatsApp number before doing this (DR-56). */
+export const phoneFirst = () => new AppError(403, "Verify your WhatsApp number first.", { requiresPhoneVerification: "true" });
+
+/** Throws 403 unless `actor` holds `permission` (and, for changes, has a verified WhatsApp number). */
 export function assertCan(actor: Actor, permission: Permission): void {
   const [m, a] = parsePermission(permission);
   if (!can(actor.grants, m, a)) throw forbidden();
+  if (needsPhoneFor(actor.kind, !!actor.auth.user.phoneVerifiedAt, permission)) throw phoneFirst();
 }
 
 /**
@@ -94,6 +97,7 @@ export async function requirePagePermission(permission: Permission, path: string
   const actor = await actorOf(auth);
   const [m, a] = parsePermission(permission);
   if (!can(actor.grants, m, a)) redirect("/");
+  if (needsPhoneFor(actor.kind, !!auth.user.phoneVerifiedAt, permission)) redirect(`/verify-phone?next=${encodeURIComponent(path)}`);
   return actor;
 }
 

@@ -71,8 +71,8 @@ describe("grantsFor", () => {
     expect(await grantsFor(user({ status: "SUSPENDED" }))).toEqual({});
     expect(await grantsFor(user({ kind: "BUYER" }))).toEqual({});
     expect(Object.keys(await grantsFor(user({ kind: "AGENT", status: "PENDING_APPROVAL" })))).toEqual(["notifications", "profile"]);
-    // an owner without a verified WhatsApp number can't use the panel yet (DR-49)
-    expect(Object.keys(await grantsFor(user({ kind: "OWNER", phoneVerifiedAt: null })))).toEqual(["notifications", "profile"]);
+    // an owner without a verified WhatsApp number keeps their grants; changes ask for it (DR-56)
+    expect(await grantsFor(user({ kind: "OWNER", phoneVerifiedAt: null, permVersion: 9 }))).toEqual({ leads: ["view"] });
   });
 
   it("caches per permission version, so a bumped version re-reads at once", async () => {
@@ -104,6 +104,14 @@ describe("requirePermission", () => {
     signIn(user());
     await expect(requirePermission("campaigns:run")).rejects.toMatchObject({ status: 403 });
     await expect(requirePermission("campaigns:view")).resolves.toMatchObject({ id: "u1", kind: "STAFF" });
+  });
+
+  it("lets a customer without a verified number look, but not change anything (DR-56)", async () => {
+    db.rows = [{ module: "listings", actions: ["view", "create"] }];
+    signIn(user({ kind: "OWNER", phoneVerifiedAt: null, permVersion: 7 }));
+    await expect(requirePermission("listings:view")).resolves.toMatchObject({ kind: "OWNER" });
+    await expect(requirePermission("listings:create")).rejects.toMatchObject({ status: 403, message: "Verify your WhatsApp number first." });
+    await expect(requirePagePermission("listings:create", "/listings/new")).rejects.toThrow("redirect:/verify-phone?next=%2Flistings%2Fnew");
   });
 
   it("sends a page without the permission to the panel home", async () => {

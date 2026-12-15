@@ -13,7 +13,6 @@ export default async function PanelHome() {
   if (!auth) redirect("/login");
   if (auth.user.kind !== "STAFF") {
     if (auth.user.status === "PENDING_APPROVAL") redirect("/waiting");
-    if (!auth.user.phoneVerifiedAt) redirect("/verify-phone");
     const actor = await actorOf(auth);
     const first = customerNav(actor.grants, actor.kind)[0];
     if (!first) return <NoAccess />;

@@ -2,8 +2,8 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import type { z } from "zod";
 import { authFromRequest } from "@/server/auth/current";
-import { can, parsePermission, type Permission } from "@/lib/access/modules";
-import { grantsFor, needsSecondStep } from "@/server/access";
+import { can, needsPhoneFor, parsePermission, type PanelKind, type Permission } from "@/lib/access/modules";
+import { grantsFor, needsSecondStep, phoneFirst } from "@/server/access";
 import type { Auth } from "@/server/auth/session";
 import type { Audience } from "@/server/auth/tokens";
 import { SITES, siteOrigin } from "@/lib/sites";
@@ -84,7 +84,8 @@ export function route<A extends AuthMode, BS extends z.ZodType | undefined = und
 /**
  * Session, audience and permission (DR-46, DR-47). Panel endpoints name a module permission;
  * buyer endpoints use "session". Account housekeeping (profile) works before the email is
- * confirmed, so the code screen can change it; everything else needs a confirmed email.
+ * confirmed, so the code screen can change it; everything else needs a confirmed email, and
+ * changes need a verified WhatsApp number as well (DR-56).
  */
 async function authorize(auth: Auth | null, mode: Exclude<AuthMode, "public">, audience: Audience): Promise<void> {
   if (!auth) throw unauthenticated();
@@ -94,6 +95,7 @@ async function authorize(auth: Auth | null, mode: Exclude<AuthMode, "public">, a
   const [module, action] = parsePermission(mode);
   if (!can(await grantsFor(auth.user), module, action)) throw forbidden();
   if (module !== "profile" && !auth.user.emailVerifiedAt) throw new AppError(403, "Confirm your email first.", { requiresEmailVerification: "true" });
+  if (needsPhoneFor(auth.user.kind as PanelKind, !!auth.user.phoneVerifiedAt, mode)) throw phoneFirst();
 }
 
 export function toErrorResponse(e: unknown): NextResponse {

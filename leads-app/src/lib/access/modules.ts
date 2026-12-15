@@ -156,6 +156,18 @@ export function parsePermission(p: Permission): [Module, Action] {
   return [m, a];
 }
 
+/** Housekeeping a customer may do before their WhatsApp number is verified. */
+const BEFORE_PHONE: readonly Module[] = ["profile", "notifications"];
+
+/**
+ * Customers sign up with their email alone and look around; anything that creates or changes
+ * something (a listing, a package, a lead) needs a verified WhatsApp number first (DR-56).
+ */
+export function needsPhoneFor(kind: PanelKind, phoneVerified: boolean, p: Permission): boolean {
+  const [m, a] = parsePermission(p);
+  return kind !== "STAFF" && !phoneVerified && !BEFORE_PHONE.includes(m) && !["view", "viewAll", "export"].includes(a);
+}
+
 /**
  * May this person use an admin screen or action that asks for `p`? Admin screens work on every
  * customer's rows, so in a module with owners `viewAll` is needed too: "edit listings" alone only

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_GRANTS, applyGrants, can, defaultGrants, MODULE_KEYS, MODULES, canInConsole, normalizeGrants, scopeOf } from "./modules";
+import { ALL_GRANTS, applyGrants, can, defaultGrants, MODULE_KEYS, MODULES, canInConsole, needsPhoneFor, normalizeGrants, scopeOf } from "./modules";
 
 describe("normalizeGrants", () => {
   it("drops unknown modules and actions a module doesn't have", () => {
@@ -79,5 +79,22 @@ describe("canInConsole", () => {
     expect(canInConsole("AGENT", { buyers: ["view"] }, "buyers:view")).toBe(true);
     expect(canInConsole("AGENT", { listings: ["view", "viewAll", "update"] }, "listings:update")).toBe(true);
     expect(canInConsole("AGENT", { listings: ["view", "viewAll"] }, "listings:update")).toBe(false);
+  });
+});
+
+describe("needsPhoneFor", () => {
+  it("lets a customer without a verified number look around and manage their profile", () => {
+    expect(needsPhoneFor("OWNER", false, "listings:view")).toBe(false);
+    expect(needsPhoneFor("AGENCY", false, "leads:export")).toBe(false);
+    expect(needsPhoneFor("AGENT", false, "profile:update")).toBe(false);
+  });
+  it("asks for the number before anything that creates or changes something", () => {
+    expect(needsPhoneFor("OWNER", false, "listings:create")).toBe(true);
+    expect(needsPhoneFor("AGENCY", false, "packages:create")).toBe(true);
+    expect(needsPhoneFor("AGENT", false, "leads:update")).toBe(true);
+  });
+  it("never asks staff, or anyone already verified", () => {
+    expect(needsPhoneFor("STAFF", false, "listings:create")).toBe(false);
+    expect(needsPhoneFor("OWNER", true, "listings:create")).toBe(false);
   });
 });

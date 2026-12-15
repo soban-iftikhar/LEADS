@@ -26,7 +26,7 @@ One Next.js app serves three sites; `proxy.ts` picks the site from the Host head
 - Links we send out (email, WhatsApp) are built from the site origins in §0: panel links (`/leads/<id>`, `/reset-password`) from `NEXT_PUBLIC_PANEL_URL`, property links from `NEXT_PUBLIC_BUYER_URL`. In the tables below, `${APP_URL}` means the panel origin unless the row says buyer.
 - Signed-out users who open a guarded page go to `/login?next=<encoded original path>`. After login, redirect to `next` only if it starts with `/` and not `//` (open-redirect guard); else `/dashboard`.
 - Role guard: customer pages need `role ∈ {CUSTOMER_SELLER, CUSTOMER_AGENCY}`. Wrong role → `/` (buyer) or `/admin` (admin).
-- Customer pages check, in order: signed in → email confirmed (`/signup/verify`) → WhatsApp number verified (`/verify-phone`, DR-49) → the page's permission. Missing permission → panel `/`, which opens the first screen they may use. Agents and agencies not approved yet land on `/waiting` (DR-48).
+- Customer pages check, in order: signed in → email confirmed (`/signup/verify`) → the page's permission. Missing permission → panel `/`, which opens the first screen they may use. A page that creates or changes something (`/listings/new`, `/packages/buy`, edits) needs a verified WhatsApp number first and sends to `/verify-phone?next=` (DR-56); until then a notice above every page links there. Agents and agencies not approved yet land on `/waiting` (DR-48).
 
 ## 2. Page routes
 
