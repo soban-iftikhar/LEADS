@@ -1,12 +1,13 @@
 // Starter articles for the buyer site's blog, with drawn covers. Safe to run again: an article that
-// already exists (by its address) is left as it is, so edits made in the panel are kept.
+// already exists (by its address) is left as it is, so edits made in the panel are kept; only a missing
+// cover is added. Against the live database, covers need the Cloudinary keys (see target.ts).
 //
 // Run: npm run db:seed:blog
 import "dotenv/config";
 import sharp from "sharp";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { mediaStore } from "@/server/integrations/media";
+import { seedStore } from "./target";
 
 if (process.env.NODE_ENV === "production") {
   console.error("Refusing to seed demo articles in production.");
@@ -24,6 +25,7 @@ const COVERS = {
   marla: `<rect width="1600" height="1000" fill="#f7eab8"/><g stroke="#141413" stroke-width="7" fill="#fff">${[0, 1, 2].flatMap((r) => [0, 1, 2, 3].map((c) => `<rect x="${280 + c * 260}" y="${180 + r * 220}" width="260" height="220"${r === 1 && c === 1 ? ' fill="#f2c230"' : ""}/>`)).join("")}</g>${house(580, 408, 0.75, "#141413")}<path d="M540 880h260M540 862v36M800 862v36" stroke="#141413" stroke-width="7" fill="none"/>`,
   visit: `<rect width="1600" height="1000" fill="#ececE8"/><rect y="760" width="1600" height="240" fill="#cdcdc7"/>${house(240, 490, 1, "#fff")}${house(620, 330, 1.6, "#f2c230")}${house(1120, 490, 1, "#fff")}<circle cx="1330" cy="210" r="80" fill="#f2c230"/>`,
   file: `<rect width="1600" height="1000" fill="#f5f5f2"/><rect x="180" y="260" width="560" height="480" rx="24" fill="#fff" stroke="#141413" stroke-width="7" stroke-dasharray="30 22"/><path d="M380 500h160M460 420v160" stroke="#cdcdc7" stroke-width="18" stroke-linecap="round"/><rect x="860" y="260" width="560" height="480" rx="24" fill="#f2c230" stroke="#141413" stroke-width="7"/>${house(970, 370, 1.3, "#141413")}`,
+  sectors: `<rect width="1600" height="1000" fill="#f5f5f2"/><g stroke="#141413" stroke-width="7">${[0, 1, 2].flatMap((r) => [0, 1, 2, 3].map((c) => `<rect x="${230 + c * 290}" y="${110 + r * 270}" width="250" height="230" rx="14" fill="${r === 1 && c === 2 ? "#f2c230" : "#fff"}"/>`)).join("")}</g><path d="M935 380v230M810 495h250" stroke="#141413" stroke-width="7"/><circle cx="935" cy="495" r="34" fill="#141413"/>`,
 } as const;
 
 type Article = { slug: string; title: string; category: string; cover: keyof typeof COVERS; excerpt: string; body: string };
@@ -138,16 +140,57 @@ With possession, the plot has a number, its corners are marked on the ground and
 
 If you want to build soon, look for possession. A file only makes sense if you can wait for years and can afford for the plans to change.`,
   },
+  {
+    slug: "how-islamabad-sectors-work",
+    title: "How Islamabad's sectors work, and how to choose between them",
+    category: "Neighbourhoods",
+    cover: "sectors",
+    excerpt: "What a name like G-13/2 tells you, how planned sectors differ from housing societies, and how to compare areas before you buy.",
+    body: `Addresses in Islamabad look like codes until you know the pattern. Once you do, a name like G-13/2 tells you roughly where a house is before you open a map.
+
+## Reading the name
+
+The letter is the row and the number is the position along it. E, F, G, H and I run roughly from the Margalla Hills side towards Rawalpindi, so an F sector is nearer the hills than an I sector. Numbers rise as you move west, so G-13 is further out than G-9.
+
+The last digit is the sub-sector. Most residential sectors have four, numbered 1 to 4, around a central market called the markaz.
+
+## Sectors and societies are different things
+
+The sectors were planned by the Capital Development Authority (CDA). Many well-known areas are housing societies instead, each with its own office, rules and transfer process. Neither is better by default, but the place where you confirm the papers is different.
+
+Not every sector is finished. Some still have streets without possession or services, so ask about the exact street and not only the sector.
+
+## Where Rawalpindi comes in
+
+Rawalpindi has no sector grid of this kind. Depending on the address, the authority may be the Rawalpindi Development Authority, a cantonment board or a society. Ask the seller which one keeps the record for the property.
+
+## How to compare two areas
+
+- Drive to work or school from each one at the time you would really travel.
+- Ask residents about water, gas and electricity, and whether a new gas connection is possible.
+- Look at what is planned next to the plot, not only what is there today.
+- Compare prices for the same size and type of property, worked out per square foot.
+
+## Make a short list
+
+Choose two or three areas that fit your budget and your daily travel, then see several homes in each. Prices make more sense once you have seen what the same money buys a few streets away.`,
+  },
 ];
 
 async function main() {
-  const store = await mediaStore();
+  const store = await seedStore();
+  if (!store) console.warn("No Cloudinary keys for the live database: articles are added without covers. Run again with the keys to add them.");
   let added = 0;
   for (const [i, { cover, ...a }] of ARTICLES.entries()) {
-    if (await prisma.blogPost.findUnique({ where: { slug: a.slug }, select: { id: true } })) continue;
+    const found = await prisma.blogPost.findUnique({ where: { slug: a.slug }, select: { id: true, coverUrl: true } });
+    if (found && (found.coverUrl || !store)) continue;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">${COVERS[cover]}</svg>`;
-    const img = await store.putImage(await sharp(Buffer.from(svg)).jpeg({ quality: 84 }).toBuffer(), "blog");
-    await prisma.blogPost.create({ data: { ...a, authorName: "LEADS team", coverUrl: img.url, published: true, publishedAt: new Date(Date.now() - (i * 9 + 2) * DAY) } });
+    const coverUrl = store ? (await store.putImage(await sharp(Buffer.from(svg)).jpeg({ quality: 84 }).toBuffer(), "blog")).url : null;
+    if (found) {
+      await prisma.blogPost.update({ where: { id: found.id }, data: { coverUrl } });
+      continue;
+    }
+    await prisma.blogPost.create({ data: { ...a, authorName: "LEADS team", coverUrl, published: true, publishedAt: new Date(Date.now() - (i * 9 + 2) * DAY) } });
     added++;
   }
   console.log(`Blog: ${added} articles added, ${ARTICLES.length - added} already there.`);
