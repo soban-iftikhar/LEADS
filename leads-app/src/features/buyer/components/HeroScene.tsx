@@ -30,9 +30,9 @@ export function HeroScene({ pins, cityName }: { pins: CardListing[]; cityName: s
           <circle cx="871" cy="135" r="2.4" fill="#141413" />
           <circle cx="889" cy="135" r="2.4" fill="#141413" />
         </g>
-        <path d="M40 330 C160 190 260 160 380 205 C470 150 580 120 690 170 C790 130 930 140 1160 300 L1160 380 L40 380Z" fill="#E8E8E3" />
-        <path d="M110 350 C230 250 330 245 440 262 C540 220 660 210 760 240 C880 205 1000 235 1110 330 L1110 380 L110 380Z" fill="#DEDED8" />
-        <g fill="#C9C9C2" aria-hidden="true">
+        <path d="M40 330 C160 190 260 160 380 205 C470 150 580 120 690 170 C790 130 930 140 1160 300 L1160 380 L40 380Z" style={{ fill: "var(--sc-hill1)" }} />
+        <path d="M110 350 C230 250 330 245 440 262 C540 220 660 210 760 240 C880 205 1000 235 1110 330 L1110 380 L110 380Z" style={{ fill: "var(--sc-hill2)" }} />
+        <g style={{ fill: "var(--sc-hill3)" }} aria-hidden="true">
           <path d="M282 212 308 188 334 212z" />
           <rect x="268" y="174" width="3" height="40" />
           <rect x="345" y="174" width="3" height="40" />
@@ -46,14 +46,14 @@ export function HeroScene({ pins, cityName }: { pins: CardListing[]; cityName: s
             <path className="tail" d="M0 24 q-8 9 0 18 q8 9 0 18 q-8 9 0 18" style={{ fill: "none", stroke: "#8A8A84", strokeWidth: 1.6, strokeLinecap: "round" }} />
           </g>
         </g>
-        <polygon points={SCENE.slabL} fill="#D6D6CF" />
-        <polygon points={SCENE.slabR} fill="#C6C6BE" />
-        <polygon points={SCENE.ground} fill="#EAEAE5" />
+        <polygon points={SCENE.slabL} style={{ fill: "var(--sc-slabl)" }} />
+        <polygon points={SCENE.slabR} style={{ fill: "var(--sc-slabr)" }} />
+        <polygon points={SCENE.ground} style={{ fill: "var(--sc-ground)" }} />
         {SCENE.roads.map((r) => (
-          <polygon key={r} points={r} fill="#FFFFFF" />
+          <polygon key={r} points={r} style={{ fill: "var(--sc-road)" }} />
         ))}
         {SCENE.parks.map((p) => (
-          <polygon key={p} points={p} fill="#DEDED8" />
+          <polygon key={p} points={p} style={{ fill: "var(--sc-hill2)" }} />
         ))}
         <path d={SCENE.dash} style={{ fill: "none", stroke: "#CFCFC6", strokeWidth: 2, strokeDasharray: "10 10" }} />
         {CARS.map((c) => (
@@ -63,8 +63,8 @@ export function HeroScene({ pins, cityName }: { pins: CardListing[]; cityName: s
               <polygon points={c.g.side} fill={c.side} />
               <polygon points={c.g.front} fill={c.front} />
               <polygon points={c.g.top} fill={c.top} />
-              <polygon points={c.g.cside} fill="#CFCFC7" />
-              <polygon points={c.g.cfront} fill="#CFCFC7" opacity=".8" />
+              <polygon points={c.g.cside} style={{ fill: "var(--sc-car)" }} />
+              <polygon points={c.g.cfront} style={{ fill: "var(--sc-car)" }} opacity=".8" />
               <polygon points={c.g.ctop} fill={c.top} />
               <ellipse cx="0" cy="0" rx="3.6" ry="3.6" transform={c.g.w1} fill="#141413" />
               <ellipse cx="0" cy="0" rx="3.6" ry="3.6" transform={c.g.w2} fill="#141413" />
@@ -75,8 +75,8 @@ export function HeroScene({ pins, cityName }: { pins: CardListing[]; cityName: s
           it.kind === "tree" ? (
             <g key={`t${it.x}-${it.cy}`} aria-hidden="true">
               <path d={it.trunk} style={{ stroke: "#66665F", strokeWidth: 3.5, strokeLinecap: "round" }} />
-              <circle cx={it.x} cy={it.cy} r={it.r} fill="#BDBDB5" />
-              <circle cx={it.x2} cy={it.cy2} r={it.r2} fill="#A3A39B" />
+              <circle cx={it.x} cy={it.cy} r={it.r} style={{ fill: "var(--sc-tree1)" }} />
+              <circle cx={it.x2} cy={it.cy2} r={it.r2} style={{ fill: "var(--sc-tree2)" }} />
             </g>
           ) : (
             <g key={it.id} className={`house${saleIdx.has(it.id) ? ` sale s${saleIdx.get(it.id)}` : ""}`} aria-hidden="true">
