@@ -20,6 +20,26 @@ export function Footer({ data, nav, text, message }: { data: FooterData; nav: Na
   return (
     <footer className="b-foot">
       <div className="b-wrap">
+        <section className="b-fcta" aria-labelledby="fcta-title">
+          <div>
+            <h2 id="fcta-title">Selling property in {data.cities.map((x) => x.city.name).join(" or ") || "your city"}?</h2>
+            <p>List it once. We reach likely buyers on WhatsApp and send you the ones who say yes.</p>
+          </div>
+          <div className="acts">
+            <a href={siteUrl("sell")} className="b-btn k">
+              List your property
+            </a>
+            <Link href={first ? searchHref(first, {}) : "/"} className="b-btn">
+              Browse properties
+            </Link>
+            {c.whatsapp && (
+              <a href={whatsappHref(c.whatsapp, message)} target="_blank" rel="noopener noreferrer" className="b-btn">
+                WhatsApp us
+              </a>
+            )}
+          </div>
+        </section>
+
         <section className="quick" aria-labelledby="quick-title">
           <h2 id="quick-title">{text.browse}</h2>
           <div className="b-qtabs">
@@ -130,6 +150,8 @@ export function Footer({ data, nav, text, message }: { data: FooterData; nav: Na
         <div className="bottom">
           <span>{fill(text.copyright, { year: new Date().getFullYear() })}</span>
           <nav aria-label="Footer">
+            <Link href="/privacy">Privacy policy</Link>
+            <Link href="/terms">Terms and conditions</Link>
             <Link href="/saved">Saved homes</Link>
             <Link href="/contact">Help</Link>
           </nav>

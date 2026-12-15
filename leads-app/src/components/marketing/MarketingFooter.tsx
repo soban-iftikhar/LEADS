@@ -58,8 +58,8 @@ export async function MarketingFooter() {
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 12, paddingTop: 24, borderTop: "1px solid var(--line)", fontSize: 13.5, color: "var(--ink-3)" }}>
           <span>{fill(footer.copyright, { year: new Date().getFullYear() })}</span>
           <span style={{ display: "flex", gap: 18 }}>
-            <span>Terms</span>
-            <span>Privacy</span>
+            <a href={siteUrl("buyer", "/terms")} style={{ color: "inherit" }}>Terms</a>
+            <a href={siteUrl("buyer", "/privacy")} style={{ color: "inherit" }}>Privacy</a>
           </span>
         </div>
       </div>
