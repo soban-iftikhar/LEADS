@@ -40,7 +40,7 @@ export async function searchMetadata(city: City, f: Filters, keys: string[]): Pr
 
 /** Search results with the filters beside them, as a list or on a map (DESIGN_GUIDE 6). The filters live in the URL. */
 export async function SearchView({ city, filters: f }: { city: City; filters: Filters }) {
-  const [{ results }, res, counts, areas, cities] = await Promise.all([siteContent("listings"), searchListings(city, f), cityCounts(city.id), cityAreas(city.id, f.area), buyerCities()]);
+  const [{ results }, res, counts, areas, cities] = await Promise.all([siteContent("listings"), searchListings(city, f), cityCounts(city.id), cityAreas(city.id), buyerCities()]);
   const cat = categoryBySlug(f.type);
   const map = f.view === "map";
   const controls = { city, cities, filters: f, areas, counts };

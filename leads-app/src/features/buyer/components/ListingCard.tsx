@@ -1,27 +1,27 @@
-import Image from "next/image";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import type { IconName } from "@/components/ui/icons";
 import type { CardListing, Fact } from "../types";
 import { CardActions } from "./CardActions";
+import { CardPhotos } from "./CardPhotos";
 import { SaveButton } from "./SaveButton";
 
-export const FACT_ICON: Record<Fact["icon"], IconName> = { type: "tag", size: "ruler", bed: "bed", bath: "bath" };
+export const FACT_ICON: Record<Fact["icon"], IconName> = { type: "tag", size: "ruler", bed: "bed", bath: "bath", rate: "trend" };
 
-/** Property card: photo, place, title, type and size, price and the two ways to reach the seller. The whole card opens the listing. */
+/** Property card: photo, place, title, three facts for its type, price and the two ways to reach the seller. The whole card opens the listing. */
 export function ListingCard({ c, priority = false }: { c: CardListing; priority?: boolean }) {
   return (
     <article className="b-card">
-      <div className="ph">
-        {c.image ? (
-          <Image src={c.image} alt="" fill sizes="(max-width: 640px) 90vw, (max-width: 1000px) 46vw, 430px" priority={priority} />
-        ) : (
+      {c.images.length ? (
+        <CardPhotos href={c.href} title={c.title} images={c.images} priority={priority} />
+      ) : (
+        <div className="ph">
           <span className="b-nophoto">
             <Icon name="img" size={26} />
             No photo yet
           </span>
-        )}
-      </div>
+        </div>
+      )}
       <span className="save">
         <SaveButton id={c.id} title={c.title} />
       </span>

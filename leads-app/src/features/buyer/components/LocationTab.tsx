@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import { Icon } from "@/components/ui/Icon";
 import type { IconName } from "@/components/ui/icons";
 import { ApiError, buyerNearby } from "@/lib/api";
@@ -11,15 +11,16 @@ import type { Located } from "./mapkit";
 
 const LocationMap = dynamic(() => import("./LocationMap").then((m) => m.LocationMap), { ssr: false, loading: () => <div className="b-lmap" aria-busy="true" /> });
 
-const KINDS: { key: NearbyCategory; label: string; icon: IconName }[] = [
-  { key: "banks", label: "Banks", icon: "bank" },
-  { key: "bus-stops", label: "Bus stops", icon: "bus" },
-  { key: "hospitals", label: "Hospitals", icon: "hospital" },
-  { key: "markets", label: "Markets", icon: "cart" },
-  { key: "masjids", label: "Masjids", icon: "masjid" },
-  { key: "parks", label: "Parks", icon: "tree" },
-  { key: "pharmacies", label: "Pharmacies", icon: "pill" },
-  { key: "schools", label: "Schools", icon: "school" },
+// each group has its own colour, so several groups on the map stay easy to tell apart
+const KINDS: { key: NearbyCategory; label: string; icon: IconName; color: string }[] = [
+  { key: "banks", label: "Banks", icon: "bank", color: "#5b5bd6" },
+  { key: "bus-stops", label: "Bus stops", icon: "bus", color: "#c27c00" },
+  { key: "hospitals", label: "Hospitals", icon: "hospital", color: "#0e8f9a" },
+  { key: "markets", label: "Markets", icon: "cart", color: "#d9620a" },
+  { key: "masjids", label: "Masjids", icon: "masjid", color: "#1f8a5b" },
+  { key: "parks", label: "Parks", icon: "tree", color: "#5f9a1c" },
+  { key: "pharmacies", label: "Pharmacies", icon: "pill", color: "#9b51e0" },
+  { key: "schools", label: "Schools", icon: "school", color: "#2f6fd6" },
 ];
 const ERROR = "Nearby places are not available right now.";
 
@@ -43,7 +44,7 @@ export function LocationTab({ listingId, address, lat, lng, exact, near }: { lis
   const layers = useMemo<PlaceLayer[]>(
     () => [
       ...KINDS.filter((k) => on.has(k.key)).map((k) => ({ ...k, places: places[k.key] ?? [] })),
-      ...(search ? [{ key: "search", label: search.label, icon: "star" as const, places: search.places }] : []),
+      ...(search ? [{ key: "search", label: search.label, icon: "star" as const, color: "#141413", places: search.places }] : []),
     ],
     [on, places, search],
   );
@@ -120,7 +121,7 @@ export function LocationTab({ listingId, address, lat, lng, exact, near }: { lis
             Find
           </button>
         </form>
-        <div className="b-chips" role="group" aria-label="Show on the map">
+        <div className="b-mkeys" role="group" aria-label="Show on the map">
           {homes.length > 0 && (
             <button type="button" className="b-mkey" aria-pressed={homesOn} onClick={() => setHomesOn(!homesOn)}>
               <Icon name="home" size={16} strokeWidth={2} />
@@ -131,7 +132,7 @@ export function LocationTab({ listingId, address, lat, lng, exact, near }: { lis
             const active = on.has(k.key);
             const found = places[k.key];
             return (
-              <button key={k.key} type="button" className="b-mkey" aria-pressed={active} aria-busy={active && !found && !failed.has(k.key)} onClick={() => void toggle(k.key)}>
+              <button key={k.key} type="button" className="b-mkey" style={{ "--c": k.color } as CSSProperties} aria-pressed={active} aria-busy={active && !found && !failed.has(k.key)} onClick={() => void toggle(k.key)}>
                 <Icon name={k.icon} size={16} strokeWidth={2} />
                 {k.label} {active && found && <small>{found.length}</small>}
               </button>

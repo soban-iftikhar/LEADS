@@ -1,4 +1,5 @@
 import { Geist, Geist_Mono } from "next/font/google";
+import { SelectMenus } from "@/components/site/SelectMenus";
 import { Telemetry } from "@/components/telemetry/Telemetry";
 import { themeScript } from "@/lib/theme";
 
@@ -19,6 +20,7 @@ export function RootDocument({ children, site, className = "" }: { children: Rea
       </head>
       <body data-site={site}>
         {children}
+        <SelectMenus />
         <Telemetry />
       </body>
     </html>

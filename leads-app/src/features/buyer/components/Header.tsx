@@ -1,5 +1,6 @@
 "use client";
 
+import { LampToggle } from "@/components/brand/LampToggle";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
@@ -187,6 +188,7 @@ export function Header({ nav, text }: { nav: NavData; text: MenuText }) {
               {text.signIn}
             </button>
           )}
+          <LampToggle />
           <details ref={mobile} className="b-mnav">
             <summary className="b-ib" aria-label="Menu">
               <Icon name="menu" size={18} />

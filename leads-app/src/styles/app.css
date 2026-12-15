@@ -140,20 +140,6 @@
 .app-ui .tabsm a.on .ic{color:var(--m-str)}
 .app-ui .bot{bottom:84px!important}
 }
-.app-ui .lamp{position:relative;width:46px;height:76px;align-self:stretch;flex:none;border:0;background:none;padding:0;margin:0 4px;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
-.app-ui .lamp:active{cursor:grabbing}
-.app-ui .lamp svg{position:absolute;left:0;top:0;width:46px;height:96px;overflow:visible}
-.app-ui .lamp .sw{transform-box:view-box;transform-origin:23px 0}
-.app-ui .lamp .pull{transition:transform 600ms cubic-bezier(.34,1.9,.5,1)}
-.app-ui .lamp.drag .pull{transition:none}
-.app-ui .lamp .bulb{fill:var(--surface-2);stroke:var(--line-2);transition:fill 500ms,stroke 500ms}
-.app-ui .lamp .glow{opacity:0;transition:opacity 700ms}
-.app-ui .lamp .hint{opacity:0;transition:opacity 300ms}
-.app-ui .lamp:hover .hint,.app-ui .lamp:focus-visible .hint{opacity:1}
-:root[data-theme="dark"] .app-ui .lamp .bulb{fill:#FFE58A;stroke:#F2C230}
-:root[data-theme="dark"] .app-ui .lamp .glow{opacity:1}
-.app-ui .lamp:focus-visible{outline:none}
-.app-ui .lamp:focus-visible .bead{stroke:var(--m);stroke-width:3}
 .app-ui .ghar{display:block;width:100%;height:100%;overflow:visible;--bot-face:#FFF3C4;--bot-eye:#17150F}
 :root[data-theme="dark"] .app-ui .ghar{--bot-face:#FFE58A}
 .app-ui .ghar .eye{transform-box:fill-box;transform-origin:center;animation:ap-blink 4.6s infinite}

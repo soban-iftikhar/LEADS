@@ -4,7 +4,10 @@ import "leaflet/dist/leaflet.css";
 import { divIcon, type DivIcon } from "leaflet";
 import Image from "next/image";
 import Link from "next/link";
-import { Popup, TileLayer, useMap } from "react-leaflet";
+import { useState } from "react";
+import { Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import MarkerClusterGroup from "react-leaflet-cluster";
+import "react-leaflet-cluster/dist/assets/MarkerCluster.css";
 import { Icon } from "@/components/ui/Icon";
 import { ICONS, type IconName } from "@/components/ui/icons";
 import type { CardListing } from "../types";
@@ -37,10 +40,44 @@ export const priceIcon = (label: string) => cachedIcon(`price:${label}`, () => a
 /** The property the page is about. */
 export const homeIcon = () => cachedIcon("home", () => at("b-mhome", `<span>${svg("home", 18)}</span>`, -24));
 
-/** A nearby place. One quiet style for every group: the icon says what it is. */
-export const placeIcon = (icon: IconName) => cachedIcon(`place:${icon}`, () => at("b-mplace", `<span>${svg(icon, 16)}</span>`, -16));
+/** Close in, a listing shows as a small card: photo, price and its facts. */
+const miniIcon = (c: CardListing) =>
+  cachedIcon(`mini:${c.id}`, () =>
+    at(
+      "b-mmini",
+      `<span>${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : "<i></i>"}<em><b>${esc(c.priceShort)}</b><small>${esc(c.facts.map((f) => f.text).join(" · "))}</small></em></span>`,
+      -78,
+    ),
+  );
+
+/** A nearby place, in its group's colour; the icon says what it is. */
+export const placeIcon = (icon: IconName, color: string) => cachedIcon(`place:${icon}:${color}`, () => at("b-mplace", `<span style="background:${color}">${svg(icon, 15)}</span>`, -16));
 
 export const clusterIcon = (group: { getChildCount: () => number }) => at("b-mcluster", `<span>${group.getChildCount()}</span>`, 0);
+
+/** From this zoom on, listings show as mini cards instead of price labels. */
+const CARD_ZOOM = 15;
+
+/**
+ * Listings on a map: price labels from afar, grouped where they crowd; mini cards once zoomed in
+ * (opening a group zooms in, so its listings come out as cards). A click opens the full card.
+ */
+export function ListingMarkers({ items }: { items: Located[] }) {
+  const map = useMap();
+  const [zoom, setZoom] = useState(() => map.getZoom());
+  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
+  const cards = zoom >= CARD_ZOOM;
+  return (
+    // cards are wider than labels, so they group from further apart
+    <MarkerClusterGroup key={cards ? "cards" : "labels"} maxClusterRadius={cards ? 110 : 50} showCoverageOnHover={false} iconCreateFunction={clusterIcon}>
+      {items.map((c) => (
+        <Marker key={c.id} position={[c.lat, c.lng]} icon={cards ? miniIcon(c) : priceIcon(c.priceShort)} title={c.title} alt={c.title}>
+          <PinCard c={c} />
+        </Marker>
+      ))}
+    </MarkerClusterGroup>
+  );
+}
 
 export function Tiles() {
   // the street map's colours are toned down in CSS (.b-tiles), so prices and places stand out

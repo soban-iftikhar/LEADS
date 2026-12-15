@@ -203,20 +203,6 @@
 .mkt .lift{transition:transform 350ms cubic-bezier(.2,.8,.2,1),box-shadow 350ms}
 .mkt .lift:hover{transform:translateY(-8px) rotate(-.4deg);box-shadow:var(--shadow-2)}
 .mkt .links{display:flex}
-.mkt .lamp{position:relative;width:46px;height:76px;align-self:stretch;flex:none;border:0;background:none;padding:0;margin:0 4px;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
-.mkt .lamp:active{cursor:grabbing}
-.mkt .lamp svg{position:absolute;left:0;top:0;width:46px;height:96px;overflow:visible}
-.mkt .lamp .sw{transform-box:view-box;transform-origin:23px 0}
-.mkt .lamp .pull{transition:transform 600ms cubic-bezier(.34,1.9,.5,1)}
-.mkt .lamp.drag .pull{transition:none}
-.mkt .lamp .bulb{fill:var(--surface-2);stroke:var(--line-2);transition:fill 500ms,stroke 500ms}
-.mkt .lamp .glow{opacity:0;transition:opacity 700ms}
-.mkt .lamp .hint{opacity:0;transition:opacity 300ms}
-.mkt .lamp:hover .hint,.mkt .lamp:focus-visible .hint{opacity:1}
-:root[data-theme="dark"] .mkt .lamp .bulb{fill:#FFE58A;stroke:#F2C230}
-:root[data-theme="dark"] .mkt .lamp .glow{opacity:1}
-.mkt .lamp:focus-visible{outline:none}
-.mkt .lamp:focus-visible .bead{stroke:var(--m);stroke-width:3}
 .mkt .sky .sun,.mkt .sky .moon{transition:transform 1300ms cubic-bezier(.65,0,.35,1)}
 .mkt .sky .moon{transform:translateY(320px)}
 .mkt .sky.night .sun{transform:translateY(320px)}

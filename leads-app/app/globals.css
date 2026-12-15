@@ -45,3 +45,44 @@ body {
 @media (prefers-reduced-motion: reduce) {
   body { transition: none; }
 }
+
+/* The list every <select> opens on desktop (components/site/SelectMenus.tsx): panel and seller site tokens,
+   the buyer site's own below. */
+.dd{position:fixed;z-index:1000;margin:0;padding:6px;list-style:none;overflow:auto;overscroll-behavior:contain;background:var(--surface,#fff);color:var(--ink,#17150f);border:1px solid var(--line,#deded7);border-radius:14px;box-shadow:var(--shadow-2,0 28px 60px -22px rgba(23,21,15,.32)),0 2px 6px rgba(23,21,15,.06);font:500 14.5px/1.3 var(--font-sans,system-ui),sans-serif;transform-origin:top;animation:dd-in .14s cubic-bezier(.2,.8,.2,1)}
+.dd.up{transform-origin:bottom}
+.dd li{display:flex;align-items:center;gap:10px;min-height:38px;padding:8px 12px;border-radius:9px;cursor:pointer;user-select:none}
+.dd .dd-l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dd li[data-active]{background:var(--m-soft,#fbf1cf)}
+.dd li[aria-selected="true"]{font-weight:650;background:var(--m,#f2c230);color:#17150f}
+.dd li[aria-selected="true"][data-active]{background:var(--m-h,#e5b21a)}
+.dd .dd-ck{flex:none;color:#17150f}
+.dd li[aria-disabled="true"]{opacity:.45;cursor:default}
+[data-site="buyer"] .dd{background:var(--b-bg);color:var(--b-ink);border-color:var(--b-line);border-radius:var(--b-r-md);font-family:var(--font-poppins,inherit),sans-serif;font-size:14px}
+[data-site="buyer"] .dd li[data-active]{background:var(--b-ys)}
+[data-site="buyer"] .dd li[aria-selected="true"]{background:var(--b-y);color:#141413}
+[data-site="buyer"] .dd li[aria-selected="true"][data-active]{background:var(--b-yh)}
+[data-site="buyer"] .dd .dd-ck{color:#141413}
+@keyframes dd-in{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+.dd.up{animation-name:dd-in-up}
+@keyframes dd-in-up{from{opacity:0;transform:translateY(4px) scale(.98)}}
+@media (prefers-reduced-motion:reduce){.dd{animation:none}}
+
+/* The lamp (components/brand/LampToggle.tsx): one switch for light and dark on every site. */
+.lamp{position:relative;width:46px;height:76px;align-self:stretch;flex:none;border:0;background:none;padding:0;margin:0 4px;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
+.lamp:active{cursor:grabbing}
+.lamp svg{position:absolute;left:0;top:0;width:46px;height:96px;overflow:visible}
+.lamp .sw{transform-box:view-box;transform-origin:23px 0}
+.lamp .pull{transition:transform 600ms cubic-bezier(.34,1.9,.5,1)}
+.lamp.drag .pull{transition:none}
+.lamp .bulb{fill:var(--surface-2);stroke:var(--line-2);transition:fill 500ms,stroke 500ms}
+.lamp .glow{opacity:0;transition:opacity 700ms}
+.lamp .hint{opacity:0;transition:opacity 300ms}
+.lamp:hover .hint,.lamp:focus-visible .hint{opacity:1}
+:root[data-theme="dark"] .lamp .bulb{fill:#FFE58A;stroke:var(--m,#F2C230)}
+:root[data-theme="dark"] .lamp .glow{opacity:1}
+.lamp:focus-visible{outline:none}
+.lamp:focus-visible .bead{stroke:var(--m);stroke-width:3}
+.adm .lamp{margin:0 2px}
+.adm .lamp .hint{display:none}
+:root[data-theme="dark"] .adm .lamp .glow{opacity:.22}
+@media (prefers-reduced-motion:reduce){.lamp .pull,.lamp .bulb,.lamp .glow{transition:none}}

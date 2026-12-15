@@ -84,12 +84,14 @@ export function parseFilters(raw: Raw): Filters {
   if (k && f.type && k.category.slug !== f.type) f.kind = undefined;
   else if (k && !f.type) f.type = k.category.slug as CategorySlug;
   if (k && !nested(k.category).length) f.kind = undefined; // the group says it already
-  if (!hasRooms(f)) f.beds = f.baths = undefined;
+  if (!hasBeds(f)) f.beds = undefined;
+  if (!hasBaths(f)) f.baths = undefined;
   return f;
 }
 
-/** Plots and commercial property have no bedrooms to filter by. */
-export const hasRooms = (f: Pick<Filters, "type">) => !f.type || f.type === "residential";
+/** The form's extra fields per type: homes have bedrooms and bathrooms, commercial property washrooms, plots neither. */
+export const hasBeds = (f: Pick<Filters, "type">) => f.type === "residential";
+export const hasBaths = (f: Pick<Filters, "type">) => f.type === "residential" || f.type === "commercial";
 
 /** Query string for a filter set; empty and default values are left out. */
 export function toSearch(f: Partial<Filters>): string {
@@ -105,7 +107,7 @@ export function toSearch(f: Partial<Filters>): string {
   set("max", f.max);
   set("size_min", f.size_min);
   set("size_max", f.size_max);
-  if (f.size_min || f.size_max) set("unit", f.unit);
+  set("unit", f.unit);
   set("beds", f.beds);
   set("baths", f.baths);
   if (f.sort && f.sort !== "new") set("sort", f.sort);

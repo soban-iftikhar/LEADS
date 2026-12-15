@@ -5,8 +5,8 @@
 // about the property.
 //
 // Advertisers' names and phone numbers are not copied: the listings belong to the accounts below, whose
-// numbers are in the unallocated 0399 range, so a buyer's call or WhatsApp reaches no stranger. Their
-// emails are on the site's own domain, which receives no mail. All accounts share one password, printed
+// numbers are in the unallocated 0399 range, so a buyer's call or WhatsApp reaches no stranger. Emails are
+// first names at gmail.com. All accounts share one password: SHOWCASE_PASSWORD, or a random one printed
 // once at the end. The super admin is never touched.
 //
 // Run: npx tsx --conditions=react-server prisma/seed/showcase.ts [--limit 120]
@@ -27,13 +27,12 @@ import type { ListingCategory, SizeUnit } from "@/types/api";
 import { demoText, stillReaches } from "./demo-text";
 import { seedStore } from "./target";
 
-const { PHONE_HASH_PEPPER: PEPPER, PHONE_ENC_KEY: KEY, NEXT_PUBLIC_BUYER_URL } = process.env;
+const { PHONE_HASH_PEPPER: PEPPER, PHONE_ENC_KEY: KEY, SHOWCASE_PASSWORD } = process.env;
 if (!PEPPER || !KEY) throw new Error("PHONE_HASH_PEPPER and PHONE_ENC_KEY must be set.");
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 const limitAt = process.argv.indexOf("--limit");
 const LIMIT = limitAt > 0 ? z.coerce.number().int().positive().parse(process.argv[limitAt + 1]) : 120;
-const MAIL_DOMAIN = new URL(process.argv.includes("--domain") ? `https://${process.argv[process.argv.indexOf("--domain") + 1]}` : NEXT_PUBLIC_BUYER_URL ?? "https://leads-pk.vercel.app").hostname;
 const MAX_PHOTOS = 8;
 const MIN_SIDE = 300;
 const SANE = { min: 800, max: 400_000 };
@@ -70,7 +69,7 @@ const PEOPLE: Person[] = [
   { kind: "BUYER", name: "Danish Malik", phone: "03999814657" },
 ];
 
-const emailOf = (p: Person) => `${(p.agency?.name ?? p.name).toLowerCase().replace(/[^a-z]+/g, ".")}@${MAIL_DOMAIN}`;
+const emailOf = (p: Person) => `${p.name.split(" ")[0]!.toLowerCase()}@gmail.com`;
 
 async function account(p: Person, passwordHash: string, regions: Map<string, string>): Promise<string> {
   const email = emailOf(p);
@@ -159,7 +158,7 @@ async function main() {
   const regionRows = await prisma.region.findMany({ where: { active: true }, select: { id: true, name: true } });
   const regions = new Map(regionRows.map((r) => [r.name, r.id]));
 
-  const password = randomBytes(9).toString("base64url");
+  const password = SHOWCASE_PASSWORD || randomBytes(9).toString("base64url");
   const passwordHash = await bcrypt.hash(password, 12);
   const sellers: { id: string; kind: UserKind; city?: string; share: number }[] = [];
   for (const p of PEOPLE) {

@@ -3,14 +3,12 @@
 import { latLngBounds } from "leaflet";
 import { useEffect } from "react";
 import { Circle, MapContainer, Marker, Popup, useMap } from "react-leaflet";
-import MarkerClusterGroup from "react-leaflet-cluster";
-import "react-leaflet-cluster/dist/assets/MarkerCluster.css";
 import type { IconName } from "@/components/ui/icons";
 import { distanceText } from "../query";
 import type { NearbyPlace } from "../types";
-import { PinCard, Tiles, clusterIcon, homeIcon, placeIcon, priceIcon, shape, type Located } from "./mapkit";
+import { ListingMarkers, Tiles, homeIcon, placeIcon, shape, type Located } from "./mapkit";
 
-export type PlaceLayer = { key: string; label: string; icon: IconName; places: NearbyPlace[] };
+export type PlaceLayer = { key: string; label: string; icon: IconName; color: string; places: NearbyPlace[] };
 
 const AREA_METRES = 500;
 
@@ -32,16 +30,10 @@ export function LocationMap({ lat, lng, exact, layers, homes, focus }: { lat: nu
         <Tiles />
         <Focus home={[lat, lng]} places={focus} />
         {!exact && <Circle center={[lat, lng]} radius={AREA_METRES} pathOptions={shape} />}
-        <MarkerClusterGroup maxClusterRadius={40} showCoverageOnHover={false} iconCreateFunction={clusterIcon}>
-          {homes.map((c) => (
-            <Marker key={c.id} position={[c.lat, c.lng]} icon={priceIcon(c.priceShort)} title={c.title} alt={c.title}>
-              <PinCard c={c} />
-            </Marker>
-          ))}
-        </MarkerClusterGroup>
+        <ListingMarkers items={homes} />
         {layers.flatMap((l) =>
           l.places.map((p) => (
-            <Marker key={`${l.key}:${p.id}`} position={[p.lat, p.lng]} icon={placeIcon(l.icon)} title={p.name} alt={`${l.label}: ${p.name}`}>
+            <Marker key={`${l.key}:${p.id}`} position={[p.lat, p.lng]} icon={placeIcon(l.icon, l.color)} title={p.name} alt={`${l.label}: ${p.name}`}>
               <Popup className="b-mtip" closeButton={false} minWidth={180} maxWidth={260}>
                 <b>{p.name}</b>
                 {p.sub && <span>{p.sub}</span>}

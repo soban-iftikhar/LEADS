@@ -4,7 +4,7 @@ import type { CategorySlug } from "./catalog";
 
 export type City = { id: string; name: string; slug: string };
 
-export type Fact = { icon: "type" | "size" | "bed" | "bath"; text: string };
+export type Fact = { icon: "type" | "size" | "bed" | "bath" | "rate"; text: string };
 
 /** A listing as a card, a map pin or a similar-homes item. */
 export type CardListing = {
@@ -23,7 +23,9 @@ export type CardListing = {
   locality: string;
   city: string;
   image: string | null;
-  /** The same two on every card, from fields every listing must have: its type and size. */
+  /** The first few photos, for the card's slider; `image` is the first. */
+  images: string[];
+  /** Three facts, the same three for every listing of a type: homes size, beds, baths; commercial type, size, washrooms; plots type, size, price per marla. */
   facts: Fact[];
   lat: number | null;
   lng: number | null;

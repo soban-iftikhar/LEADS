@@ -1,9 +1,10 @@
 import "server-only";
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { ON_SITE } from "@/server/db/soft-delete";
-import { CATEGORIES, categoryBySlug, kindBySlug, kindOf, soldBySqft } from "@/features/buyer/catalog";
+import { CATEGORIES, categoryBySlug, kindBySlug, kindOf, soldBySqft, type CategorySlug } from "@/features/buyer/catalog";
 import { listingRef, marlaOf, perMarlaText, perSqftText, plural, priceLong, priceShort, sizeText, sizeWithSqft, type SizeFacts } from "@/features/buyer/format";
 import { distanceMetres, inArea, parseArea, type Filters, type Sort } from "@/features/buyer/query";
 import type { AreaNode, Benchmark, CardListing, CategoryCount, City, Fact, FooterData, NavData, PropertyDetail } from "@/features/buyer/types";
@@ -19,6 +20,9 @@ import type { SizeUnit } from "@/types/api";
 
 export const PAGE_SIZE = 12;
 const LIVE: Prisma.ListingWhereInput = { status: "APPROVED", ...ON_SITE, pricePkr: { not: null } };
+
+/** Photos a card can slide through; the rest are on the listing page. */
+const CARD_PHOTOS = 6;
 
 const CARD = {
   id: true,
@@ -36,7 +40,7 @@ const CARD = {
   publishedAt: true,
   locality: { select: { name: true, slug: true, lat: true, lng: true, parent: { select: { name: true, slug: true, lat: true, lng: true } } } },
   region: { select: { name: true, slug: true } },
-  images: { select: { url: true }, orderBy: { position: "asc" as const }, take: 1 },
+  images: { select: { url: true }, orderBy: { position: "asc" as const }, take: CARD_PHOTOS },
 } satisfies Prisma.ListingSelect;
 
 type CardRow = Prisma.ListingGetPayload<{ select: typeof CARD }>;
@@ -53,12 +57,13 @@ function coords(r: { lat: unknown; lng: unknown; locality: { lat: unknown; lng: 
   return pick(r) ?? pick(r.locality) ?? pick(r.locality?.parent) ?? { lat: null, lng: null };
 }
 
-/** Type and size: every listing has both, so every card reads the same. */
-function factsOf(kindLabel: string, size: SizeFacts): Fact[] {
-  return [
-    { icon: "type", text: kindLabel },
-    { icon: "size", text: sizeText(size) },
-  ];
+/** Three facts per type, so every card of a type reads the same. A missing count shows as "–". */
+function factsOf(r: { category: string; bedrooms: number | null; bathrooms: number | null }, kindLabel: string, size: SizeFacts, perUnit: string | null): Fact[] {
+  const n = (v: number | null, one: string) => (v ? plural(v, one) : `– ${one}s`);
+  const sz: Fact = { icon: "size", text: sizeText(size) };
+  if (r.category === "HOUSE" || r.category === "FLAT") return [sz, { icon: "bed", text: n(r.bedrooms, "bed") }, { icon: "bath", text: n(r.bathrooms, "bath") }];
+  if (r.category === "COMMERCIAL") return [{ icon: "type", text: kindLabel }, sz, { icon: "bath", text: n(r.bathrooms, "washroom") }];
+  return [{ icon: "type", text: kindLabel }, sz, { icon: "rate", text: (perUnit ?? "").replace(" / marla", "/marla") }];
 }
 
 function cardOf(r: CardRow): CardListing {
@@ -66,6 +71,7 @@ function cardOf(r: CardRow): CardListing {
   const price = Number(r.pricePkr ?? 0);
   const size = sizeOf(r);
   const at = coords(r);
+  const perUnit = soldBySqft(kind.slug) ? perSqftText(price, size) : perMarlaText(price, size);
   return {
     id: r.id,
     slug: r.slug,
@@ -74,14 +80,15 @@ function cardOf(r: CardRow): CardListing {
     price,
     priceText: priceLong(price),
     priceShort: priceShort(price),
-    perUnit: soldBySqft(kind.slug) ? perSqftText(price, size) : perMarlaText(price, size),
+    perUnit,
     kind: kind.slug,
     kindLabel: kind.label,
     category: category.slug,
     locality: r.locality?.name ?? "",
     city: r.region.name,
     image: r.images[0]?.url ?? null,
-    facts: factsOf(kind.label, size),
+    images: r.images.map((i) => i.url),
+    facts: factsOf(r, kind.label, size, perUnit),
     lat: at.lat,
     lng: at.lng,
   };
@@ -261,8 +268,8 @@ export async function searchListings(city: City, f: Filters): Promise<SearchResu
   return { items: rows.map(cardOf), total, page, pages, points: null };
 }
 
-/** Areas of a city with live listings, as a two-level tree, A to Z. Chosen ones stay even when empty. */
-export async function cityAreas(cityId: string, chosen: readonly string[] = []): Promise<AreaNode[]> {
+/** Every area of a city as a two-level tree, A to Z, with how many live listings each holds. */
+export async function cityAreas(cityId: string): Promise<AreaNode[]> {
   const [rows, counts] = await Promise.all([
     prisma.locality.findMany({ where: { regionId: cityId, active: true, archivedAt: null }, select: { id: true, slug: true, name: true, aliases: true, parentId: true }, orderBy: { name: "asc" } }),
     prisma.listing.groupBy({ by: ["localityId"], where: { ...LIVE, regionId: cityId }, _count: { _all: true } }),
@@ -270,15 +277,13 @@ export async function cityAreas(cityId: string, chosen: readonly string[] = []):
   const count = new Map(counts.map((c) => [c.localityId, c._count._all]));
   const known = new Set(rows.map((r) => r.id));
   const own = (r: (typeof rows)[number]) => ({ slug: r.slug, name: r.name, aliases: r.aliases, count: count.get(r.id) ?? 0 });
-  const shown = (a: { slug: string; count: number }) => a.count > 0 || chosen.includes(a.slug);
   return rows
     .filter((r) => !r.parentId || !known.has(r.parentId))
     .map((r) => {
-      const children = rows.filter((c) => c.parentId === r.id).map(own).filter(shown);
+      const children = rows.filter((c) => c.parentId === r.id).map(own);
       const node = own(r);
       return { ...node, count: children.reduce((n, c) => n + c.count, node.count), children };
-    })
-    .filter((a) => shown(a) || a.children.length > 0);
+    });
 }
 
 // ---------------------------------------------------------------- home
@@ -294,20 +299,19 @@ export type HomeData = {
   pins: CardListing[];
 };
 
-export async function homeData(city: City): Promise<HomeData> {
-  const counts = await cityCounts(city.id);
-  const sections = await Promise.all(
-    counts.map(async (c) => {
-      const rows = await prisma.listing.findMany({ where: { AND: [LIVE, { regionId: city.id }, typeWhere({ type: c.slug })!] }, select: CARD, orderBy: ORDER.new, take: HOME_ROW });
-      return { ...c, cards: rows.map(cardOf) };
-    }),
-  );
-
-  const byArea = await prisma.listing.groupBy({ by: ["localityId"], where: { ...LIVE, regionId: city.id, localityId: { not: null } } });
+/** Everything the home page shows, read in one round of parallel queries: each trip to the database costs a network hop. */
+async function readHome(city: City): Promise<HomeData> {
+  const where = (type: CategorySlug) => ({ AND: [LIVE, { regionId: city.id }, typeWhere({ type })!] });
+  const [counts, rows, byArea, recent] = await Promise.all([
+    cityCounts(city.id),
+    Promise.all(CATEGORIES.map((c) => prisma.listing.findMany({ where: where(c.slug), select: CARD, orderBy: ORDER.new, take: HOME_ROW }))),
+    prisma.listing.groupBy({ by: ["localityId"], where: { ...LIVE, regionId: city.id, localityId: { not: null } } }),
+    // hero: four recent homes in different areas sit on the yellow houses
+    prisma.listing.findMany({ where: where("residential"), select: CARD, orderBy: ORDER.new, take: 24 }),
+  ]);
+  const sections = counts.map((c, i) => ({ ...c, cards: rows[i].map(cardOf) }));
   const locs = await prisma.locality.findMany({ where: { id: { in: byArea.map((a) => a.localityId!) } }, select: { slug: true, parent: { select: { slug: true } } } });
 
-  // hero: four recent homes in different areas sit on the yellow houses
-  const recent = await prisma.listing.findMany({ where: { AND: [LIVE, { regionId: city.id }, typeWhere({ type: "residential" })!] }, select: CARD, orderBy: ORDER.new, take: 24 });
   const seen = new Set<string>();
   const pins: CardListing[] = [];
   for (const r of recent) {
@@ -320,6 +324,11 @@ export async function homeData(city: City): Promise<HomeData> {
 
   return { city, total: counts.reduce((s, c) => s + c.count, 0), areas: new Set(locs.map((l) => (l.parent ?? l).slug)).size, sections, pins };
 }
+
+// the home page is the same for every visitor: keep it a minute instead of asking the database on every click
+const cachedHome = unstable_cache(readHome, ["buyer-home"], { revalidate: 60 });
+
+export const homeData = (city: City): Promise<HomeData> => cachedHome(city);
 
 // ---------------------------------------------------------------- saved
 
@@ -417,11 +426,7 @@ function detailOf(r: DetailRow, benchmark: Benchmark | null): PropertyDetail {
     images: r.images.map((img, i) => ({ url: img.url, alt: `${r.title} in ${locality.name}, photo ${i + 1}` })),
     videos: files("VIDEO"),
     documents: files("DOCUMENT"),
-    specs: [
-      ...card.facts,
-      ...(rooms && r.bedrooms ? [{ icon: "bed" as const, text: plural(r.bedrooms, "bed") }] : []),
-      ...(rooms && r.bathrooms ? [{ icon: "bath" as const, text: plural(r.bathrooms, "bath") }] : []),
-    ],
+    specs: card.facts,
     details: rows.flatMap(([label, v]) => (v === null || v === "" ? [] : [{ label, value: String(v) }])),
     features: [...new Set(r.amenities.map((a) => a.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
     benchmark,

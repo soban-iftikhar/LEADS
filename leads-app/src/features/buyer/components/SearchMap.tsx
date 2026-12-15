@@ -3,13 +3,11 @@
 import { LineUtil, latLngBounds, type Map as LeafletMap } from "leaflet";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { Circle, MapContainer, Marker, Polygon, Polyline, useMap } from "react-leaflet";
-import MarkerClusterGroup from "react-leaflet-cluster";
-import "react-leaflet-cluster/dist/assets/MarkerCluster.css";
+import { Circle, MapContainer, Polygon, Polyline, useMap } from "react-leaflet";
 import { Icon } from "@/components/ui/Icon";
 import { DEFAULT_RADIUS, MAX_POINTS, RADII, areaText, distanceMetres, parseArea, radiusText, searchHref, type Filters, type LatLng, type MapArea } from "../query";
 import type { CardListing } from "../types";
-import { PinCard, Tiles, clusterIcon, located, priceIcon, shape } from "./mapkit";
+import { ListingMarkers, Tiles, located, shape } from "./mapkit";
 import { PlaceSearch } from "./PlaceSearch";
 
 type Tool = "draw" | "circle" | null;
@@ -144,13 +142,7 @@ export function SearchMap({ city, filters, points }: { city: string; filters: Fi
           {!draft.length && area?.kind === "polygon" && <Polygon positions={area.points} pathOptions={shape} />}
           {tool === "circle" && radius > 0 && <Circle center={draft[0]!} radius={radius} pathOptions={shape} />}
           {tool === "draw" && draft.length > 1 && <Polyline positions={draft} pathOptions={{ ...shape, weight: 3, fill: false }} />}
-          <MarkerClusterGroup maxClusterRadius={50} showCoverageOnHover={false} iconCreateFunction={clusterIcon}>
-            {pins.map((p) => (
-              <Marker key={p.id} position={[p.lat, p.lng]} icon={priceIcon(p.priceShort)} title={p.title} alt={p.title}>
-                <PinCard c={p} />
-              </Marker>
-            ))}
-          </MarkerClusterGroup>
+          <ListingMarkers items={pins} />
         </MapContainer>
         {tool && map && <div className="b-drawlayer" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => setDraft([])} />}
       </div>

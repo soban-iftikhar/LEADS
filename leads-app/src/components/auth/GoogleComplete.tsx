@@ -1,5 +1,6 @@
 "use client";
 
+import { siteUrl } from "@/lib/sites";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
@@ -88,7 +89,7 @@ export function GoogleComplete({ email, name, initial }: { email: string; name: 
                 <Icon name="check" size={14} strokeWidth={3.2} />
               </span>
               <span>
-                I agree to the <span className="lnk">Terms</span> and <span className="lnk">Privacy policy</span>
+                I agree to the {<a href={siteUrl("buyer", "/terms")} target="_blank" rel="noopener noreferrer" className="lnk">Terms</a>} and {<a href={siteUrl("buyer", "/privacy")} target="_blank" rel="noopener noreferrer" className="lnk">Privacy policy</a>}
               </span>
             </label>
             {errs.terms && <FieldError id="g-terms-e">{errs.terms}</FieldError>}

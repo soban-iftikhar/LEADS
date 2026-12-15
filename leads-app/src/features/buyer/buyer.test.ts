@@ -30,6 +30,8 @@ describe("filters", () => {
   });
   it("drops what does not fit the type, and filters that are gone", () => {
     expect(toSearch(parseFilters({ type: "land", kind: "plot", beds: "3", papers: "registry" }))).toBe("type=land");
+    expect(toSearch(parseFilters({ type: "commercial", beds: "2", baths: "1" }))).toBe("type=commercial&baths=1");
+    expect(toSearch(parseFilters({ beds: "2" }))).toBe("");
     expect(toSearch(parseFilters({ type: "land", kind: "house" }))).toBe("type=land");
     expect(toSearch(parseFilters({ kind: "flat", beds: "2", size_min: "250", unit: "sqyd" }))).toBe("type=residential&kind=flat&size_min=250&unit=sqyd&beds=2");
   });
