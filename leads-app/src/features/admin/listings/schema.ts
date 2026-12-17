@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TYPE_SLUGS } from "@/lib/property-types";
 import { category, sizeUnit } from "@/server/modules/listings/schema";
 
 const count = (label: string) => z.union([z.literal("").transform(() => null), z.coerce.number({ error: `${label} must be a number` }).int().min(0).max(50, `${label}: at most 50`)]).default(null);
@@ -7,6 +8,7 @@ export const listingSchema = z.object({
   id: z.uuid().optional(),
   customerId: z.uuid("Pick a customer").optional(),
   category,
+  subType: z.union([z.enum(TYPE_SLUGS), z.literal("")], { error: "Pick a property type from the list" }).default(""),
   sizeValue: z.string().trim().regex(/^\d{1,7}(\.\d{1,2})?$/, "Enter the size as a number, like 10 or 7.5"),
   sizeUnit,
   localityId: z.uuid("Pick an area"),

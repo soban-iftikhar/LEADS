@@ -1,4 +1,5 @@
 import "server-only";
+import { fitsForm } from "@/lib/property-types";
 import { listsForOthers, type CustomerKind } from "@/types/api";
 import { slugify } from "@/lib/slug";
 import crypto from "node:crypto";
@@ -83,6 +84,7 @@ function toDetail(l: DetailRow, owner: Owner, rules: QualityRules): ListingDetai
   const checks = checksFor(l, owner, rules);
   return {
     ...toCard({ ...l, images: l.images.slice(0, 1) }, owner, rules),
+    subType: l.subType,
     description: l.description,
     bedrooms: l.bedrooms,
     bathrooms: l.bathrooms,
@@ -176,6 +178,7 @@ export async function updateListing(owner: Owner, id: string, patch: ListingPatc
 
   const data: Prisma.ListingUncheckedUpdateInput = {};
   if (patch.category) data.category = patch.category;
+  if (patch.subType !== undefined) data.subType = patch.subType || null;
   if (patch.sizeUnit) data.sizeUnit = patch.sizeUnit;
   if (patch.sizeValue !== undefined) data.sizeValue = patch.sizeValue ? new Prisma.Decimal(patch.sizeValue) : null;
   if (patch.bedrooms !== undefined) data.bedrooms = patch.bedrooms;
@@ -199,6 +202,12 @@ export async function updateListing(owner: Owner, id: string, patch: ListingPatc
 
   // keep the derived columns in step with what was typed
   const category = (data.category as string | undefined) ?? l.category;
+  // the property type must belong to the form type; one left over from an earlier type is cleared
+  const subType = data.subType !== undefined ? (data.subType as string | null) : l.subType;
+  if (subType && !fitsForm(subType, category)) {
+    if (patch.subType) throw badInput({ subType: "Pick a property type that fits House, Flat, Plot or Commercial as chosen." });
+    data.subType = null;
+  }
   const unit = (data.sizeUnit as SizeUnit | undefined) ?? (l.sizeUnit as SizeUnit);
   const size = data.sizeValue !== undefined ? (data.sizeValue as Prisma.Decimal | null) : l.sizeValue;
   data.sizeSqft = size ? new Prisma.Decimal(toSqft(Number(size), unit)) : null;
@@ -228,6 +237,8 @@ export async function submitListing(owner: Owner, id: string): Promise<{ status:
   if (!SUBMITTABLE.includes(l.status)) throw conflict("This listing can't be submitted right now.");
   const { checks } = detail.quality;
   if (checks.some((c) => !c.passed)) throw new AppError(422, "Some checks still fail.", { checks: JSON.stringify(checks) });
+  // buyers filter by property type (DR-57), so a listing goes to review with one
+  if (!l.subType || !fitsForm(l.subType, l.category)) throw badInput({ subType: "Pick the property type, e.g. Shop or Upper portion, before submitting." });
   await prisma.$transaction(async (tx) => {
     await tx.listing.update({
       where: { id: l.id },

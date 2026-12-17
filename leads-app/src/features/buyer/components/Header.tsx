@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { buyerLogout } from "@/lib/api";
 import { siteUrl } from "@/lib/sites";
-import { entryOf, nested } from "../catalog";
+import { entryOf } from "../catalog";
 import { phoneE164, whatsappHref } from "../format";
 import { searchHref } from "../query";
 import type { City, FooterData, NavData } from "../types";
@@ -91,13 +91,20 @@ export function Header({ nav, text }: { nav: NavData; text: MenuText }) {
   const { state, need } = useBuyer();
   const mobile = useRef<HTMLDetailsElement>(null);
   const slug = city?.slug ?? nav.cities[0]?.slug ?? "";
+  // the city comes from the city switch, so menus show property types only, counted in that city
+  type Counted = { count: number; byCity: { city: { id: string }; count: number }[] };
+  const inCity = (x: Counted) => (city ? (x.byCity.find((b) => b.city.id === city.id)?.count ?? 0) : x.count);
+  const catCount = (cat: { kinds: Counted[] }) => cat.kinds.reduce((n, k) => n + inCity(k), 0);
   const searching = onSearch(nav.cities, path);
   const activeType = searching ? params.get("type") : (entryOf(path.split("/")[2] ?? "")?.type ?? null);
   const onMap = searching && params.get("view") === "map";
 
-  // close the mobile menu after navigating
+  // close the mobile menu after navigating, and the desktop menu too: the clicked link keeps focus,
+  // which would hold its hover menu open on the new page
   useEffect(() => {
     if (mobile.current) mobile.current.open = false;
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused.closest(".b-nav")) focused.blur();
   }, [path, params]);
 
   return (
@@ -115,40 +122,19 @@ export function Header({ nav, text }: { nav: NavData; text: MenuText }) {
                 {cat.label}
                 <Icon name="chevd" size={12} strokeWidth={2.8} className="caret" />
               </Link>
-              <div className="b-menu" role="menu" aria-label={`${cat.label} types`}>
+              <div className={`b-menu${cat.types.length > 8 ? " cols" : ""}`} role="menu" aria-label={`${cat.label} types`}>
                 <div className="b-mi">
                   <Link href={searchHref(slug, { type: cat.slug })} className="all" role="menuitem">
                     All {cat.label.toLowerCase()}
-                    <span className="n">{cat.count}</span>
+                    <span className="n">{catCount(cat)}</span>
                   </Link>
                 </div>
-                {!nested(cat).length &&
-                  cat.kinds[0]?.byCity.map(({ city: c, count }) => (
-                    <div key={c.id} className="b-mi">
-                      <Link href={searchHref(c.slug, { type: cat.slug })} role="menuitem">
-                        In {c.name}
-                        <span className="n">{count}</span>
-                      </Link>
-                    </div>
-                  ))}
-                {nested(cat).map((k) => (
-                  <div key={k.slug} className="b-mi">
-                    <Link href={searchHref(slug, { type: cat.slug, kind: k.slug })} role="menuitem" aria-haspopup="true">
-                      {k.plural}
-                      <span className="n">
-                        {k.count}
-                        <Icon name="next" size={12} strokeWidth={2.6} />
-                      </span>
+                {cat.types.map((t) => (
+                  <div key={t.slug} className="b-mi">
+                    <Link href={searchHref(slug, { type: cat.slug, sub: t.slug })} role="menuitem">
+                      {t.plural}
+                      <span className="n">{inCity(t)}</span>
                     </Link>
-                    <div className="b-sub" role="menu" aria-label={`${k.plural} by city`}>
-                      <span className="cap">{k.plural} in</span>
-                      {k.byCity.map(({ city: c, count }) => (
-                        <Link key={c.id} href={searchHref(c.slug, { type: cat.slug, kind: k.slug })} role="menuitem">
-                          {c.name}
-                          <span className="n">{count}</span>
-                        </Link>
-                      ))}
-                    </div>
                   </div>
                 ))}
               </div>
@@ -203,12 +189,12 @@ export function Header({ nav, text }: { nav: NavData; text: MenuText }) {
                   <div className="links">
                     <Link href={searchHref(slug, { type: cat.slug })}>
                       All {cat.label.toLowerCase()}
-                      <span className="n">{cat.count}</span>
+                      <span className="n">{catCount(cat)}</span>
                     </Link>
-                    {nested(cat).map((k) => (
-                      <Link key={k.slug} href={searchHref(slug, { type: cat.slug, kind: k.slug })}>
-                        {k.plural}
-                        <span className="n">{k.count}</span>
+                    {cat.types.map((t) => (
+                      <Link key={t.slug} href={searchHref(slug, { type: cat.slug, sub: t.slug })}>
+                        {t.plural}
+                        <span className="n">{inCity(t)}</span>
                       </Link>
                     ))}
                   </div>

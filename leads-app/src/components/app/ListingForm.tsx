@@ -1,5 +1,6 @@
 "use client";
 
+import { fitsForm, typesForForm } from "@/lib/property-types";
 import Link from "next/link";
 import { byLabel } from "@/lib/options";
 import { useRouter } from "next/navigation";
@@ -45,6 +46,7 @@ const DOC_KINDS: { value: DocumentKind; label: string }[] = [
 
 type Form = {
   category: ListingCategory;
+  subType: string;
   sizeValue: string;
   sizeUnit: SizeUnit;
   bedrooms: string;
@@ -60,6 +62,7 @@ type Form = {
 function fromListing(l: ListingDetail | null, defaultRegionId: string): Form {
   return {
     category: l?.category ?? "HOUSE",
+    subType: l?.subType ?? "",
     sizeValue: l?.sizeValue ?? "",
     sizeUnit: l?.sizeUnit ?? "MARLA",
     bedrooms: l?.bedrooms != null ? String(l.bedrooms) : "",
@@ -435,8 +438,10 @@ export function ListingForm({ listing, regions, defaultRegionId, now, agency }: 
               value={f.category}
               onChange={(v) => {
                 const c = v as ListingCategory;
-                setF((x) => ({ ...x, category: c }));
-                queue({ category: c, ...(c === "PLOT" ? { bedrooms: null, bathrooms: null } : {}) });
+                // the property type belongs to the form type: start the new one on its base type, if it has one
+                const sub = fitsForm(f.subType, c) ? f.subType : (typesForForm(c).find((t) => t.base)?.slug ?? "");
+                setF((x) => ({ ...x, category: c, subType: sub }));
+                queue({ category: c, subType: sub, ...(c === "PLOT" ? { bedrooms: null, bathrooms: null } : {}) });
               }}
               items={[
                 { value: "HOUSE", label: "House" },
@@ -445,6 +450,22 @@ export function ListingForm({ listing, regions, defaultRegionId, now, agency }: 
                 { value: "COMMERCIAL", label: "Commercial" },
               ]}
             />
+          </div>
+          <div>
+            <label className="lbl" htmlFor={`${fid}-sub`}>
+              Property type
+            </label>
+            <div className="inp selwrap">
+              <select id={`${fid}-sub`} value={f.subType} onChange={(e) => set("subType", e.target.value, { subType: e.target.value })}>
+                <option value="">Choose…</option>
+                {typesForForm(f.category).map((t) => (
+                  <option key={t.slug} value={t.slug}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="hint">Buyers filter by this, e.g. Shops or Upper portions.</div>
           </div>
           <div className="fgrid g4">
             <div>

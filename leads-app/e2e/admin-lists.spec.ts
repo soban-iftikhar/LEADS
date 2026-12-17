@@ -55,6 +55,10 @@ test.describe("admin lists: properties", () => {
     await page.getByRole("searchbox", { name: "Search Areas" }).fill(name);
     await expect(page.locator("tbody tr")).toHaveCount(1);
     await archiveAndUndo(page);
+    // archive it for good: a test area left active shows up on the buyer site's area lists
+    await page.locator("tbody tr").first().getByRole("button", { name: "Archive" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Archive" }).click();
+    await expect(page.getByRole("status").getByText("Archived")).toBeVisible();
   });
 });
 

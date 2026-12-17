@@ -1,19 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Icon } from "@/components/ui/Icon";
-import { Kpis, SeeAll, TrustBand } from "@/features/buyer/components/Blocks";
+import { SeeAll, TrustBand } from "@/features/buyer/components/Blocks";
 import { BlogSection } from "@/features/buyer/components/Blog";
 import { ContactSection } from "@/features/buyer/components/ContactSection";
-import { HeroScene } from "@/features/buyer/components/HeroScene";
+import { HeroStage } from "@/features/buyer/components/HeroStage";
+import { ScrollProgress } from "@/features/buyer/components/ScrollProgress";
 import { ListingCard } from "@/features/buyer/components/ListingCard";
 import { Rail } from "@/features/buyer/components/Rail";
 import { Reveal } from "@/features/buyer/components/Reveal";
-import { nested } from "@/features/buyer/catalog";
 import { searchHref } from "@/features/buyer/query";
 import { fill } from "@/lib/site-content/fields";
 import { latestPosts } from "@/server/modules/buyer/blog";
-import { buyerCities, homeData } from "@/server/modules/buyer/catalog";
+import { buyerCities, cityAreas, homeData } from "@/server/modules/buyer/catalog";
 import { siteContent } from "@/server/modules/site/content";
 
 type Props = { searchParams: Promise<{ city?: string }> };
@@ -39,7 +38,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 export default async function BuyerHome({ searchParams }: Props) {
   const city = await cityFrom(searchParams);
   if (!city) notFound();
-  const [home, posts, c] = await Promise.all([homeData(city), latestPosts(4), siteContent("home")]);
+  const [home, posts, c, areaTree] = await Promise.all([homeData(city), latestPosts(4), siteContent("home"), cityAreas(city.id)]);
   const facts = { city: city.name, count: home.total, properties: home.total, areas: home.areas, cities: (await buyerCities()).length };
   const heading = {
     residential: { title: c.headings.residentialTitle, sub: c.headings.residentialSub },
@@ -49,36 +48,25 @@ export default async function BuyerHome({ searchParams }: Props) {
 
   return (
     <div className="b-pane">
+      <ScrollProgress />
       <div className="b-wrap">
-        <section className="b-hero">
-          <div className="copy">
-            <span className="b-eyebrow">
-              <i />
-              {fill(c.hero.eyebrow, facts)}
-            </span>
-            <h1>
-              {fill(c.hero.title, facts)} <span className="b-hl">{fill(c.hero.highlight, facts)}</span>
-            </h1>
-            <p className="b-lead">{fill(c.hero.text, facts)}</p>
-            <div className="b-row" style={{ gap: 12 }}>
-              <Link href={searchHref(city.slug)} className="b-btn y lg">
-                {c.hero.primary}
-                <Icon name="arrow" size={16} strokeWidth={2.4} />
-              </Link>
-              <Link href={searchHref(city.slug, { view: "map" })} className="b-btn lg" style={{ background: "transparent" }}>
-                <Icon name="map" size={17} strokeWidth={2.2} />
-                {c.hero.secondary}
-              </Link>
-            </div>
-            <div style={{ marginTop: 8 }}>
-              <Kpis items={c.stats.items.map((k) => ({ value: fill(k.value, facts), label: k.label }))} />
-            </div>
-          </div>
-          <HeroScene pins={home.pins} cityName={city.name} />
-        </section>
+        <HeroStage
+          key={city.slug}
+          city={city}
+          listings={home.pins}
+          areas={areaTree.map((a) => ({ slug: a.slug, name: a.name }))}
+          eyebrow={fill(c.hero.eyebrow, facts)}
+          title={fill(c.hero.title, facts)}
+          highlight={fill(c.hero.highlight, facts)}
+          text={fill(c.hero.text, facts)}
+          primary={c.hero.primary}
+          secondary={c.hero.secondary}
+          stats={c.stats.items.map((k) => ({ value: fill(k.value, facts), label: k.label }))}
+          mapHref={searchHref(city.slug, { view: "map" })}
+        />
 
-        {home.sections.map((sec) => (
-          <Reveal key={sec.slug}>
+        {home.sections.map((sec, n) => (
+          <Reveal key={sec.slug} className={n % 2 ? "from-r" : "from-l"} perch={sec.slug}>
             <section className="b-sec" aria-labelledby={`sec-${sec.slug}`}>
               <Rail
                 label={heading[sec.slug].title}
@@ -90,12 +78,14 @@ export default async function BuyerHome({ searchParams }: Props) {
                 }
                 actions={sec.count > 0 && <SeeAll href={searchHref(city.slug, { type: sec.slug })}>{fill(c.headings.seeAll, { ...facts, count: sec.count })}</SeeAll>}
                 below={
-                  nested(sec).length > 0 && <nav className="b-chips scroll" aria-label={`${sec.label} types`}>
-                    {nested(sec).map((k) => (
-                      <Link key={k.slug} href={searchHref(city.slug, { type: sec.slug, kind: k.slug })} className="b-chip">
-                        {k.plural} <span className="n">{k.count}</span>
-                      </Link>
-                    ))}
+                  sec.types.some((t) => t.count > 0) && <nav className="b-chips scroll" aria-label={`${sec.label} types`}>
+                    {sec.types
+                      .filter((t) => t.count > 0)
+                      .map((t) => (
+                        <Link key={t.slug} href={searchHref(city.slug, { type: sec.slug, sub: t.slug })} className="b-chip">
+                          {t.plural} <span className="n">{t.count}</span>
+                        </Link>
+                      ))}
                   </nav>
                 }
               >
@@ -116,16 +106,20 @@ export default async function BuyerHome({ searchParams }: Props) {
         ))}
       </div>
 
-      {c.reasons.show && <TrustBand items={c.reasons.items} />}
+      {c.reasons.show && (
+        <Reveal perch="reasons">
+          <TrustBand items={c.reasons.items} />
+        </Reveal>
+      )}
 
       <div className="b-wrap">
         {c.blog.show && posts.length > 0 && (
-          <Reveal>
+          <Reveal perch="blog">
             <BlogSection posts={posts} text={c.blog} />
           </Reveal>
         )}
         {c.cta.show && (
-          <Reveal>
+          <Reveal perch="contact">
             <ContactSection />
           </Reveal>
         )}

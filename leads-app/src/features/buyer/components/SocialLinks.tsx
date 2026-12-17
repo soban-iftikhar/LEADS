@@ -7,7 +7,7 @@ const ICON: Record<string, IconName> = { Facebook: "facebook", Instagram: "insta
 /** The company's own pages, as icons: top bar and footer. */
 export function SocialLinks({ items, size }: { items: FooterData["social"]; size: number }) {
   return items.map((s) => (
-    <a key={s.name} href={s.href} target="_blank" rel="noopener noreferrer" aria-label={`LEADS on ${s.name}`}>
+    <a key={s.name} href={s.href} target="_blank" rel="noopener noreferrer" aria-label={`LEADS on ${s.name}`} data-net={s.name.toLowerCase()}>
       <Icon name={ICON[s.name] ?? "globe"} size={size} />
     </a>
   ));

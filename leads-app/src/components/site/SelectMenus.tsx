@@ -159,12 +159,23 @@ export function SelectMenus() {
     };
   }, [open, close, choose, setMenu]);
 
-  // keep the active option in view and tell screen readers which one it is
+  // keep the active option in view and tell screen readers which one it is. Only the list scrolls
+  // (scrollIntoView would also scroll the page, which closes the menu), and only when the keyboard
+  // moved: scrolling under a hovering mouse hovers the next option and the list jitters.
   const list = useRef<HTMLUListElement>(null);
+  const byMouse = useRef(false);
   useEffect(() => {
     if (!menu) return;
     menu.el.setAttribute("aria-activedescendant", `${LIST_ID}-${menu.active}`);
-    list.current?.querySelector<HTMLElement>(`[data-i="${menu.active}"]`)?.scrollIntoView({ block: "nearest" });
+    if (byMouse.current) {
+      byMouse.current = false;
+      return;
+    }
+    const box = list.current;
+    const li = box?.querySelector<HTMLElement>(`[data-i="${menu.active}"]`);
+    if (!box || !li) return;
+    if (li.offsetTop < box.scrollTop) box.scrollTop = li.offsetTop - 6;
+    else if (li.offsetTop + li.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = li.offsetTop + li.offsetHeight - box.clientHeight + 6;
   }, [menu]);
 
   if (!menu) return null;
@@ -188,7 +199,11 @@ export function SelectMenus() {
           aria-disabled={item.disabled || undefined}
           data-active={i === menu.active || undefined}
           onMouseDown={(e) => e.preventDefault()}
-          onMouseEnter={() => !item.disabled && setMenu({ ...menu, active: i })}
+          onMouseEnter={() => {
+            if (item.disabled || i === menu.active) return;
+            byMouse.current = true;
+            setMenu({ ...menu, active: i });
+          }}
           onClick={() => choose(i)}
         >
           <span className="dd-l">{item.label}</span>

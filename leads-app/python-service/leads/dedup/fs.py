@@ -33,6 +33,10 @@ SMOOTH = 1.0
 # training treats them as such. We therefore fix this one weight from domain knowledge instead
 # of letting the data decide. (Not a hard veto, because an ad can contain a typo.)
 CONTRADICTION_BITS = -25.0
+# Constraints from how real listings behave (documented in the module docstring of match.py):
+ORDINAL = ("price", "size", "geo", "text")  # weights must not decrease as agreement improves
+SAME_PHONE_MAX_BITS = 4.0   # one agent lists dozens of different properties: same number is weak evidence
+FAR_SIZE_BITS = -9.0        # sizes more than 10% apart: a property does not change size
 MAX_PRIOR = 0.30   # in a real feed well under a third of candidate pairs are duplicates; above this EM has collapsed
 PLAUSIBLE_PRIOR = 0.15
 FLOOR = 1e-4
@@ -60,10 +64,19 @@ class FSModel:
     iterations: int = 0
 
     def weights(self, f: str) -> np.ndarray:
+        """log2(m/u) per level, then domain constraints (see CONSTRAINTS) that data alone cannot teach."""
         w = np.log2(self.m[f] / self.u[f])
-        if f == "ident":  # domain constraint, see CONTRADICTION_BITS
+        if f == "ident":
             w = w.copy()
             w[0] = min(w[0], CONTRADICTION_BITS)
+        if f in ORDINAL:  # a closer match can never count for less than a looser one
+            w = np.maximum.accumulate(w)
+        if f == "phone":
+            w = w.copy()
+            w[1] = min(w[1], SAME_PHONE_MAX_BITS)
+        if f == "size":
+            w = w.copy()
+            w[0] = min(w[0], FAR_SIZE_BITS)
         return w
 
     def llr(self, levels: np.ndarray, skip: frozenset[str] = frozenset()) -> np.ndarray:

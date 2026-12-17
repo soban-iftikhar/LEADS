@@ -2,6 +2,7 @@
 // The filters are the fields of the listing form (type, area, price, size, beds, baths), nothing else.
 // Parsing is forgiving: an unknown or malformed value is dropped, never an error page.
 import { z } from "zod";
+import { propertyType, TYPE_SLUGS } from "@/lib/property-types";
 import { CATEGORY_SLUGS, KIND_SLUGS, kindBySlug, nested, type CategorySlug } from "./catalog";
 
 export const SORTS = ["new", "price-asc", "price-desc", "ppm-asc", "size-desc"] as const;
@@ -40,6 +41,8 @@ const AREA_SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
 export const filterSchema = z.object({
   type: oneOf(CATEGORY_SLUGS),
   kind: oneOf(KIND_SLUGS),
+  /** Property type (DR-57): shop, office, upper portion… */
+  sub: oneOf(TYPE_SLUGS),
   area: z
     .string()
     .optional()
@@ -84,6 +87,13 @@ export function parseFilters(raw: Raw): Filters {
   if (k && f.type && k.category.slug !== f.type) f.kind = undefined;
   else if (k && !f.type) f.type = k.category.slug as CategorySlug;
   if (k && !nested(k.category).length) f.kind = undefined; // the group says it already
+  // a property type is the most precise: it sets the group and replaces the form type
+  const t = propertyType(f.sub);
+  if (t && f.type && t.group !== f.type) f.sub = undefined;
+  else if (t) {
+    f.type = t.group;
+    f.kind = undefined;
+  }
   if (!hasBeds(f)) f.beds = undefined;
   if (!hasBaths(f)) f.baths = undefined;
   return f;
@@ -102,6 +112,7 @@ export function toSearch(f: Partial<Filters>): string {
   };
   set("type", f.type);
   set("kind", f.kind);
+  set("sub", f.sub);
   set("area", f.area);
   set("min", f.min);
   set("max", f.max);

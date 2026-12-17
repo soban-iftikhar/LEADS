@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
-import { alpha, kindBySlug, nested, soldBySqft } from "../catalog";
+import { propertyType } from "@/lib/property-types";
+import { alpha, kindBySlug, soldBySqft } from "../catalog";
 import { priceLong } from "../format";
 import { SORT_LABELS, SORTS, UNITS, activeCount, hasBaths, hasBeds, searchHref, type Filters, type Sort } from "../query";
 import type { AreaNode, CategoryCount, City } from "../types";
@@ -240,7 +241,7 @@ function FilterFields({ city, cities, filters, areas, counts, title }: Props & {
     });
 
   const group = counts.find((c) => c.slug === f.type);
-  const type = kindBySlug(f.kind)?.kind.slug ?? group?.slug;
+  const type = propertyType(f.sub)?.form === "FLAT" ? "flat" : (kindBySlug(f.kind)?.kind.slug ?? group?.slug);
   const unit = f.unit ?? (type && soldBySqft(type) ? "sqft" : "marla");
   const total = counts.reduce((s, c) => s + c.count, 0);
 
@@ -277,23 +278,23 @@ function FilterFields({ city, cities, filters, areas, counts, title }: Props & {
 
       <Section title="Property type">
         <div className="b-pills wrap" role="group" aria-label="Property type">
-          <button type="button" aria-pressed={!f.type} onClick={() => set({ type: undefined, kind: undefined, beds: undefined, baths: undefined })}>
+          <button type="button" aria-pressed={!f.type} onClick={() => set({ type: undefined, kind: undefined, sub: undefined, beds: undefined, baths: undefined })}>
             All <span className="n">{total}</span>
           </button>
           {counts.map((c) => (
-            <button key={c.slug} type="button" aria-pressed={f.type === c.slug} onClick={() => set({ type: c.slug, kind: undefined, beds: undefined, baths: undefined, unit: undefined, size_min: undefined, size_max: undefined })}>
+            <button key={c.slug} type="button" aria-pressed={f.type === c.slug} onClick={() => set({ type: c.slug, kind: undefined, sub: undefined, beds: undefined, baths: undefined, unit: undefined, size_min: undefined, size_max: undefined })}>
               {c.label} <span className="n">{c.count}</span>
             </button>
           ))}
         </div>
-        {group && nested(group).length > 0 && (
-          <div className="b-pills sub" role="group" aria-label={`${group.label} types`}>
-            <button type="button" aria-pressed={!f.kind} onClick={() => set({ kind: undefined })}>
+        {group && group.types.length > 0 && (
+          <div className="b-pills sub wrap" role="group" aria-label={`${group.label} types`}>
+            <button type="button" aria-pressed={!f.kind && !f.sub} onClick={() => set({ kind: undefined, sub: undefined })}>
               All {group.label.toLowerCase()}
             </button>
-            {nested(group).map((k) => (
-              <button key={k.slug} type="button" aria-pressed={f.kind === k.slug} onClick={() => set({ kind: f.kind === k.slug ? undefined : k.slug })}>
-                {k.label} <span className="n">{k.count}</span>
+            {group.types.map((t) => (
+              <button key={t.slug} type="button" aria-pressed={f.sub === t.slug} onClick={() => set({ kind: undefined, sub: f.sub === t.slug ? undefined : t.slug })}>
+                {t.label} <span className="n">{t.count}</span>
               </button>
             ))}
           </div>

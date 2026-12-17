@@ -14,3 +14,83 @@
 .bot .gx-conv-in button.on{background:var(--m);border-color:var(--m);color:var(--on-m)}
 .bot .gx-conv-out{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:9px;font:600 13.5px var(--font-mono),monospace}
 .bot .gx-conv small{display:block;margin-top:8px;font-size:11.5px;color:var(--ink-3);line-height:1.35}
+/* Ghar the ghost (GharSvg), on every site: the roof cap wobbles, and he glows softly at night. */
+.ghar .hat{transform-box:fill-box;transform-origin:50% 100%;animation:gh-hat 3.4s ease-in-out infinite}
+@keyframes gh-hat{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(5deg)}}
+:root[data-theme="dark"] .ghar{filter:drop-shadow(0 0 10px rgba(185,200,255,.38))}
+@media (prefers-reduced-motion:reduce){.ghar .hat{animation:none}}
+
+/* ------------------------------------------------------------------ Ghar perched on page sections (GharPerch)
+   He leans on the space above a section heading, left, right, left down the page, on all three sites.
+   Marked sections carry data-perch; elsewhere GharPerch marks the parent of each main heading with
+   data-perch="auto" and sets --gp-desk to where that heading starts. */
+[data-perch] { position: relative; --gp-desk: 0px; --gp-in: 4px; }
+.mkt.gp-root { position: absolute; bottom: calc(100% - var(--gp-desk)); z-index: 6; min-height: 0; background: none; overflow: visible; line-height: 1.4; pointer-events: none; }
+.gp-root.l { left: var(--gp-in); }
+.gp-root.r { right: var(--gp-in); }
+.gp-in { position: relative; display: flex; align-items: flex-start; gap: 10px; pointer-events: auto; }
+.gp-root.r .gp-in { flex-direction: row-reverse; }
+.gp-ghost { position: relative; display: block; flex: none; width: 120px; height: 85px; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.gp-ghost:focus-visible { outline: 2.5px solid var(--m); outline-offset: 2px; border-radius: 18px; }
+
+/* easy to spot: a soft shadow lifts him off white pages, a yellow ring pulses behind him as he arrives
+   and while he waves, and his right paw lifts off the ledge to wave hello (f-wave) */
+.mkt.gp-root .gp-ghost svg { position: relative; filter: drop-shadow(0 6px 12px rgba(23, 21, 15, 0.22)); }
+.gp-ghost::before { content: ""; position: absolute; left: 50%; top: 42%; width: 96px; height: 96px; translate: -50% -50%; border-radius: 50%; background: color-mix(in srgb, var(--m) 38%, transparent); opacity: 0; pointer-events: none; }
+.gp-root.up .gp-ghost::before { animation: gp-halo 1.4s ease-out 0.45s 2; }
+.gp-root .f-wave .gp-ghost::before { animation: gp-halo 1.4s ease-out; }
+@keyframes gp-halo { 0% { opacity: 0.95; scale: 0.45; } 100% { opacity: 0; scale: 1.45; } }
+.mkt.gp-root .f-wave .gp-pr { animation: gp-wave 1.6s ease-in-out; }
+@keyframes gp-wave {
+  0%, 100% { transform: none; }
+  16% { transform: translate(10px, -26px) scale(1.12) rotate(-8deg); }
+  30%, 58% { transform: translate(10px, -26px) scale(1.12) rotate(-30deg); }
+  44%, 72% { transform: translate(10px, -26px) scale(1.12) rotate(12deg); }
+  86% { transform: translate(10px, -26px) scale(1.12) rotate(0); }
+}
+
+/* rise from behind the ledge, duck back down when leaving */
+.mkt.gp-root .gp-rise { transform: translateY(86px); transition: transform 280ms cubic-bezier(0.5, 0, 0.75, 0); }
+.mkt.gp-root.up .gp-rise { transform: none; transition: transform 640ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.mkt.gp-root .gp-paws { transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); transition: transform 140ms ease-in; }
+.mkt.gp-root.up .gp-paws { transform: none; transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1) 280ms; }
+.mkt.gp-root .gp-desk { fill: var(--line-2); opacity: 0; transition: opacity 200ms; }
+.mkt.gp-root.up .gp-desk { opacity: 0.85; }
+/* on the desk he breathes instead of floating */
+.mkt.gp-root .ghar .fl { transform-box: fill-box; transform-origin: 50% 100%; animation: gp-breathe 3.4s ease-in-out infinite; }
+@keyframes gp-breathe { 50% { transform: scale(1.025, 0.985); } }
+
+/* hover: happy eyes, a little hat tip */
+.mkt.gp-root .gp-ghost:hover .eo { opacity: 0; }
+.mkt.gp-root .gp-ghost:hover .eh { opacity: 1; }
+.mkt.gp-root .gp-ghost:hover .hat { animation: gp-hat 1.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+/* fidgets, one at a time, every few seconds */
+.mkt.gp-root .f-look .look { animation: gp-look 1.5s ease-in-out; }
+@keyframes gp-look { 20%, 40% { transform: translateX(-4px); } 60%, 80% { transform: translateX(4px); } }
+.mkt.gp-root .f-tilt .fl { animation: gp-tilt 1.5s ease-in-out; }
+@keyframes gp-tilt { 30%, 65% { transform: rotate(-6deg); } }
+.mkt.gp-root .gp-pl, .mkt.gp-root .gp-pr { transform-box: fill-box; transform-origin: 50% 100%; }
+.mkt.gp-root .f-tap .gp-pr { animation: gp-tap 240ms ease-in-out 6 alternate; }
+.mkt.gp-root .f-tap .gp-pl { animation: gp-tap 240ms ease-in-out 120ms 6 alternate; }
+@keyframes gp-tap { to { transform: translateY(-3px); } }
+.mkt.gp-root .f-hat .hat { animation: gp-hat 1.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes gp-hat { 40% { transform: translateY(-7px) rotate(-14deg); } }
+.mkt.gp-root .f-blink .eye { animation: gp-blink2 900ms; }
+@keyframes gp-blink2 { 0%, 30%, 60%, 100% { transform: scaleY(1); } 15%, 45% { transform: scaleY(0.1); } }
+.mkt.gp-root .f-puff .smk { animation: mkt-smoke 1.4s ease-out 1; }
+.mkt.gp-root .f-puff .smk:nth-child(2) { animation-delay: 0.3s; }
+.mkt.gp-root .f-puff .smk:nth-child(3) { animation-delay: 0.6s; }
+
+.gp-say { max-width: 250px; margin-top: 8px; padding: 10px 14px; border-radius: 16px 16px 16px 5px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 600; box-shadow: var(--shadow-2); transform-origin: 0 100%; animation: gp-say 460ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.gp-root.r .gp-say { border-radius: 16px 16px 5px 16px; transform-origin: 100% 100%; }
+@keyframes gp-say { from { opacity: 0; transform: scale(0.4) translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* × sends him back to the corner; shown on hover or keyboard focus */
+.gp-x { position: absolute; top: -2px; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1.5px solid var(--line-2); background: var(--surface); color: var(--ink); display: grid; place-items: center; cursor: pointer; opacity: 0; transform: scale(0.6); transition: opacity 160ms, transform 200ms; }
+.gp-root.l .gp-x { left: 98px; }
+.gp-root.r .gp-x { right: 98px; }
+.gp-in:hover .gp-x, .gp-x:focus-visible { opacity: 1; transform: none; }
+.gp-x:focus-visible { outline: 2px solid var(--m); outline-offset: 2px; }
+
+@media (max-width: 899px), (prefers-reduced-motion: reduce) { .gp-root { display: none; } }

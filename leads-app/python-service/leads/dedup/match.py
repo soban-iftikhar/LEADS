@@ -15,9 +15,10 @@ from leads.dedup.compare import FIELDS, TfIdf, compare
 from leads.dedup.fs import PLAUSIBLE_PRIOR, FSModel
 from leads.dedup.model import Ad, identifiers
 
-# Thresholds are posterior log2-odds (0 = 50/50, +6 = 98.5%, +10 = 99.9%). Chosen on a separate
-# synthetic draw in evaluate.py for pair precision >= 0.95; retune once real pairs are labelled.
-HI = 6.0    # merge automatically
+# Thresholds are posterior log2-odds (0 = 50/50, +4 = 94%, +6 = 98.5%, +10 = 99.9%). Chosen from the
+# threshold sweep in evaluate.py (best F1 with group precision >= 85% on a separate synthetic draw;
+# merges are reversible and every member keeps its own page). Retune once real pairs are labelled.
+HI = 4.0    # merge automatically
 LO = 0.0    # below this a pair counts as evidence AGAINST merging two groups; between LO and HI -> review
 
 
@@ -31,6 +32,12 @@ class Scored:
     blocking: dict[str, int] = field(default_factory=dict)
     seconds: dict[str, float] = field(default_factory=dict)
     used_default: bool = False
+
+    @property
+    def row(self) -> dict[tuple[int, int], int]:
+        if "_row" not in self.__dict__:
+            self.__dict__["_row"] = {p: r for r, p in enumerate(self.pairs)}
+        return self.__dict__["_row"]
 
     @property
     def prob(self) -> np.ndarray:

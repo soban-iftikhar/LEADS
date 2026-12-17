@@ -299,6 +299,8 @@
 .mkt .bot>*{pointer-events:auto}
 .mkt .bot-btn{position:relative;width:92px;height:92px;border:0;padding:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;animation:mkt-botIn 900ms cubic-bezier(.34,1.56,.64,1) 1s both;transition:transform 400ms cubic-bezier(.34,1.56,.64,1)}
 .mkt .bot-btn:hover{transform:rotate(-6deg) scale(1.06)}
+.mkt .bot.away .bot-btn{animation:mkt-botOut 320ms cubic-bezier(.5,0,.75,0) forwards;visibility:hidden;transition:visibility 0s 320ms}
+@keyframes mkt-botOut{to{opacity:0;transform:translateY(90px) scale(.6)}}
 .mkt .bot-btn:active{transform:scale(.92)}
 .mkt .bot-btn:focus-visible{outline:2.5px solid var(--m);outline-offset:2px;border-radius:24px}
 @keyframes mkt-botIn{from{opacity:0;transform:translateY(120px) rotate(20deg)}to{opacity:1;transform:none}}
@@ -355,7 +357,8 @@
 .mfoot .brand p{margin:0;font-size:14px;color:var(--ink-3);max-width:300px}
 .mfoot .social{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
 .mfoot .social a{width:40px;height:40px;border-radius:12px;border:1.5px solid var(--line-2);background:var(--surface);display:inline-flex;align-items:center;justify-content:center;color:var(--ink);transition:border-color .15s,background-color .15s}
-.mfoot .social a:hover{border-color:#17150f;background:var(--m);color:#17150f}
+.mfoot .social a{color:var(--sc,var(--ink))}
+.mfoot .social a:hover{border-color:transparent;background:var(--sc-bg,var(--sc,var(--m)));color:var(--sc-on,#fff)}
 .mfoot .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:28px 32px}
 .mfoot .col{display:flex;flex-direction:column;gap:4px;min-width:0}
 .mfoot .col b{font-size:14px;font-weight:700;margin-bottom:6px;color:var(--ink)}

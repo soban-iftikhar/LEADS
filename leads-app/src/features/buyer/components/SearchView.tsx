@@ -7,6 +7,7 @@ import { ListingCard } from "@/features/buyer/components/ListingCard";
 import { SearchMapLazy } from "@/features/buyer/components/SearchMapLazy";
 import { FilterButton, FilterSidebar, SortSelect } from "@/features/buyer/components/SearchControls";
 import { categoryBySlug, entryPath, kindBySlug } from "@/features/buyer/catalog";
+import { propertyType } from "@/lib/property-types";
 import { priceShort } from "@/features/buyer/format";
 import { UNITS, parseArea, radiusText, searchHref, type Filters } from "@/features/buyer/query";
 import type { City } from "@/features/buyer/types";
@@ -15,6 +16,8 @@ import { siteContent } from "@/server/modules/site/content";
 import { buyerCities, cityAreas, cityCounts, searchListings } from "@/server/modules/buyer/catalog";
 
 function what(f: Filters): string {
+  const t = propertyType(f.sub);
+  if (t) return t.plural;
   const k = kindBySlug(f.kind);
   if (k) return k.kind.plural;
   const c = categoryBySlug(f.type);
