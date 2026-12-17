@@ -6,7 +6,7 @@ import { Circle, MapContainer, Marker, Popup, useMap } from "react-leaflet";
 import type { IconName } from "@/components/ui/icons";
 import { distanceText } from "../query";
 import type { NearbyPlace } from "../types";
-import { ListingMarkers, Tiles, homeIcon, placeIcon, shape, type Located } from "./mapkit";
+import { FitPopups, ListingMarkers, Tiles, homeIcon, placeIcon, shape, type Located } from "./mapkit";
 
 export type PlaceLayer = { key: string; label: string; icon: IconName; color: string; places: NearbyPlace[] };
 
@@ -40,6 +40,7 @@ export function LocationMap({ lat, lng, exact, layers, homes, focus }: { lat: nu
     <div className="b-lmap">
       <MapContainer center={[lat, lng]} zoom={exact ? 15 : 14} scrollWheelZoom={false} className="b-lf">
         <Tiles />
+        <FitPopups />
         <Focus home={[lat, lng]} places={focus} />
         {!exact && <Circle center={[lat, lng]} radius={AREA_METRES} pathOptions={shape} />}
         <ListingMarkers items={homes} />

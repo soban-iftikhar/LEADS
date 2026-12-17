@@ -3,9 +3,13 @@
 import "leaflet/dist/leaflet.css";
 import {
   divIcon,
+  point,
   popup,
   type DivIcon,
   type LatLng,
+  type Point,
+  type Popup as LeafletPopup,
+  type PopupEvent,
   type LeafletMouseEvent,
   type Marker as LeafletMarker,
 } from "leaflet";
@@ -200,6 +204,52 @@ export function ListingMarkers({ items }: { items: Located[] }) {
       ))}
     </MarkerClusterGroup>
   );
+}
+
+/** Room kept between a card and the map's edge, in pixels. */
+const EDGE = 10;
+/** How far below its point a card starts when it opens downwards (clears a pin or a group badge). */
+const BELOW = 26;
+
+/**
+ * Keeps every card that opens on the map inside it: above its point when there is room, below
+ * when there is not, and moved sideways at the left and right edges. Put once in a map.
+ */
+export function FitPopups() {
+  const map = useMap();
+  useEffect(() => {
+    const base = new WeakMap<LeafletPopup, Point>();
+    const fit = (e: PopupEvent) => {
+      const p = e.popup;
+      const el = p.getElement();
+      const at = p.getLatLng();
+      if (!el || !at) return;
+      // start from where the card would normally open (above its point), then measure it
+      const start = base.get(p) ?? point(p.options.offset ?? [0, 7]);
+      base.set(p, start);
+      p.options.offset = start;
+      p.update();
+      const box = map.getContainer().getBoundingClientRect();
+      const card = el.getBoundingClientRect();
+      const pt = map.latLngToContainerPoint(at);
+      const top = card.top - box.top;
+      const left = card.left - box.left;
+      // not enough room above but enough below: open under the point instead
+      const down = top < EDGE && pt.y + BELOW + card.height + EDGE <= box.height;
+      const dy = down ? pt.y + BELOW - top : 0;
+      const dx = Math.max(0, EDGE - left) - Math.max(0, left + card.width - (box.width - EDGE));
+      el.classList.toggle("b-pop-below", down);
+      el.classList.toggle("b-pop-shifted", dx !== 0);
+      if (!dx && !dy) return;
+      p.options.offset = point(start.x + dx, start.y + dy);
+      p.update();
+    };
+    map.on("popupopen", fit);
+    return () => {
+      map.off("popupopen", fit);
+    };
+  }, [map]);
+  return null;
 }
 
 export function Tiles() {
