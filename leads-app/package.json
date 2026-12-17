@@ -17,6 +17,7 @@
     "db:seed:dev": "tsx --conditions=react-server scripts/dev-seed.ts",
     "db:seed:buyer": "tsx --conditions=react-server prisma/seed/buyer.ts",
     "db:seed:portal": "tsx --conditions=react-server prisma/seed/portal-demo.ts",
+    "db:seed:duplicates": "tsx --conditions=react-server prisma/seed/duplicates-demo.ts",
     "db:seed:blog": "tsx --conditions=react-server prisma/seed/blog.ts",
     "db:seed:admin": "tsx --conditions=react-server prisma/seed/admin.ts && npm run --silent admin:super",
     "admin:create": "tsx --conditions=react-server scripts/admin-create.ts",

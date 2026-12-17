@@ -31,7 +31,7 @@ export function DuplicateDecision({ id }: { id: string }) {
 
   const off = online ? undefined : "You're offline. Changes are paused until you're back.";
   return (
-    <div className="decide dup-decide">
+    <div className="dup-decide">
       <Button variant="primary" onClick={() => decide("SAME")} loading={pending} disabled={!online} title={off}>Same property</Button>
       <Button variant="secondary" onClick={() => decide("DIFFERENT")} loading={pending} disabled={!online} title={off}>Different properties</Button>
     </div>

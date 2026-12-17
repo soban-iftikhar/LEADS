@@ -18,10 +18,10 @@ export default async function DuplicatesPage({ searchParams }: { searchParams: S
   const pair = id ? await getDuplicate(id) : null;
   return (
     <>
-      <PageHeader title="Duplicates" sub={`${stats.open} pairs to check · ${stats.clusters} groups merged automatically · ${stats.same + stats.different} decided by people`} />
-      <section className="card inbox">
+      <PageHeader title="Duplicates" sub={`The same property posted on more than one portal. ${stats.open} to check · ${stats.clusters} merged automatically · ${stats.same + stats.different} decided`} />
+      <section className="card dq">
         <DuplicateList items={items} selected={id} />
-        {pair ? <DuplicateView pair={pair} /> : <div className="conv-empty">Nothing to check right now. New pairs appear after the next crawl.</div>}
+        {pair ? <DuplicateView pair={pair} /> : <div className="dq-none">Nothing to check right now. New pairs appear after the next crawl.</div>}
       </section>
     </>
   );
