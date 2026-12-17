@@ -47,7 +47,7 @@ export const SIZE: Record<Unit, Scale> = {
 };
 
 /** Where both handles start: around the middle, so either can be dragged either way. */
-export const START = { lo: 0.3, hi: 0.7 } as const;
+export const START: { lo: number; hi: number } = { lo: 0.3, hi: 0.7 };
 /** Handles never get closer than this. */
 export const GAP = 0.04;
 
