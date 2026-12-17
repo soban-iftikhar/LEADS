@@ -90,17 +90,10 @@ export function FilterButton(props: Props) {
   );
 }
 
-function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="b-fsec">
-      {aside ? (
-        <div className="hd">
-          <h3>{title}</h3>
-          {aside}
-        </div>
-      ) : (
-        <h3>{title}</h3>
-      )}
+      <h3>{title}</h3>
       {children}
     </section>
   );
@@ -325,23 +318,19 @@ function FilterFields({ city, cities, filters, areas, counts, title }: Props & {
         </div>
       </Section>
 
-      <Section
-        title="Size"
-        aside={
-          // the unit the listing form uses for this type is chosen until the buyer picks another
-          <label className="b-sel unit">
-            <span className="b-sr">Size unit</span>
-            <select value={unit} onChange={(e) => set({ unit: e.target.value as keyof typeof UNITS, size_min: undefined, size_max: undefined })}>
-              {entriesAZ(UNITS).map(([k, l]) => (
-                <option key={k} value={k}>
-                  {l}
-                </option>
-              ))}
-            </select>
-            <Icon name="chevd" size={14} strokeWidth={2.4} />
-          </label>
-        }
-      >
+      <Section title="Size">
+        {/* the unit the listing form uses for this type is chosen until the buyer picks another */}
+        <label className="b-sel wide">
+          <span className="b-sr">Size unit</span>
+          <select value={unit} onChange={(e) => set({ unit: e.target.value as keyof typeof UNITS, size_min: undefined, size_max: undefined })}>
+            {entriesAZ(UNITS).map(([k, l]) => (
+              <option key={k} value={k}>
+                Size in {l.toLowerCase()}
+              </option>
+            ))}
+          </select>
+          <Icon name="chevd" size={14} strokeWidth={2.4} />
+        </label>
         <div className="b-two">
           {pick("Smallest size", f.size_min, "size_min", "No min", SIZES[unit], size)}
           {pick("Largest size", f.size_max, "size_max", "No max", SIZES[unit], size)}

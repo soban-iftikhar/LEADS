@@ -385,9 +385,6 @@
 .b-fsec { display: flex; flex-direction: column; gap: 12px; padding: 22px 0; border-bottom: 1px solid var(--b-line); }
 .b-fsec:last-child { border-bottom: 0; }
 .b-fsec > h3 { font-size: 14px; font-weight: 600; }
-.b-fsec > .hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.b-fsec > .hd h3 { font-size: 14px; font-weight: 600; }
-.b-sel.unit select { height: 34px; padding: 0 30px 0 12px; font-size: 13px; font-weight: 600; border-width: 1px; }
 .b-pills { display: flex; gap: 6px; }
 .b-pills.wrap { flex-wrap: wrap; }
 .b-pills button { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid var(--b-line2); border-radius: var(--b-r-pill); background: var(--b-bg); font: inherit; font-size: 13.5px; font-weight: 500; color: var(--b-ink2); cursor: pointer; white-space: nowrap; transition: border-color 0.15s, background-color 0.15s, color 0.15s; }
@@ -944,3 +941,9 @@ a.b-ccard:hover { border-color: var(--b-ink); }
 .b-mmini > span { box-shadow: 0 0 0 1px var(--b-edge), 0 4px 12px rgba(20, 20, 19, 0.22); }
 .b-dlg.wide { width: min(720px, 100%); }
 .b-dlg .b-formcard { border: 0; padding: 0; box-shadow: none; border-radius: 0; }
+
+/* a card opened below its point (FitPopups): the pointer moves to the top; a card moved sideways drops it */
+[data-site="buyer"] .b-pop-below .leaflet-popup-tip-container { top: -20px; transform: rotate(180deg); }
+[data-site="buyer"] .b-pop-shifted .leaflet-popup-tip-container { display: none; }
+/* leaflet sets marker images to width: auto; the mini card's photo keeps its fixed crop */
+[data-site="buyer"] .leaflet-container .b-mmini img { width: 54px; height: 44px; object-fit: cover; }

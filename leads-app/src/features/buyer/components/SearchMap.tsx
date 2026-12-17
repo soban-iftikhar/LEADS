@@ -7,7 +7,7 @@ import { Circle, MapContainer, Polygon, Polyline, useMap } from "react-leaflet";
 import { Icon } from "@/components/ui/Icon";
 import { DEFAULT_RADIUS, MAX_POINTS, RADII, areaText, distanceMetres, parseArea, radiusText, searchHref, type Filters, type LatLng, type MapArea } from "../query";
 import type { CardListing } from "../types";
-import { ListingMarkers, Tiles, located, shape } from "./mapkit";
+import { FitPopups, ListingMarkers, Tiles, located, shape } from "./mapkit";
 import { PlaceSearch } from "./PlaceSearch";
 
 type Tool = "draw" | "circle" | null;
@@ -137,6 +137,7 @@ export function SearchMap({ city, filters, points }: { city: string; filters: Fi
       <div className="b-smap">
         <MapContainer ref={setMap} center={START} zoom={11} scrollWheelZoom={false} className="b-lf">
           <Tiles />
+          <FitPopups />
           <Frame points={at} within={filters.within} />
           {!draft.length && area?.kind === "circle" && <Circle center={area.center} radius={area.metres} pathOptions={shape} />}
           {!draft.length && area?.kind === "polygon" && <Polygon positions={area.points} pathOptions={shape} />}
