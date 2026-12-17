@@ -96,3 +96,13 @@ body {
 .mkt .card,.mkt .tray,.mkt .toast,.mkt .chat,
 .auth-ui .fcard,.auth-ui .facts,.auth-ui .chat,
 .dd{border-color:var(--edge)}
+
+/* Social links in each network's official colour (buyer top bar and footer, seller footer). The icon
+   wears the colour at rest; on hover it fills. X and TikTok are black, so they turn white on dark. */
+[data-net="facebook"] { --sc: #1877f2; }
+[data-net="instagram"] { --sc: #e4405f; --sc-bg: radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%); }
+[data-net="linkedin"] { --sc: #0a66c2; }
+[data-net="youtube"] { --sc: #ff0000; }
+[data-net="whatsapp"] { --sc: #25d366; }
+[data-net="x"], [data-net="tiktok"] { --sc: #000000; --sc-top: #ffffff; }
+[data-theme="dark"] [data-net="x"], [data-theme="dark"] [data-net="tiktok"] { --sc: #ffffff; --sc-on: #000000; }

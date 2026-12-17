@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { CHAT_LIMITS, type ChatTurn } from "@/lib/chatbot";
 import { answerFor, DOORS, GREETINGS, QUICK_CHIPS, splitFollowUps, type GharArea } from "./ghar-faq";
+import { GharPerch } from "./GharPerch";
+import { GharSvg } from "./GharSvg";
 
 type Msg = { from: "bot" | "me"; text: string; href?: string; linkLabel?: string; follow?: string[]; tool?: "marla" };
 
@@ -61,67 +63,6 @@ function MarlaCard() {
   );
 }
 
-/** The house-shaped robot. `lookRef` gets the eye group so the pointer can steer it. */
-function GharSvg({ lookRef, className }: { lookRef?: Ref<SVGGElement>; className?: string }) {
-  return (
-    <svg className={`ghar ${className ?? ""}`} viewBox="0 0 120 124" aria-hidden="true">
-      <ellipse className="shd" cx="60" cy="118" rx="30" ry="4.5" style={{ fill: "var(--hard)" }} />
-      <g className="fl">
-        <g style={{ fill: "var(--line-2)" }}>
-          <circle className="smk" cx="33" cy="12" r="4" />
-          <circle className="smk" cx="33" cy="12" r="4" />
-          <circle className="smk" cx="33" cy="12" r="4" />
-        </g>
-        {/* chimney */}
-        <rect x="27" y="17" width="12" height="22" rx="2.5" style={{ fill: "var(--bot-body)", stroke: "var(--bot-line)", strokeWidth: 4 }} />
-        <rect x="24" y="14" width="18" height="6" rx="2" style={{ fill: "var(--bot-line)" }} />
-        {/* weathervane: a map pin */}
-        <g className="pin">
-          <path d="M86 34V22" style={{ stroke: "var(--bot-line)", strokeWidth: 4, strokeLinecap: "round" }} />
-          <circle className="ping" cx="86" cy="12" r="7" style={{ fill: "none", stroke: "var(--m)", strokeWidth: 3 }} />
-          <path className="pin-h" d="M86 23c-5-6-8-9-8-13a8 8 0 0 1 16 0c0 4-3 7-8 13z" style={{ fill: "var(--m)", stroke: "var(--bot-line)", strokeWidth: 3.4, strokeLinejoin: "round" }} />
-          <circle cx="86" cy="10" r="2.6" style={{ fill: "var(--bot-line)" }} />
-        </g>
-        {/* roof with tile rows */}
-        <path d="M6 56 60 14l54 42z" style={{ fill: "var(--m)", stroke: "var(--bot-line)", strokeWidth: 5, strokeLinejoin: "round" }} />
-        <path d="M22 46h76M33 37h54M45 28h30" style={{ fill: "none", stroke: "var(--bot-line)", strokeWidth: 2.4, strokeLinecap: "round", opacity: 0.22 }} />
-        <path d="M30 42 55 23" style={{ stroke: "white", strokeWidth: 3.5, strokeLinecap: "round", opacity: 0.5 }} />
-        {/* walls, side shutters */}
-        <rect x="20" y="48" width="80" height="60" rx="18" style={{ fill: "var(--bot-body)", stroke: "var(--bot-line)", strokeWidth: 5 }} />
-        <rect className="cup" x="9" y="60" width="11" height="32" rx="5.5" style={{ fill: "var(--bot-line)" }} />
-        <rect className="cup" x="100" y="60" width="11" height="32" rx="5.5" style={{ fill: "var(--bot-line)" }} />
-        {/* night glass, lit windows are the eyes */}
-        <rect x="28" y="57" width="64" height="34" rx="12" style={{ fill: "var(--bot-eye)", stroke: "var(--bot-line)", strokeWidth: 3 }} />
-        <path d="M34 63q4-3 10-3" style={{ fill: "none", stroke: "white", strokeWidth: 2.6, strokeLinecap: "round", opacity: 0.35 }} />
-        <g className="look" ref={lookRef}>
-          <g className="eo">
-            <circle cx="46" cy="74" r="12" style={{ fill: "var(--m)", opacity: 0.16 }} />
-            <circle cx="74" cy="74" r="12" style={{ fill: "var(--m)", opacity: 0.16 }} />
-            <rect className="eye" x="41" y="66" width="10" height="15" rx="4.5" style={{ fill: "var(--m)" }} />
-            <rect className="eye" x="69" y="66" width="10" height="15" rx="4.5" style={{ fill: "var(--m)" }} />
-            <path d="M46 66v15M41 73.5h10M74 66v15M69 73.5h10" style={{ stroke: "var(--bot-eye)", strokeWidth: 1.3, opacity: 0.55 }} />
-          </g>
-          <g className="eh" style={{ fill: "none", stroke: "var(--m)", strokeWidth: 3.4, strokeLinecap: "round" }}>
-            <path d="M40 76q6-8 12 0M68 76q6-8 12 0" />
-          </g>
-        </g>
-        <g className="ec" style={{ fill: "none", stroke: "var(--m)", strokeWidth: 3.4, strokeLinecap: "round" }}>
-          <path d="M40 74q6 4 12 0M68 74q6 4 12 0" />
-        </g>
-        <path className="m-smile" d="M54 85q6 3.5 12 0" style={{ fill: "none", stroke: "var(--m)", strokeWidth: 2.6, strokeLinecap: "round" }} />
-        <ellipse className="m-o" cx="60" cy="85" rx="3.2" ry="3" style={{ fill: "var(--m)" }} />
-        {/* front door */}
-        <path d="M52 108v-9a8 8 0 0 1 16 0v9z" style={{ fill: "var(--m)", stroke: "var(--bot-line)", strokeWidth: 3.2, strokeLinejoin: "round" }} />
-        <circle cx="64" cy="102.5" r="1.4" style={{ fill: "var(--bot-line)" }} />
-        <g className="zz" style={{ font: "800 14px var(--font-sans)", fill: "var(--ink)" }}>
-          <text x="100" y="40">z</text>
-          <text x="107" y="30">z</text>
-        </g>
-      </g>
-    </svg>
-  );
-}
-
 type Props = {
   area: GharArea;
   cities?: string[];
@@ -166,6 +107,8 @@ export function Ghar({ area, cities, answer, tagline = "LEADS helper · replies 
   const [shy, setShy] = useState(false);
   const [bubble, setBubble] = useState("");
   const [dotSeen, setDotSeen] = useState(false);
+  /** The buyer home has him perched on a section (GharPerch), so the corner button steps aside. */
+  const [away, setAway] = useState(false);
 
   const looks = useRef<(SVGGElement | null)[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -293,15 +236,35 @@ export function Ghar({ area, cities, answer, tagline = "LEADS helper · replies 
     if (b) b.scrollTop = b.scrollHeight;
   }, [msgs.length, typing]);
 
-  const toggle = () => {
-    const next = !open;
-    if (sayTimer.current) clearTimeout(sayTimer.current);
-    setBubble("");
-    setOpen(next);
-    setDotSeen(true);
-    setMood("");
-    if (next) later(() => inputRef.current?.focus(), 80);
-  };
+  const setChat = useCallback(
+    (next: boolean) => {
+      if (sayTimer.current) clearTimeout(sayTimer.current);
+      setBubble("");
+      setOpen(next);
+      setDotSeen(true);
+      setMood("");
+      if (next) later(() => inputRef.current?.focus(), 80);
+    },
+    [later],
+  );
+  const toggle = () => setChat(!open);
+
+  // The perched Ghar opens this same chat, and hides while it is open.
+  useEffect(() => {
+    const onOpen = () => {
+      if (!openRef.current) setChat(true);
+    };
+    const onPerch = (e: Event) => setAway(Boolean((e as CustomEvent<boolean>).detail));
+    window.addEventListener("ghar-open", onOpen);
+    window.addEventListener("ghar-perch", onPerch);
+    return () => {
+      window.removeEventListener("ghar-open", onOpen);
+      window.removeEventListener("ghar-perch", onPerch);
+    };
+  }, [setChat]);
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("ghar-chat", { detail: open }));
+  }, [open]);
 
   const ask = (text: string) => {
     const q = text.trim();
@@ -353,7 +316,7 @@ export function Ghar({ area, cities, answer, tagline = "LEADS helper · replies 
   const unread = !dotSeen && !open ? "unread" : "";
 
   return (
-    <div className="bot">
+    <div className={away && !open ? "bot away" : "bot"}>
       {open && (
         <div className="chat" role="dialog" aria-label="Chat with Ghar">
           <div className="chat-h">
@@ -418,7 +381,7 @@ export function Ghar({ area, cities, answer, tagline = "LEADS helper · replies 
           </form>
         </div>
       )}
-      {bubble && !open && (
+      {bubble && !open && !away && (
         <div className="bot-say" role="status">
           {bubble}
         </div>
@@ -434,6 +397,7 @@ export function Ghar({ area, cities, answer, tagline = "LEADS helper · replies 
           <GharSvg lookRef={(el) => { looks.current[0] = el; }} />
         </span>
       </button>
+      <GharPerch area={area} />
     </div>
   );
 }

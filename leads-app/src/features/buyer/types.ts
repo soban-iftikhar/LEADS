@@ -32,12 +32,15 @@ export type CardListing = {
 };
 
 export type KindCount = { slug: string; label: string; plural: string; count: number };
-export type CategoryCount = { slug: CategorySlug; label: string; title: string; sub: string; count: number; kinds: KindCount[] };
+/** A property type (DR-57) with its live listings. */
+export type TypeCount = KindCount;
+export type CategoryCount = { slug: CategorySlug; label: string; title: string; sub: string; count: number; kinds: KindCount[]; types: TypeCount[] };
 
-/** Header menus: per group, per type, per city. */
+type ByCity = { byCity: { city: City; count: number }[] };
+/** Header menus: per group, per property type, counted per city (the city switch picks one). */
 export type NavData = {
   cities: City[];
-  categories: (Omit<CategoryCount, "kinds"> & { kinds: (KindCount & { byCity: { city: City; count: number }[] })[] })[];
+  categories: (Omit<CategoryCount, "kinds" | "types"> & { kinds: (KindCount & ByCity)[]; types: (TypeCount & ByCity)[] })[];
 };
 
 export type FooterData = {

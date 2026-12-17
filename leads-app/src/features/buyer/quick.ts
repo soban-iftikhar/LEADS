@@ -17,8 +17,9 @@ const sized = (n: number, unit: "marla" | "kanal"): Partial<Filters> => ({ size_
 
 export function quickColumns(city: { slug: string; name: string }, areas: QuickArea[]): QuickColumn[] {
   const at = (label: string, f: Partial<Filters>): QuickLink => ({ label, href: searchHref(city.slug, f) });
-  const house = { type: "residential", kind: "house" } as const;
-  const flat = { type: "residential", kind: "flat" } as const;
+  // property types (DR-57), the same nesting as the header menus: group, then type
+  const house = { type: "residential", sub: "house" } as const;
+  const flat = { type: "residential", sub: "flat" } as const;
   const shop = { type: "commercial" } as const;
   const plot = { type: "land" } as const;
   const top = (n: number, from = 0) => areas.slice(from, from + n);
@@ -37,16 +38,20 @@ export function quickColumns(city: { slug: string; name: string }, areas: QuickA
   ];
   const commercial = [
     at(`Commercial property in ${city.name}`, shop),
+    at(`Shops for sale in ${city.name}`, { ...shop, sub: "shop" }),
+    at(`Offices for sale in ${city.name}`, { ...shop, sub: "office" }),
     at("Under 1 crore", { ...shop, max: CRORE }),
     at("1 to 5 crore", { ...shop, min: CRORE, max: 5 * CRORE }),
     at("Above 5 crore", { ...shop, min: 5 * CRORE }),
     at("Up to 500 sq ft", { ...shop, size_max: 500, unit: "sqft" }),
     at("500 to 1,000 sq ft", { ...shop, size_min: 500, size_max: 1000, unit: "sqft" }),
     at("Above 1,000 sq ft", { ...shop, size_min: 1000, unit: "sqft" }),
-    ...top(3).map((a) => at(`Commercial in ${a.name}`, { ...shop, area: [a.slug] })),
+    ...top(1).map((a) => at(`Commercial in ${a.name}`, { ...shop, area: [a.slug] })),
   ];
   const plots = [
     at(`Plots for sale in ${city.name}`, plot),
+    at("Residential plots", { ...plot, sub: "residential-plot" }),
+    at("Commercial plots", { ...plot, sub: "commercial-plot" }),
     at("5 Marla plots", { ...plot, ...sized(5, "marla") }),
     at("7 Marla plots", { ...plot, ...sized(7, "marla") }),
     at("10 Marla plots", { ...plot, ...sized(10, "marla") }),
@@ -54,7 +59,6 @@ export function quickColumns(city: { slug: string; name: string }, areas: QuickA
     at("2 Kanal plots", { ...plot, ...sized(2, "kanal") }),
     at("Plots under 50 lac", { ...plot, max: 50 * LAC }),
     at("Plots under 1 crore", { ...plot, max: CRORE }),
-    ...top(2).map((a) => at(`Plots in ${a.name}`, { ...plot, area: [a.slug] })),
   ];
   // the areas not already named in the columns above, so no link repeats
   const places = [...top(QUICK_ROWS, 3), ...top(3)].slice(0, QUICK_ROWS).map((a) => at(`Property in ${a.name}`, { area: [a.slug] }));

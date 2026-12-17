@@ -32,10 +32,13 @@ export function PostCard({ post }: { post: BlogCard }) {
   );
 }
 
-/** Home page articles: the newest large, the next three beside it. */
+/**
+ * Home page articles: the two newest side by side, each text first (category, title, the opening lines,
+ * "See more") with its picture underneath, so both pictures line up along the bottom.
+ */
 export function BlogSection({ posts, text }: { posts: BlogCard[]; text: { title: string; text: string; all: string } }) {
-  const [first, ...rest] = posts;
-  if (!first) return null;
+  const shown = posts.slice(0, 2);
+  if (!shown.length) return null;
   return (
     <section className="b-sec" aria-labelledby="blog-title">
       <div className="b-sh">
@@ -45,28 +48,20 @@ export function BlogSection({ posts, text }: { posts: BlogCard[]; text: { title:
         </div>
         <SeeAll href="/blog">{text.all}</SeeAll>
       </div>
-      <div className={`b-blog${rest.length ? "" : " one"}`}>
-        <Link href={first.href} className="b-post lead">
-          <Cover post={first} sizes="(max-width: 1000px) 100vw, 900px" />
-          <span className="b-tag s sq">{first.category}</span>
-          <h3>{first.title}</h3>
-          <p>{first.excerpt}</p>
-          <small>{meta(first)}</small>
-        </Link>
-        {rest.length > 0 && (
-          <div className="list">
-            {rest.map((p) => (
-              <Link key={p.slug} href={p.href} className="b-post row">
-                <Cover post={p} sizes="200px" />
-                <span className="tx">
-                  <span className="cat">{p.category}</span>
-                  <h3>{p.title}</h3>
-                  <small>{meta(p)}</small>
-                </span>
-              </Link>
-            ))}
-          </div>
-        )}
+      <div className={`b-blog feat${shown.length > 1 ? "" : " one"}`}>
+        {shown.map((p) => (
+          <Link key={p.slug} href={p.href} className="b-post feat">
+            <span className="b-tag s sq">{p.category}</span>
+            <h3>{p.title}</h3>
+            <p>{p.excerpt}</p>
+            <span className="more">
+              See more
+              <Icon name="arrow" size={15} strokeWidth={2.4} />
+            </span>
+            <small>{meta(p)}</small>
+            <Cover post={p} sizes="(max-width: 860px) 100vw, 800px" />
+          </Link>
+        ))}
       </div>
     </section>
   );

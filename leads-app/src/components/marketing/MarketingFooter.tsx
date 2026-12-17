@@ -75,7 +75,7 @@ export async function MarketingFooter() {
             {links.length > 0 && (
               <nav className="social" aria-label="LEADS on social media">
                 {links.map((s) => (
-                  <a key={s.name} href={s.href} target="_blank" rel="noopener noreferrer" aria-label={`LEADS on ${s.name}`}>
+                  <a key={s.name} href={s.href} target="_blank" rel="noopener noreferrer" aria-label={`LEADS on ${s.name}`} data-net={s.name.toLowerCase()}>
                     <Icon name={SOCIAL[s.name] ?? "globe"} size={18} />
                   </a>
                 ))}
