@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import type { Faq } from "../faq";
+import { SupportLink } from "./SupportDialog";
 
 /** FAQs with a topic switch. Every answer stays in the page, so search engines and Ctrl+F find them. */
 export function FaqSection({ items, text }: { items: Faq[]; text: { title: string; more: string; button: string } }) {
@@ -21,9 +21,7 @@ export function FaqSection({ items, text }: { items: Faq[]; text: { title: strin
         </div>
         <p className="b-muted">
           {text.more}{" "}
-          <Link href="/contact" className="b-lnk">
-            {text.button}
-          </Link>
+          <SupportLink className="b-lnk">{text.button}</SupportLink>
         </p>
       </div>
       <div className="b-faq">

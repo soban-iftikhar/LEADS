@@ -345,3 +345,24 @@
 .mkt .armed .rv{opacity:1;transform:none;transition:none}
 .mkt .scene *,.mkt .tg *,.mkt .zoomer{transition:none!important}
 }
+
+/* Seller site footer (components/marketing/MarketingFooter.tsx): the buyer site's footer layout, in these colours. */
+.mfoot{margin-top:24px;border-top:1px solid var(--line);background:var(--surface-2)}
+.mfoot .wrap{max-width:1360px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
+.mfoot .main{display:grid;grid-template-columns:minmax(220px,1.2fr) minmax(0,3.8fr);gap:32px 56px;padding:48px 0 40px}
+.mfoot .brand{display:flex;flex-direction:column;gap:12px}
+.mfoot .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:21px;letter-spacing:-.05em}
+.mfoot .brand p{margin:0;font-size:14px;color:var(--ink-3);max-width:300px}
+.mfoot .social{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.mfoot .social a{width:40px;height:40px;border-radius:12px;border:1.5px solid var(--line-2);background:var(--surface);display:inline-flex;align-items:center;justify-content:center;color:var(--ink);transition:border-color .15s,background-color .15s}
+.mfoot .social a:hover{border-color:#17150f;background:var(--m);color:#17150f}
+.mfoot .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:28px 32px}
+.mfoot .col{display:flex;flex-direction:column;gap:4px;min-width:0}
+.mfoot .col b{font-size:14px;font-weight:700;margin-bottom:6px;color:var(--ink)}
+.mfoot .col a{font-size:13.5px;color:var(--ink-2,var(--ink-3));padding:3px 0;text-decoration:none;transition:color .15s}
+.mfoot .col a:hover,.mfoot .bottom a:hover{color:var(--ink);text-decoration:underline;text-decoration-color:var(--m);text-decoration-thickness:2px;text-underline-offset:4px}
+.mfoot .bottom{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px 0 28px;border-top:1px solid var(--line);font-size:13px;color:var(--ink-3)}
+.mfoot .bottom nav{display:flex;gap:8px 18px;flex-wrap:wrap}
+.mfoot .bottom a{color:inherit;text-decoration:none}
+@media (max-width:1180px){.mfoot .main{grid-template-columns:1fr}}
+@media (max-width:860px){.mfoot .cols{grid-template-columns:repeat(2,minmax(0,1fr))}}

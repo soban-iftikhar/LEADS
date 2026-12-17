@@ -9,5 +9,7 @@ export const GET = route({
   audience: "buyer",
   query: nearbyQuerySchema,
   limits: [{ key: "buyer-nearby", limit: 60, windowSeconds: 600 }],
+  // the same for every visitor; the CDN answers repeat questions without reaching the server
+  sharedCacheSeconds: 86_400,
   handler: async ({ query }) => ok(await nearbyPlaces(query.listing, query)),
 });

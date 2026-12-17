@@ -95,34 +95,52 @@ export function ContactProvider({ listing, live, days, slots, children }: { list
   );
 }
 
-/** Contact card buttons: WhatsApp and the number, then a visit and email. */
-export function ContactButtons() {
-  const { live, revealed, busy, requested, contact, bookVisit } = useContact();
+/** The seller's row on the property card: who they are, then WhatsApp and call as icon buttons. */
+export function SellerRow({ initials, label, name }: { initials: string; label: string; name: string }) {
+  const { live, revealed, busy, contact } = useContact();
+  return (
+    <div className="b-seller">
+      <span className="av" aria-hidden="true">
+        {initials}
+      </span>
+      <span className="who">
+        <small>{label}</small>
+        <b>{name}</b>
+        {revealed && <a href={`tel:${phoneE164(revealed.phone)}`}>{revealed.phoneLocal}</a>}
+      </span>
+      {live && (
+        <span className="ways">
+          <button type="button" className="b-ib" onClick={() => contact("whatsapp")} disabled={busy !== null} aria-label={`WhatsApp ${name}`} title="WhatsApp">
+            <Icon name="whatsapp" size={19} strokeWidth={2.2} />
+          </button>
+          {revealed ? (
+            <a className="b-ib" href={`tel:${phoneE164(revealed.phone)}`} aria-label={`Call ${name} on ${revealed.phoneLocal}`} title="Call">
+              <Icon name="phone" size={18} strokeWidth={2.2} />
+            </a>
+          ) : (
+            <button type="button" className="b-ib" onClick={() => contact("number")} disabled={busy !== null} aria-label={`Show ${name}'s number`} title="Show number">
+              <Icon name="phone" size={18} strokeWidth={2.2} />
+            </button>
+          )}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Under the seller's row: email, then a visit. Same white buttons as the rest of the card. */
+export function ContactActions() {
+  const { live, busy, requested, contact, bookVisit } = useContact();
   if (!live) return <p className="b-muted">This property is not on sale right now, so the seller can&apos;t be contacted.</p>;
   return (
     <div className="b-cbtns">
-      <button type="button" className="b-btn y lg" onClick={() => contact("whatsapp")} disabled={busy !== null}>
-        <Icon name="whatsapp" size={19} strokeWidth={2.2} />
-        {busy === "whatsapp" ? "Opening…" : "WhatsApp"}
+      <button type="button" className="b-btn o2 lg full" onClick={() => contact("email")} disabled={busy !== null}>
+        <Icon name="mail" size={18} strokeWidth={2.2} />
+        {busy === "email" ? "Opening…" : "Email the seller"}
       </button>
-      {revealed ? (
-        <a className="b-btn k lg" href={`tel:${phoneE164(revealed.phone)}`}>
-          <Icon name="phone" size={18} strokeWidth={2.2} />
-          {revealed.phoneLocal}
-        </a>
-      ) : (
-        <button type="button" className="b-btn k lg" onClick={() => contact("number")} disabled={busy !== null}>
-          <Icon name="phone" size={18} strokeWidth={2.2} />
-          {busy === "number" ? "Loading…" : "Show number"}
-        </button>
-      )}
       <button type="button" className="b-btn o2 lg full" onClick={bookVisit} disabled={requested}>
         <Icon name={requested ? "check" : "cal"} size={18} strokeWidth={2.2} />
         {requested ? "Visit requested" : "Schedule a visit"}
-      </button>
-      <button type="button" className="b-btn q sm full" onClick={() => contact("email")} disabled={busy !== null}>
-        <Icon name="mail" size={16} strokeWidth={2.2} />
-        Email the seller
       </button>
     </div>
   );

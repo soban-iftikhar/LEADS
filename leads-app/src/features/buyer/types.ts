@@ -41,7 +41,8 @@ export type NavData = {
 };
 
 export type FooterData = {
-  cities: { city: City; categories: CategoryCount[]; areas: { name: string; slug: string; count: number }[] }[];
+  /** `areas`: top-level areas with live listings. `popular`: every top-level area, busiest first, for the quick searches. */
+  cities: { city: City; categories: CategoryCount[]; areas: { name: string; slug: string; count: number }[]; popular: { name: string; slug: string }[] }[];
   social: { name: string; href: string }[];
   contact: { phone: string; whatsapp: string; email: string; office: string; hours: string };
 };

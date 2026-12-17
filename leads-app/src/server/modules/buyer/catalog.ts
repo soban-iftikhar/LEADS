@@ -154,12 +154,13 @@ export const navData = cache(async (): Promise<NavData> => {
 const SOCIAL_ORDER = ["Facebook", "Instagram", "LinkedIn", "TikTok", "X", "YouTube"];
 
 export const footerData = cache(async (): Promise<FooterData> => {
-  const [cities, counts, social, contact, areaRows] = await Promise.all([
+  const [cities, counts, social, contact, areaRows, allAreas] = await Promise.all([
     buyerCities(),
     liveCounts(),
     setting("site.social"),
     officeDetails(),
     prisma.listing.groupBy({ by: ["localityId"], where: { ...LIVE, localityId: { not: null } }, _count: { _all: true } }),
+    prisma.locality.findMany({ where: { active: true, archivedAt: null }, select: { id: true, regionId: true, name: true, slug: true, parentId: true } }),
   ]);
   const ids = areaRows.map((a) => a.localityId!).filter(Boolean);
   const locs = await prisma.locality.findMany({ where: { id: { in: ids } }, select: { id: true, regionId: true, name: true, slug: true, parent: { select: { name: true, slug: true } } } });
@@ -176,11 +177,24 @@ export const footerData = cache(async (): Promise<FooterData> => {
     m.set(top.slug, cur);
     areas.set(l.regionId, m);
   }
+  // every top-level area of a city for the quick searches: most listings first, then the largest
+  // (most sub-areas), then A to Z, so a city with few listings still gets full columns
+  const subAreas = new Map<string, number>();
+  for (const a of allAreas) if (a.parentId) subAreas.set(a.parentId, (subAreas.get(a.parentId) ?? 0) + 1);
+  const popularOf = (cityId: string) => {
+    const live = areas.get(cityId);
+    return allAreas
+      .filter((a) => a.regionId === cityId && !a.parentId)
+      .map((a) => ({ name: a.name, slug: a.slug, listings: live?.get(a.slug)?.count ?? 0, parts: subAreas.get(a.id) ?? 0 }))
+      .sort((a, b) => b.listings - a.listings || b.parts - a.parts || a.name.localeCompare(b.name))
+      .map(({ name, slug }) => ({ name, slug }));
+  };
   return {
     cities: cities.map((city) => ({
       city,
       categories: categoryCounts(counts.get(city.id)),
       areas: [...(areas.get(city.id)?.values() ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+      popular: popularOf(city.id),
     })),
     social: social.filter((s) => s.href).sort((a, b) => SOCIAL_ORDER.indexOf(a.name) - SOCIAL_ORDER.indexOf(b.name)),
     contact,

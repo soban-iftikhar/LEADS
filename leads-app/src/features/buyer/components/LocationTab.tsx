@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import { Icon } from "@/components/ui/Icon";
 import type { IconName } from "@/components/ui/icons";
 import { ApiError, buyerNearby } from "@/lib/api";
@@ -28,6 +28,39 @@ type Places = Partial<Record<NearbyCategory, NearbyPlace[]>>;
 type Search = { label: string; places: NearbyPlace[] };
 // answers kept while the page is open, so coming back to the tab shows them at once
 const seen = new Map<string, Places>();
+// one request per group and listing, shared by the background load and a click
+const asking = new Map<string, Promise<NearbyPlace[]>>();
+
+function fetchGroup(listingId: string, key: NearbyCategory): Promise<NearbyPlace[]> {
+  const have = seen.get(listingId)?.[key];
+  if (have) return Promise.resolve(have);
+  const id = `${listingId}:${key}`;
+  let p = asking.get(id);
+  if (!p) {
+    p = buyerNearby(listingId, { cat: key })
+      .then((r) => {
+        seen.set(listingId, { ...seen.get(listingId), [key]: r.places });
+        return r.places;
+      })
+      .finally(() => asking.delete(id));
+    asking.set(id, p);
+  }
+  return p;
+}
+
+/** Fetches the map's code while the page is idle, so the Location tab opens without waiting for it. */
+export function PreloadMap() {
+  useEffect(() => {
+    const go = () => void import("./LocationMap");
+    if ("requestIdleCallback" in window) {
+      const id = requestIdleCallback(go, { timeout: 4000 });
+      return () => cancelIdleCallback(id);
+    }
+    const t = setTimeout(go, 2000);
+    return () => clearTimeout(t);
+  }, []);
+  return null;
+}
 
 /** Location tab: the property on the map. Homes for sale and places nearby are added one group at a time, by choice. */
 export function LocationTab({ listingId, address, lat, lng, exact, near }: { listingId: string; address: string; lat: number; lng: number; exact: boolean; near: CardListing[] }) {
@@ -49,14 +82,32 @@ export function LocationTab({ listingId, address, lat, lng, exact, near }: { lis
     [on, places, search],
   );
 
+  // Every group is fetched in the background as soon as the tab opens, one after another (the
+  // place service takes one question a second), so a click usually finds its places ready.
+  useEffect(() => {
+    let stop = false;
+    const start = setTimeout(async () => {
+      for (const k of KINDS) {
+        if (stop) return;
+        try {
+          const found = await fetchGroup(listingId, k.key);
+          if (!stop) setPlaces((cur) => (cur[k.key] ? cur : { ...cur, [k.key]: found }));
+        } catch {
+          return; // busy or down: a click asks again and says so
+        }
+      }
+    }, 400);
+    return () => {
+      stop = true;
+      clearTimeout(start);
+    };
+  }, [listingId]);
+
   async function load(key: NearbyCategory): Promise<NearbyPlace[] | null> {
-    const have = seen.get(listingId)?.[key];
-    if (have) return have;
     try {
-      const r = await buyerNearby(listingId, { cat: key });
-      seen.set(listingId, { ...seen.get(listingId), [key]: r.places });
-      setPlaces((cur) => ({ ...cur, [key]: r.places }));
-      return r.places;
+      const found = await fetchGroup(listingId, key);
+      setPlaces((cur) => ({ ...cur, [key]: found }));
+      return found;
     } catch (e) {
       setFailed((cur) => new Set(cur).add(key));
       setNote(e instanceof ApiError ? e.message : ERROR);

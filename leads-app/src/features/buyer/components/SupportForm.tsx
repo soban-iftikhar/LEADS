@@ -23,7 +23,22 @@ function Field({ id, label, required, children }: { id: string; label: string; r
 }
 
 /** Contact form (DESIGN_GUIDE 8): a message or a complaint, answered with a reference number. `tabs={false}` is the message form alone, for the home page. */
-export function SupportForm({ complaint = false, listingRef = "", topics, reasons = [], tabs = true }: { complaint?: boolean; listingRef?: string; topics: readonly string[]; reasons?: readonly string[]; tabs?: boolean }) {
+export function SupportForm({
+  complaint = false,
+  listingRef = "",
+  topics,
+  reasons = [],
+  tabs = true,
+  onTab,
+}: {
+  complaint?: boolean;
+  listingRef?: string;
+  topics: readonly string[];
+  reasons?: readonly string[];
+  tabs?: boolean;
+  /** In a dialog the two tabs switch in place instead of changing the page address. */
+  onTab?: (complaint: boolean) => void;
+}) {
   const kind: Kind = complaint ? "COMPLAINT" : "MESSAGE";
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -69,7 +84,17 @@ export function SupportForm({ complaint = false, listingRef = "", topics, reason
 
   return (
     <div className="b-formcard">
-      {tabs && (
+      {tabs && onTab && (
+        <div className="b-seg" role="group" aria-label="What do you want to do" style={{ alignSelf: "flex-start" }}>
+          <button type="button" aria-pressed={!complaint} onClick={() => onTab(false)}>
+            Send a message
+          </button>
+          <button type="button" aria-pressed={complaint} onClick={() => onTab(true)}>
+            File a complaint
+          </button>
+        </div>
+      )}
+      {tabs && !onTab && (
         <nav className="b-seg" aria-label="What do you want to do" style={{ alignSelf: "flex-start" }}>
           <Link href="/contact" replace scroll={false} aria-current={!complaint ? "true" : undefined}>
             Send a message
