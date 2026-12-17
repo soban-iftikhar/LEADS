@@ -86,3 +86,10 @@ def rds():
 def pytest_sessionfinish(session, exitstatus):
     from leads.db import close_pool
     close_pool()
+
+
+def pytest_configure(config):
+    for name, text in (("unit", "pure logic, no database or network"),
+                       ("integration", "one module against the test Postgres / Redis"),
+                       ("system", "several modules end to end on the test database")):
+        config.addinivalue_line("markers", f"{name}: {text}")
