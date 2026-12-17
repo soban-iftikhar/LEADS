@@ -31,6 +31,8 @@ export type AuditAction =
   | "campaign.paused"
   | "campaign.resumed"
   | "reply.decided"
+  | "duplicate.decided"
+  | "duplicate.undone"
   | "reply.undone"
   | "template.created"
   | "template.updated"

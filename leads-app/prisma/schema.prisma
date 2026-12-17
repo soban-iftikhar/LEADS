@@ -1232,6 +1232,28 @@ model ListingScore {
   @@schema("intel")
 }
 
+// Pairs of scraped ads the duplicate detector is unsure about, and what a person decided.
+// SAME and DIFFERENT are kept forever: the detector obeys them and they become training labels.
+model DuplicatePair {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingAId   String        @map("listing_a_id") @db.Uuid
+  listingBId   String        @map("listing_b_id") @db.Uuid
+  score        Decimal       @db.Decimal(8, 2) // posterior log2-odds that both ads are one property
+  evidence     Json // bits each field contributed, e.g. {"price": 7.7, "geo": 6.2}
+  status       String        @default("PENDING") // PENDING | SAME | DIFFERENT
+  decidedById  String?       @map("decided_by_id") @db.Uuid
+  decidedAt    DateTime?     @map("decided_at") @db.Timestamptz(6)
+  modelVersion String        @map("model_version")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  listingA     MasterListing @relation("duplicate_a", fields: [listingAId], references: [id], onDelete: Cascade)
+  listingB     MasterListing @relation("duplicate_b", fields: [listingBId], references: [id], onDelete: Cascade)
+
+  @@unique([listingAId, listingBId])
+  @@index([status, score])
+  @@map("duplicate_pairs")
+  @@schema("intel")
+}
+
 model ListingCluster {
   id                       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   canonicalMasterListingId String   @map("canonical_master_listing_id") @db.Uuid
@@ -1713,6 +1735,8 @@ model MasterListing {
   priceSignal            ListingPriceSignal?
   prediction             ListingPrediction?
   sellerLinks            SellerContactLink[]
+  duplicatesA            DuplicatePair[]     @relation("duplicate_a")
+  duplicatesB            DuplicatePair[]     @relation("duplicate_b")
   archivedAt             DateTime?           @map("archived_at") @db.Timestamptz(6) // soft delete: hidden from admin lists, restorable
 
   @@unique([platform, externalId])

@@ -20,6 +20,17 @@ def test_identifiers_read_door_level_numbers():
     assert identifiers("nice house") == frozenset()
 
 
+def test_sectors_are_read_in_every_spelling():
+    assert {"sector e-7"} == identifiers("E7 Best Rental Value Plaza") and {"sector f-10/3"} == identifiers("house in F-10/3")
+    assert identifiers("G 13 street") >= {"sector g-13"} and identifiers("E7 plaza") != identifiers("F7 plaza")
+
+
+def test_floors_tell_apart_units_in_one_building():
+    a, b = identifiers("1 Bed Apartment (Seventh Floor) in Summit One"), identifiers("1 Bed Apartment (Fourth Floor) in Summit One")
+    assert "floor 7" in a and "floor 4" in b and identifiers("flat on 3rd floor") == {"floor 3"}
+    assert not any(x.startswith("floor") for x in identifiers("ground floor, first floor and basement"))
+
+
 def test_missing_fields_are_not_compared():
     lv = dict(zip(FIELDS, compare(ad(1, lat=None, lng=None, phone_hash=None), ad(2), None), strict=True))
     assert lv["geo"] == MISSING and lv["phone"] == MISSING and lv["text"] == MISSING

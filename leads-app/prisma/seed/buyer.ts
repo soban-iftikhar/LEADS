@@ -243,7 +243,7 @@ async function main() {
         title,
         description: DESCRIPTION[k.group],
         category: k.value,
-        subType: spec.kind,
+        subType: ({ apartment: "flat", villa: "house" } as Record<string, string>)[spec.kind] ?? spec.kind,
         pricePkr: BigInt(spec.price),
         sizeValue: new Prisma.Decimal(spec.size),
         sizeUnit: spec.unit,
@@ -307,7 +307,7 @@ async function main() {
   }
 
   const settings: Record<string, Prisma.InputJsonValue> = {
-    "site.contact": { whatsapp: "0399 8000100", phone: "0399 8000101", email: "help@leads.example", office: "Office 4, Blue Area, Islamabad", hours: "Mon to Sat, 10 am to 7 pm" },
+    "site.contact": { whatsapp: "", phone: "+92 319 4941098", email: "leads.info.pk@gmail.com", office: "Office 4, Blue Area, Islamabad", hours: "Mon to Sat, 10 am to 7 pm" },
     "site.social": [
       { name: "Facebook", href: "https://www.facebook.com/example" },
       { name: "Instagram", href: "https://www.instagram.com/example" },

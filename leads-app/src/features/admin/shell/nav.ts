@@ -19,7 +19,7 @@ export const ADMIN_NAV: NavGroup[] = [
       { href: "/admin/settings/activity", perm: "audit:view", label: "Activity log" },
     ],
   },
-  { label: "Properties", icon: "plot", items: [{ href: "/admin/properties/selection", perm: "selection:view", label: "Selection" }, { href: "/admin/properties/areas", perm: "settings:view", label: "Areas" }] },
+  { label: "Properties", icon: "plot", items: [{ href: "/admin/properties/selection", perm: "selection:view", label: "Selection" }, { href: "/admin/properties/duplicates", perm: "selection:view", label: "Duplicates" }, { href: "/admin/properties/areas", perm: "settings:view", label: "Areas" }] },
   { label: "Listings", icon: "house", items: [{ href: "/admin/listings/review", perm: "listings:viewAll", label: "Review queue", badge: "review" }, { href: "/admin/listings", perm: "listings:viewAll", label: "All listings" }] },
   {
     label: "Outreach",

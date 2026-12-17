@@ -4,6 +4,7 @@ import { unstable_cache } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { ON_SITE } from "@/server/db/soft-delete";
+import { propertyType, typeFilter, typeOfListing, typesInGroup } from "@/lib/property-types";
 import { CATEGORIES, categoryBySlug, kindBySlug, kindOf, soldBySqft, type CategorySlug } from "@/features/buyer/catalog";
 import { listingRef, marlaOf, perMarlaText, perSqftText, plural, priceLong, priceShort, sizeText, sizeWithSqft, type SizeFacts } from "@/features/buyer/format";
 import { distanceMetres, inArea, parseArea, type Filters, type Sort } from "@/features/buyer/query";
@@ -35,6 +36,7 @@ const CARD = {
   bedrooms: true,
   bathrooms: true,
   category: true,
+  subType: true,
   lat: true,
   lng: true,
   publishedAt: true,
@@ -68,6 +70,7 @@ function factsOf(r: { category: string; bedrooms: number | null; bathrooms: numb
 
 function cardOf(r: CardRow): CardListing {
   const { kind, category } = kindOf(r);
+  const label = typeOfListing(r)?.label ?? kind.label;
   const price = Number(r.pricePkr ?? 0);
   const size = sizeOf(r);
   const at = coords(r);
@@ -82,13 +85,13 @@ function cardOf(r: CardRow): CardListing {
     priceShort: priceShort(price),
     perUnit,
     kind: kind.slug,
-    kindLabel: kind.label,
+    kindLabel: label,
     category: category.slug,
     locality: r.locality?.name ?? "",
     city: r.region.name,
     image: r.images[0]?.url ?? null,
     images: r.images.map((i) => i.url),
-    facts: factsOf(r, kind.label, size, perUnit),
+    facts: factsOf(r, label, size, perUnit),
     lat: at.lat,
     lng: at.lng,
   };
@@ -106,22 +109,27 @@ export async function cityBySlug(slug: string): Promise<City | null> {
 
 // ---------------------------------------------------------------- type filters
 
-function typeWhere(f: Partial<Pick<Filters, "type" | "kind">>): Prisma.ListingWhereInput | null {
+function typeWhere(f: Partial<Pick<Filters, "type" | "kind" | "sub">>): Prisma.ListingWhereInput | null {
+  const t = propertyType(f.sub);
+  if (t) return typeFilter(t); // the same rule the counts use
+
   const kinds = f.kind ? [kindBySlug(f.kind)!.kind] : categoryBySlug(f.type)?.kinds;
   return kinds ? { category: { in: kinds.map((k) => k.value) } } : null;
 }
 
 // ---------------------------------------------------------------- counts (header menus, chips, footer)
 
-type Counts = Map<string, Map<string, number>>; // regionId -> kind -> n
+type Counts = Map<string, Map<string, number>>; // regionId -> kind slug, or "t:" + property type slug -> n
 
 const liveCounts = cache(async (): Promise<Counts> => {
-  const rows = await prisma.listing.groupBy({ by: ["regionId", "category"], where: LIVE, _count: { _all: true } });
+  const rows = await prisma.listing.groupBy({ by: ["regionId", "category", "subType"], where: LIVE, _count: { _all: true } });
   const out: Counts = new Map();
   for (const r of rows) {
-    const kind = kindOf(r).kind.slug;
     const m = out.get(r.regionId) ?? new Map<string, number>();
-    m.set(kind, (m.get(kind) ?? 0) + r._count._all);
+    const add = (key: string) => m.set(key, (m.get(key) ?? 0) + r._count._all);
+    add(kindOf(r).kind.slug);
+    const t = typeOfListing(r);
+    if (t) add(`t:${t.slug}`);
     out.set(r.regionId, m);
   }
   return out;
@@ -130,7 +138,8 @@ const liveCounts = cache(async (): Promise<Counts> => {
 function categoryCounts(byKind: Map<string, number> | undefined): CategoryCount[] {
   return CATEGORIES.map((c) => {
     const kinds = c.kinds.map((k) => ({ slug: k.slug, label: k.label, plural: k.plural, count: byKind?.get(k.slug) ?? 0 }));
-    return { slug: c.slug, label: c.label, title: c.title, sub: c.sub, count: kinds.reduce((s, k) => s + k.count, 0), kinds };
+    const types = typesInGroup(c.slug).map((t) => ({ slug: t.slug, label: t.label, plural: t.plural, count: byKind?.get(`t:${t.slug}`) ?? 0 }));
+    return { slug: c.slug, label: c.label, title: c.title, sub: c.sub, count: kinds.reduce((s, k) => s + k.count, 0), kinds, types };
   });
 }
 
@@ -147,6 +156,7 @@ export const navData = cache(async (): Promise<NavData> => {
     categories: categoryCounts(all).map((c) => ({
       ...c,
       kinds: c.kinds.map((k) => ({ ...k, byCity: cities.map((city) => ({ city, count: counts.get(city.id)?.get(k.slug) ?? 0 })) })),
+      types: c.types.map((t) => ({ ...t, byCity: cities.map((city) => ({ city, count: counts.get(city.id)?.get(`t:${t.slug}`) ?? 0 })) })),
     })),
   };
 });
@@ -397,7 +407,7 @@ function detailOf(r: DetailRow, benchmark: Benchmark | null): PropertyDetail {
   const address = [r.addressText, locality.name, r.region.name].filter(Boolean).join(", ");
   const rooms = category.slug === "residential";
   const rows: [string, string | number | null][] = [
-    ["Type", kind.label],
+    ["Type", card.kindLabel],
     ["Size", sizeWithSqft(size)],
     ["Price", priceLong(price)],
     [soldBySqft(kind.slug) ? "Price per sq ft" : "Price per marla", card.perUnit],

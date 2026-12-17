@@ -26,7 +26,13 @@ def tokens(s: str | None) -> list[str]:
 _IDENT = re.compile(
     r"\b(plot|house|street|st|block|unit|flat|apartment|apt|floor|sector|phase|lane|no)\s*(?:no\.?|#|number)?\s*"
     r"([a-z]?-?\d{1,4}[a-z]?|[a-z])\b")
-_SECTOR = re.compile(r"\b([a-z]-\d{1,2}(?:/\d)?)\b")
+_SECTOR = re.compile(r"\b([b-i])\s?-?\s?(\d{1,2})(?:\s?/\s?(\d))?\b")  # Islamabad sectors: G-13, g13, E 7, F-10/3
+
+
+_FLOORS = {"ground": 0, "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7,
+           "eighth": 8, "ninth": 9, "tenth": 10}
+_FLOOR = re.compile(r"\b(ground|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d{1,2}(?:st|nd|rd|th)?)\s+floor\b")
+_FLOOR_NO = re.compile(r"\bfloor\s*(?:no\.?|number|#)?\s*(\d{1,2})\b")
 
 
 def identifiers(text: str | None) -> frozenset[str]:
@@ -36,7 +42,10 @@ def identifiers(text: str | None) -> frozenset[str]:
     t = (text or "").lower()
     out = {f"{'street' if k == 'st' else 'flat' if k == 'apt' or k == 'apartment' else k} {v}"
            for k, v in _IDENT.findall(t)}
-    out |= {f"sector {m}" for m in _SECTOR.findall(t)}
+    out |= {f"sector {letter}-{n}" + (f"/{sub}" if sub else "") for letter, n, sub in _SECTOR.findall(t)}
+    floors = {str(_FLOORS.get(w, re.sub(r"\D", "", w))) for w in _FLOOR.findall(t)} | set(_FLOOR_NO.findall(t))
+    if len(floors) == 1:  # "ground floor, first floor and basement" names several: not an identifier
+        out.add(f"floor {floors.pop()}")
     return frozenset(out)
 
 

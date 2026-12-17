@@ -1,7 +1,10 @@
 import type { Field, Filter, ResourceConfig } from "@/lib/admin/resource";
 import { CATEGORY, SIZE_UNIT } from "@/lib/labels";
 import { YES_NO } from "@/lib/options";
+import { PROPERTY_TYPES } from "@/lib/property-types";
 
+/** Property types (DR-57), each named with its form type so the right one is easy to pick. */
+const TYPE_OPTIONS = PROPERTY_TYPES.map((t) => ({ value: t.slug, label: `${t.label} (${CATEGORY[t.form] ?? t.form})` }));
 const BEDS = Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
 const LISTING_STATE = { APPROVED: "Live", NEEDS_INFO: "Needs info", PAUSED: "Paused", REJECTED: "Rejected", ARCHIVED: "Removed by customer", SOLD: "Sold", UNDER_REVIEW: "Waiting" };
@@ -22,6 +25,7 @@ export const listingFilters: Filter[] = [
       { value: "AGENCY", label: "Agency" },
     ],
   },
+  { key: "sub", label: "Property type", kind: "select", options: TYPE_OPTIONS },
   { key: "beds", label: "Beds", kind: "select", options: BEDS, more: true },
   { key: "price", label: "Price (PKR)", kind: "range", more: true },
   { key: "size", label: "Size (sq ft)", kind: "range", more: true },
@@ -34,6 +38,7 @@ export const listingFields: Field[] = [
   { key: "customerId", label: "Customer", kind: "select", createOnly: true, required: true, hint: "Who the listing belongs to" },
   { key: "state", label: "Approval", kind: "select", editOnly: true, hint: "A live listing can be paused or sold. Waiting ones are decided with Review", options: choices(LISTING_STATE) },
   { key: "category", label: "Type", kind: "select", required: true, options: choices(CATEGORY) },
+  { key: "subType", label: "Property type", kind: "select", options: TYPE_OPTIONS, hint: "Shop, office, upper portion…; it must belong to the Type" },
   { key: "sizeValue", label: "Size", kind: "number", required: true },
   { key: "sizeUnit", label: "Size unit", kind: "select", required: true, options: choices(SIZE_UNIT) },
   { key: "localityId", label: "Area", kind: "select", required: true },

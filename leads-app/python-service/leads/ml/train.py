@@ -60,11 +60,15 @@ def to_markdown(r: dict) -> str:
              "## Price model (fair asking price)", ""]
     if "model" in p:
         m, b = p["model"], p["baseline_area_median"]
-        lines += [f"Tested on {p['test']} listings first seen from {p['test_from']} (trained on {p['train']} earlier ones).", "",
+        lines += [f"Method: {p['protocol']}. {p['weeks_of_history']} weeks of history; {p['test']} listings evaluated.", "",
                   "| | Median error | Mean error | Within 10% | Within 20% |", "|---|---|---|---|---|",
                   f"| Model | {_pct(m['mdape'])} | {_pct(m['mape'])} | {_pct(m['within_10pct'])} | {_pct(m['within_20pct'])} |",
                   f"| Area median (CMA) | {_pct(b['mdape'])} | {_pct(b['mape'])} | {_pct(b['within_10pct'])} | {_pct(b['within_20pct'])} |", "",
                   f"80% price range really contained the price {_pct(p['interval_80_coverage'])} of the time (target 80%).", ""]
+        n = p.get("new_area_check")
+        if n:
+            lines += ["Hardest case, areas the model has never seen (whole areas held out; reported, not gated):",
+                      f"median error {_pct(n['model']['mdape'])} for the model against {_pct(n['baseline_area_median']['mdape'])} for the region median.", ""]
     lines += [f"**Gate: {'PASSED' if p['gate']['passed'] else 'NOT PASSED'}** " + "; ".join(p["gate"]["reasons"]), "",
               "## Hot model (leaves the market within 30 days)", ""]
     if "auc" in h:

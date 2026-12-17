@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import uuid
 
+from psycopg.types.json import Jsonb
+
 from leads.dedup.model import Ad
 
 _LOAD = """
@@ -34,3 +36,23 @@ def save_clusters(pool, clusters: list[tuple[str, list[str]]]) -> int:
                         "VALUES (%s, %s, %s)", (cid, canon, members))
             cur.execute("UPDATE master.listings SET cluster_id = %s WHERE id = ANY(%s::uuid[])", (cid, members))
     return len(clusters)
+
+
+def load_decisions(pool) -> dict[tuple[str, str], str]:
+    """What people decided: {(id_a, id_b): "SAME" | "DIFFERENT"}, ids ordered so a < b."""
+    with pool.connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT listing_a_id::text, listing_b_id::text, status FROM intel.duplicate_pairs WHERE status <> 'PENDING'")
+        return {(a, b): s for a, b, s in cur.fetchall()}
+
+
+def save_pairs(pool, pairs: list[tuple[str, str, float, dict]], model_version: str) -> int:
+    """Replace the review queue. Decided pairs are never touched; pending pairs that are no longer
+    uncertain (the data or model changed) are removed."""
+    with pool.connection() as conn, conn.transaction(), conn.cursor() as cur:
+        cur.execute("DELETE FROM intel.duplicate_pairs WHERE status = 'PENDING'")
+        for a, b, score, evidence in pairs:
+            cur.execute(
+                "INSERT INTO intel.duplicate_pairs (listing_a_id, listing_b_id, score, evidence, model_version) "
+                "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (listing_a_id, listing_b_id) DO NOTHING",
+                (a, b, round(score, 2), Jsonb(evidence), model_version))
+    return len(pairs)

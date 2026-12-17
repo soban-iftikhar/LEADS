@@ -5,6 +5,7 @@ import { listingRef, sizeText } from "@/features/buyer/format";
 import { pageWindow, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet } from "@/lib/admin/resource";
 import { formatDay } from "@/lib/format";
 import { CATEGORY } from "@/lib/labels";
+import { propertyType, typeFilter } from "@/lib/property-types";
 import { orderFor } from "@/lib/sort";
 import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
@@ -42,6 +43,7 @@ const FILTERS: FilterMap<Prisma.ListingWhereInput> = {
   approval: (v) => (Object.hasOwn(APPROVAL, v) ? { status: APPROVAL[v as keyof typeof APPROVAL] } : null),
   city: (v) => ({ region: { slug: v } }),
   area: (v) => ({ locality: { slug: v } }),
+  sub: (v) => when(propertyType(v), typeFilter), // the same rule as the buyer site's counts
   customer: (v) => when(oneOf(v, ["OWNER", "AGENT", "AGENCY"]), (kind) => ({ customer: { kind } })),
   beds: (v) => when(range(`${v}~${v}`, INT_MAX), (bedrooms) => ({ bedrooms })),
   price: (v) => when(range(v), (pricePkr) => ({ pricePkr })),
@@ -90,6 +92,7 @@ async function list(p: ListParams, queue: boolean, take?: number): Promise<ListR
         id: true,
         title: true,
         category: true,
+        subType: true,
         pricePkr: true,
         sizeValue: true,
         sizeUnit: true,
@@ -125,7 +128,7 @@ async function list(p: ListParams, queue: boolean, take?: number): Promise<ListR
         cells: {
           id: listingRef(r.id),
           title: r.title,
-          type: CATEGORY[r.category] ?? r.category,
+          type: r.subType ? `${CATEGORY[r.category] ?? r.category} · ${propertyType(r.subType)?.label ?? r.subType}` : (CATEGORY[r.category] ?? r.category),
           area: r.locality?.name ?? null,
           city: r.region.name,
           size: sizeText({ sizeValue: r.sizeValue === null ? null : Number(r.sizeValue), sizeUnit: r.sizeUnit, sizeSqft: r.sizeSqft === null ? null : Number(r.sizeSqft) }) || null,
@@ -146,6 +149,7 @@ async function list(p: ListParams, queue: boolean, take?: number): Promise<ListR
         action: r.status === "UNDER_REVIEW" ? {} : null,
         values: {
           category: r.category,
+          subType: r.subType ?? "",
           sizeValue: r.sizeValue === null ? "" : String(r.sizeValue),
           sizeUnit: r.sizeUnit,
           localityId: r.localityId ?? "",
@@ -267,6 +271,8 @@ export type ListingInput = {
   id?: string;
   customerId?: string;
   category: ListingCategory;
+  /** Property type (DR-57); empty for none. */
+  subType?: string;
   sizeValue: string;
   sizeUnit: SizeUnit;
   localityId: string;

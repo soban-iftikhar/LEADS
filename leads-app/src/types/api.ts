@@ -49,6 +49,8 @@ export type QualityCheck = { key: string; label: string; passed: boolean; hint: 
 export type DocumentKind = "REGISTRY" | "TRANSFER_LETTER" | "ALLOTMENT_LETTER";
 
 export type ListingDetail = ListingCard & {
+  /** Property type (DR-57): shop, office, upper portion…; null when not chosen. */
+  subType: string | null;
   description: string | null;
   bedrooms: number | null;
   bathrooms: number | null;
@@ -68,6 +70,7 @@ export type ListingDetail = ListingCard & {
 export type ListingPatch = Partial<{
   title: string;
   category: ListingCategory;
+  subType: string;
   sizeValue: string;
   sizeUnit: SizeUnit;
   bedrooms: number | null;

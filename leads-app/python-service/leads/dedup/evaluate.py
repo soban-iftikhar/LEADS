@@ -61,13 +61,18 @@ def bcubed(groups: list[list[int]], ads: list[Ad]) -> tuple[float, float]:
     return p / len(ads), r / len(ads)
 
 
-def choose_threshold(prob: np.ndarray, y: np.ndarray, min_precision: float = 0.95) -> float:
-    """Lowest cut-off whose pair precision is still >= min_precision (so recall is as high as allowed)."""
-    order = np.argsort(-prob)
-    tp = np.cumsum(y[order])
-    precision = tp / np.arange(1, len(y) + 1)
-    ok = np.flatnonzero(precision >= min_precision)
-    return float(prob[order][ok.max()]) if len(ok) else 1.0
+SWEEP = (2, 4, 6, 8, 10, 12, 15, 18, 22, 28)
+
+
+def sweep(sc: Scored, truth: set, min_precision: float) -> tuple[list[dict], float]:
+    """Merge threshold vs quality of the resulting groups, and the best threshold: highest F1 among those whose
+    group precision is at least `min_precision` (a wrong merge costs more than a missed one: it hides a listing)."""
+    rows = []
+    for hi in SWEEP:
+        p, r, f1 = prf(group_pairs(sc.groups(hi, LO)), truth)
+        rows.append({"hi": hi, "precision": p, "recall": r, "f1": f1, "review": int(((sc.odds >= LO) & (sc.odds < hi)).sum())})
+    ok = [x for x in rows if x["precision"] >= min_precision] or rows
+    return rows, max(ok, key=lambda x: x["f1"])["hi"]
 
 
 EDGES = (-8, -4, 0, 4, 8, 12, 16)
@@ -108,10 +113,9 @@ def run(n: int, tune_seed: int, test_seed: int, min_precision: float) -> str:
 
     tune = generate(n, tune_seed)
     st = score(tune)
-    y_t = np.array([tune[i].truth == tune[j].truth for i, j in st.pairs])
-    hi = max(choose_threshold(st.odds, y_t, min_precision), 2.0)
-    add(f"threshold: tuned on seed {tune_seed} for pair precision >= {min_precision}: merge at log-odds >= {hi:.1f} bits "
-        f"(shipped default {HI:g})")
+    _, hi = sweep(st, true_pairs(tune), min_precision)
+    add(f"threshold: chosen on a separate draw (seed {tune_seed}) as the best F1 with group precision >= {min_precision:.0%}: "
+        f"merge at log-odds >= {hi:g} bits (shipped default {HI:g})")
 
     ads = generate(n, test_seed)
     sc = score(ads)
@@ -151,6 +155,11 @@ def run(n: int, tune_seed: int, test_seed: int, min_precision: float) -> str:
         p, r, f1 = prf(pred, truth)
         add(f"  {name:<34} P {p:6.1%}  R {r:6.1%}  F1 {f1:6.1%}")
 
+    rows, _ = sweep(sc, truth, min_precision)
+    add("\nTHRESHOLD SWEEP  (the trade-off: higher = fewer wrong merges, more pairs left for human review)")
+    add("  merge at   precision   recall      F1   pairs in review")
+    for x in rows:
+        add(f"  {x['hi']:>5} bits   {x['precision']:>7.1%}  {x['recall']:>7.1%}  {x['f1']:>6.1%}   {x['review']:>8}")
     add("\nABLATION  (ignore one field, same model; F1 of final groups)")
     for f in FIELDS:
         p, r, f1 = prf(group_pairs(sc.groups(hi, LO, frozenset({f}))), truth)
@@ -162,7 +171,7 @@ def run(n: int, tune_seed: int, test_seed: int, min_precision: float) -> str:
         add(f"  score {name:>8}  predicted {pm:5.2f}  actual {am:5.2f}  n={cnt}")
 
     oracle = score(ads, labels={p: int(v) for p, v in zip(sc.pairs, y.tolist(), strict=True)})
-    o_hi = max(choose_threshold(oracle.odds, y, min_precision), 2.0)
+    _, o_hi = sweep(oracle, truth, min_precision)
     oracle_f1 = prf(group_pairs(oracle.groups(o_hi, LO)), truth)[2]
     add(f"\nEM vs ORACLE  F1 with parameters learned from labels: {oracle_f1:.1%}; "
         f"without any labels (EM): {final[2]:.1%}")
@@ -174,7 +183,7 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=6000, help="real properties to generate")
     ap.add_argument("--tune-seed", type=int, default=11)
     ap.add_argument("--test-seed", type=int, default=29)
-    ap.add_argument("--min-precision", type=float, default=0.95)
+    ap.add_argument("--min-precision", type=float, default=0.85)
     a = ap.parse_args()
     print(run(a.n, a.tune_seed, a.test_seed, a.min_precision))
 
