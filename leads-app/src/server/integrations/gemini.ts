@@ -41,3 +41,42 @@ Answer with JSON only: {"description": string, "category": string}`;
     return null;
   }
 }
+
+const CHAT_BACKUP_MODEL = "gemini-3.1-flash-lite";
+
+/**
+ * A streamed chat reply. Null when AI is not configured. Models are tried in order; a model that
+ * fails or stalls before its first word is skipped, so one overloaded model never shows as an
+ * error. Once words have gone out, a failure just ends the stream and the caller keeps what arrived.
+ */
+export function streamChat(system: string, turns: { role: "user" | "model"; text: string }[]): AsyncIterable<string> | null {
+  const ai = gemini();
+  if (!ai || !turns.length) return null;
+  const contents = turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] }));
+  const { GEMINI_CHAT_MODEL, GEMINI_MODEL } = env();
+  const models = [...new Set([GEMINI_CHAT_MODEL, GEMINI_MODEL, CHAT_BACKUP_MODEL])];
+  return (async function* () {
+    let lastError: unknown;
+    for (const model of models) {
+      let sent = false;
+      try {
+        const stream = await ai.models.generateContentStream({
+          model,
+          contents,
+          config: { systemInstruction: system, temperature: 0.4, maxOutputTokens: 600, abortSignal: AbortSignal.timeout(12_000) },
+        });
+        for await (const chunk of stream) {
+          if (!chunk.text) continue;
+          sent = true;
+          yield chunk.text;
+        }
+        if (sent) return;
+      } catch (e) {
+        lastError = e;
+        console.error(`[gemini] chat on ${model} failed:`, String(e).slice(0, 200));
+        if (sent) return;
+      }
+    }
+    throw lastError ?? new Error("no model answered");
+  })();
+}

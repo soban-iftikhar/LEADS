@@ -67,6 +67,8 @@ const schema = z.object({
 
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default("gemini-flash-latest"),
+  // The chat bubble wants the first words fast: a lite model first, then the main one, then another lite one.
+  GEMINI_CHAT_MODEL: z.string().default("gemini-flash-lite-latest"),
 
   WHATSAPP_TOKEN: z.string().optional(),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),

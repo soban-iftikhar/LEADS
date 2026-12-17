@@ -50,6 +50,11 @@ type Options<A extends AuthMode, BS extends z.ZodType | undefined, QS extends z.
   crossOrigin?: boolean;
   /** Largest accepted JSON body in bytes. */
   maxBodyBytes?: number;
+  /**
+   * Seconds a successful answer may be kept by the CDN, for public reads that are the same for
+   * everyone (no personal data). Leave out to forbid caching, the default.
+   */
+  sharedCacheSeconds?: number;
   handler: (ctx: Ctx<A, BS extends z.ZodType ? z.infer<BS> : undefined, QS extends z.ZodType ? z.infer<QS> : undefined, P>) => Promise<Response>;
 };
 
@@ -73,7 +78,8 @@ export function route<A extends AuthMode, BS extends z.ZodType | undefined = und
       assertIdParams(params);
 
       const res = await opts.handler({ request, ip, params, body, query, auth } as Ctx<A, never, never, P>);
-      res.headers.set("Cache-Control", "no-store");
+      const shared = opts.auth === "public" && request.method === "GET" && res.ok && opts.sharedCacheSeconds;
+      res.headers.set("Cache-Control", shared ? `public, max-age=0, s-maxage=${shared}, stale-while-revalidate=${shared}` : "no-store");
       return res;
     } catch (e) {
       return toErrorResponse(e);

@@ -23,7 +23,7 @@ app = Celery(
     "leads",
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
-    include=["leads.crawl.tasks", "leads.jobs.tasks", "leads.ops.tasks", "leads.intel.tasks", "leads.lifecycle.tasks", "leads.ml.tasks"],
+    include=["leads.crawl.tasks", "leads.jobs.tasks", "leads.ops.tasks", "leads.intel.tasks", "leads.lifecycle.tasks", "leads.ml.tasks", "leads.dedup.tasks"],
 )
 
 app.conf.update(
@@ -62,6 +62,7 @@ app.conf.beat_schedule = {
         "task": "intel.refresh_market",
         "schedule": crontab(hour=6, minute=7),  # backstop if the post-crawl refresh did not run
     },
+    # "dedup-run" (dedup.run, 05:41) stays off until precision is checked on labelled real pairs.
     "lifecycle-check-exits": {
         "task": "lifecycle.check_exits",
         "schedule": crontab(hour=settings.exit_check_hour, minute=13),

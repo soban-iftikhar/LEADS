@@ -1,11 +1,19 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { divIcon, type DivIcon } from "leaflet";
+import {
+  divIcon,
+  popup,
+  type DivIcon,
+  type LatLng,
+  type LeafletMouseEvent,
+  type Marker as LeafletMarker,
+} from "leaflet";
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
-import { Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import MarkerClusterGroup from "react-leaflet-cluster";
 import "react-leaflet-cluster/dist/assets/MarkerCluster.css";
 import { Icon } from "@/components/ui/Icon";
@@ -17,12 +25,21 @@ import type { CardListing } from "../types";
 
 /** A listing that has a place on the map. */
 export type Located = CardListing & { lat: number; lng: number };
-export const located = (c: CardListing): c is Located => c.lat !== null && c.lng !== null;
+export const located = (c: CardListing): c is Located =>
+  c.lat !== null && c.lng !== null;
 
-export const shape = { color: "#141413", weight: 1.5, fillColor: "#141413", fillOpacity: 0.06, interactive: false } as const;
+export const shape = {
+  color: "#141413",
+  weight: 1.5,
+  fillColor: "#141413",
+  fillOpacity: 0.06,
+  interactive: false,
+} as const;
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const svg = (icon: IconName, size: number) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[icon]}</svg>`;
+const esc = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const svg = (icon: IconName, size: number) =>
+  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[icon]}</svg>`;
 
 const memo = new Map<string, DivIcon>();
 function cachedIcon(key: string, make: () => DivIcon): DivIcon {
@@ -32,13 +49,14 @@ function cachedIcon(key: string, make: () => DivIcon): DivIcon {
 }
 
 // Marks have no size of their own: CSS centres them on the point, so a label can be any width.
-const at = (className: string, html: string, popup: number) => divIcon({ className, html, iconSize: [0, 0], popupAnchor: [0, popup] });
-
-/** A listing: its price in a small label that points at the place. */
-export const priceIcon = (label: string) => cachedIcon(`price:${label}`, () => at("b-mprice", `<span>${esc(label)}</span>`, -34));
+const at = (className: string, html: string, popup: number) =>
+  divIcon({ className, html, iconSize: [0, 0], popupAnchor: [0, popup] });
 
 /** The property the page is about. */
-export const homeIcon = () => cachedIcon("home", () => at("b-mhome", `<span>${svg("home", 18)}</span>`, -24));
+export const homeIcon = () =>
+  cachedIcon("home", () =>
+    at("b-mhome", `<span>${svg("home", 18)}</span>`, -24),
+  );
 
 /** Close in, a listing shows as a small card: photo, price and its facts. */
 const miniIcon = (c: CardListing) =>
@@ -51,27 +69,132 @@ const miniIcon = (c: CardListing) =>
   );
 
 /** A nearby place, in its group's colour; the icon says what it is. */
-export const placeIcon = (icon: IconName, color: string) => cachedIcon(`place:${icon}:${color}`, () => at("b-mplace", `<span style="background:${color}">${svg(icon, 15)}</span>`, -16));
+export const placeIcon = (icon: IconName, color: string) =>
+  cachedIcon(`place:${icon}:${color}`, () =>
+    at(
+      "b-mplace",
+      `<span style="background:${color}">${svg(icon, 15)}</span>`,
+      -16,
+    ),
+  );
 
-export const clusterIcon = (group: { getChildCount: () => number }) => at("b-mcluster", `<span>${group.getChildCount()}</span>`, 0);
+export const clusterIcon = (group: { getChildCount: () => number }) =>
+  at("b-mcluster", `<span>${group.getChildCount()}</span>`, 0);
 
-/** From this zoom on, listings show as mini cards instead of price labels. */
-const CARD_ZOOM = 15;
+/** How long the pointer may be off a mark (on its way to the card above it) before the card closes. */
+const LEAVE_MS = 220;
+
+/** A row per listing in a group's preview, at most this many. */
+const GROUP_ROWS = 4;
+
+/** The part of a marker group (leaflet.markercluster) this file uses. */
+type Group = {
+  getLatLng: () => LatLng;
+  getAllChildMarkers: () => LeafletMarker[];
+};
+
+function groupHtml(items: Located[]): string {
+  const rows = items
+    .slice(0, GROUP_ROWS)
+    .map(
+      (c) =>
+        `<a class="row" href="${esc(c.href)}">${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : "<i></i>"}<span><b>PKR ${esc(c.priceShort)}</b><small>${esc(c.title)}</small><small>${esc(c.facts.map((f) => f.text).join(" · "))}</small></span></a>`,
+    )
+    .join("");
+  const more =
+    items.length > GROUP_ROWS
+      ? `<p>+${items.length - GROUP_ROWS} more. Click the group to see them all.</p>`
+      : "<p>Click the group to zoom in.</p>";
+  return `<div class="b-mgroup"><h4>${items.length} properties here</h4>${rows}${more}</div>`;
+}
 
 /**
- * Listings on a map: price labels from afar, grouped where they crowd; mini cards once zoomed in
- * (opening a group zooms in, so its listings come out as cards). A click opens the full card.
+ * Listings on a map, always as mini cards (photo, price, facts), grouped where they crowd.
+ * Pointing at a card shows the full card above it; clicking it opens the property.
+ * Pointing at a group previews what is in it; clicking it zooms in until the cards come apart.
  */
 export function ListingMarkers({ items }: { items: Located[] }) {
   const map = useMap();
-  const [zoom, setZoom] = useState(() => map.getZoom());
-  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
-  const cards = zoom >= CARD_ZOOM;
+  const router = useRouter();
+  const byMarker = useRef(new Map<LeafletMarker, Located>());
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  // one card or preview open at a time; it stays while the pointer is on it
+  const hold = () => clearTimeout(timer.current);
+  const leave = () => {
+    hold();
+    timer.current = setTimeout(() => map.closePopup(), LEAVE_MS);
+  };
+  useEffect(() => {
+    const pane = map.getPane("popupPane");
+    pane?.addEventListener("pointerenter", hold, true);
+    pane?.addEventListener("pointerleave", leave, true);
+    return () => {
+      hold();
+      pane?.removeEventListener("pointerenter", hold, true);
+      pane?.removeEventListener("pointerleave", leave, true);
+    };
+    // hold and leave only touch refs and the map
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map]);
+
+  const groupPreview = (e: LeafletMouseEvent) => {
+    hold();
+    // a group event carries the group it happened on
+    const group: Group = (e as unknown as { layer: Group }).layer;
+    const inside = group
+      .getAllChildMarkers()
+      .flatMap((m): Located[] => {
+        const c = byMarker.current.get(m);
+        return c ? [c] : [];
+      })
+      .sort((a: Located, b: Located) => a.price - b.price);
+    if (!inside.length) return;
+    popup({
+      className: "b-mtip b-mgrouptip",
+      closeButton: false,
+      offset: [0, -14],
+      autoPan: false,
+      maxWidth: 300,
+      minWidth: 280,
+    })
+      .setLatLng(group.getLatLng())
+      .setContent(groupHtml(inside))
+      .openOn(map);
+  };
+
   return (
-    // cards are wider than labels, so they group from further apart
-    <MarkerClusterGroup key={cards ? "cards" : "labels"} maxClusterRadius={cards ? 110 : 50} showCoverageOnHover={false} iconCreateFunction={clusterIcon}>
+    <MarkerClusterGroup
+      maxClusterRadius={110}
+      showCoverageOnHover={false}
+      spiderfyOnMaxZoom
+      iconCreateFunction={clusterIcon}
+      onMouseOver={groupPreview}
+      onMouseOut={leave}
+      onClick={() => map.closePopup()}
+    >
       {items.map((c) => (
-        <Marker key={c.id} position={[c.lat, c.lng]} icon={cards ? miniIcon(c) : priceIcon(c.priceShort)} title={c.title} alt={c.title}>
+        <Marker
+          key={c.id}
+          ref={(m) => {
+            if (m) byMarker.current.set(m, c);
+          }}
+          position={[c.lat, c.lng]}
+          icon={miniIcon(c)}
+          title={c.title}
+          alt={c.title}
+          eventHandlers={{
+            mouseover: (e) => {
+              hold();
+              (e.target as LeafletMarker).openPopup();
+            },
+            mouseout: leave,
+            click: () => router.push(c.href),
+            keypress: (e) =>
+              (e.originalEvent as KeyboardEvent).key === "Enter" &&
+              router.push(c.href),
+          }}
+        >
           <PinCard c={c} />
         </Marker>
       ))}
@@ -81,13 +204,26 @@ export function ListingMarkers({ items }: { items: Located[] }) {
 
 export function Tiles() {
   // the street map's colours are toned down in CSS (.b-tiles), so prices and places stand out
-  return <TileLayer className="b-tiles" url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" maxZoom={19} attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' />;
+  return (
+    <TileLayer
+      className="b-tiles"
+      url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+      maxZoom={19}
+      attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    />
+  );
 }
 
 /** The card above a listing's pin. */
 export function PinCard({ c }: { c: CardListing }) {
   return (
-    <Popup className="b-mcard" closeButton={false} minWidth={256} maxWidth={256} autoPanPadding={[24, 24]}>
+    <Popup
+      className="b-mcard"
+      closeButton={false}
+      minWidth={256}
+      maxWidth={256}
+      autoPan={false}
+    >
       <PinCardBody c={c} />
     </Popup>
   );

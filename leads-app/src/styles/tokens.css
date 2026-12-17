@@ -23,6 +23,7 @@
   --surface-2: #ECECE7;   /* subtle fills, table hover, quiet chips */
   --line: #DEDED7;        /* dividers, card borders */
   --line-2: #C8C8BF;      /* input borders, stronger dividers */
+  --edge: color-mix(in srgb, #F2C230 55%, #DEDED7); /* edges of cards, boxes, menus and dialogs: the signature yellow */
   --dots: rgba(23, 21, 15, .06); /* page dot grid */
 
   /* text */
@@ -98,6 +99,7 @@
   --surface-2: #22201C;
   --line: #2E2B26;
   --line-2: #3D3A33;
+  --edge: color-mix(in srgb, #F2C230 42%, #121110);
   --dots: rgba(242, 194, 48, .07);
 
   --ink: #F2EFE6;

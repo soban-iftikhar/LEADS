@@ -1,0 +1,69 @@
+"""The record the matcher works on, and the text clean-up it needs."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime
+
+# Words that every ad contains; they say nothing about which property it is.
+STOPWORDS = frozenset(
+    "a an and are at available best by for from has have in is it its of on or sale rent the to "
+    "with this that very new near beautiful prime location demand hot deal urgent call now "
+    "contact please".split()
+)
+_NON_ALNUM = re.compile(r"[^a-z0-9]+")
+
+
+def norm_text(s: str | None) -> str:
+    return _NON_ALNUM.sub(" ", (s or "").lower()).strip()
+
+
+def tokens(s: str | None) -> list[str]:
+    return [t for t in norm_text(s).split() if t not in STOPWORDS and len(t) > 1]
+
+
+_IDENT = re.compile(
+    r"\b(plot|house|street|st|block|unit|flat|apartment|apt|floor|sector|phase|lane|no)\s*(?:no\.?|#|number)?\s*"
+    r"([a-z]?-?\d{1,4}[a-z]?|[a-z])\b")
+_SECTOR = re.compile(r"\b([a-z]-\d{1,2}(?:/\d)?)\b")
+
+
+def identifiers(text: str | None) -> frozenset[str]:
+    """Door-level identifiers an ad states about itself: "plot 49", "street 128", "flat 12", "g-13/4".
+    Two ads of the same property name the same plot; two units of one building usually name
+    different ones, which is the strongest sign they are NOT duplicates."""
+    t = (text or "").lower()
+    out = {f"{'street' if k == 'st' else 'flat' if k == 'apt' or k == 'apartment' else k} {v}"
+           for k, v in _IDENT.findall(t)}
+    out |= {f"sector {m}" for m in _SECTOR.findall(t)}
+    return frozenset(out)
+
+
+@dataclass(slots=True)
+class Ad:
+    id: str
+    platform: str
+    purpose: str
+    category: str
+    price: float | None = None
+    size_sqft: float | None = None
+    bedrooms: int | None = None
+    bathrooms: int | None = None
+    lat: float | None = None
+    lng: float | None = None
+    phone_hash: str | None = None
+    city: str | None = None
+    locality: str | None = None
+    text: str = ""                    # title + description
+    seen_at: datetime | None = None
+    n_images: int = 0
+    truth: str | None = None          # real-property id; only set on synthetic data
+    idents: frozenset[str] | None = None  # filled by match.score from the text
+
+    @property
+    def completeness(self) -> int:
+        """How much we know about the ad; the most complete copy becomes the canonical one."""
+        have = sum(v is not None for v in (self.price, self.size_sqft, self.bedrooms, self.bathrooms,
+                                           self.lat, self.phone_hash, self.locality))
+        return have * 10 + min(self.n_images, 10) + min(len(self.text) // 100, 10)

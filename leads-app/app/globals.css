@@ -5,6 +5,7 @@
 @import "../src/styles/app.css";
 @import "../src/styles/extras.css";
 @import "../src/styles/admin.css";
+@import "../src/styles/ghar-chat.css";
 
 @theme inline {
   --color-bg: var(--bg);
@@ -86,3 +87,12 @@ body {
 .adm .lamp .hint{display:none}
 :root[data-theme="dark"] .adm .lamp .glow{opacity:.22}
 @media (prefers-reduced-motion:reduce){.lamp .pull,.lamp .bulb,.lamp .glow{transition:none}}
+
+/* Card, box, menu and dialog edges in the signature yellow (--edge in tokens.css) on the seller
+   site, the panel and the admin, so each area stands out in both themes. The buyer site does the
+   same with --b-edge in buyer.css. */
+.app-ui .card,.app-ui .modal,.app-ui .sec,.app-ui .chat,.app-ui .acct-menu,.app-ui .combo-list,.app-ui .docbox,.app-ui .acard,
+.adm .card,.adm .dialog,.adm .modal,.adm .err-state,
+.mkt .card,.mkt .tray,.mkt .toast,.mkt .chat,
+.auth-ui .fcard,.auth-ui .facts,.auth-ui .chat,
+.dd{border-color:var(--edge)}
