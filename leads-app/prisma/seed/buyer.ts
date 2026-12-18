@@ -13,6 +13,7 @@ import { encryptPhone, hashPhone } from "@/server/crypto/phone";
 import { mediaStore } from "@/server/integrations/media";
 import { toSqft } from "@/server/modules/listings/rules";
 import type { SizeUnit } from "@/types/api";
+import { withRetry } from "./retry";
 import { samplePdf } from "./sample-pdf";
 
 if (process.env.NODE_ENV === "production") {
@@ -274,11 +275,11 @@ async function main() {
       },
     });
     for (let i = 0; i < 5; i++) {
-      const img = await store.putImage(await photo(spec.kind, n * 5 + i), `listings/${l.id}`);
+      const img = await withRetry(async () => store.putImage(await photo(spec.kind, n * 5 + i), `listings/${l.id}`));
       await prisma.listingImage.create({ data: { listingId: l.id, cloudinaryId: img.id, url: img.url, position: i } });
     }
     if (spec.papers) {
-      const doc = await store.putDocument(PDF, `documents/${l.id}`, "papers.pdf");
+      const doc = await withRetry(() => store.putDocument(PDF, `documents/${l.id}`, "papers.pdf"));
       await prisma.listingDocument.create({ data: { listingId: l.id, kind: spec.papers, fileName: "papers.pdf", cloudinaryId: doc.id } });
     }
     await prisma.listingStatusEvent.create({ data: { listingId: l.id, status: "APPROVED", createdAt: published } });

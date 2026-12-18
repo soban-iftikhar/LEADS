@@ -42,7 +42,7 @@ async function clear({ prisma }: SeedContext, listingId: string) {
     prisma.cashback.deleteMany({ where: { orderId: { in: ids } } }),
     prisma.payment.deleteMany({ where: { orderId: { in: ids } } }),
     prisma.order.deleteMany({ where: { id: { in: ids } } }),
-  ]);
+  ], { timeout: 120_000, maxWait: 30_000 });
 }
 
 type Listing = { id: string; title: string; customerId: string; pricePkr: bigint | null };

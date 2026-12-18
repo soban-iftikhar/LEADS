@@ -87,3 +87,4 @@ e2e/.server.log
 # local development uploads (src/server/integrations/media/local.ts)
 /public/uploads/
 /.data/
+.smoke/

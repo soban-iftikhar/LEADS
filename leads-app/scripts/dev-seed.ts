@@ -16,6 +16,7 @@ import { encryptPhone, hashPhone } from "@/server/crypto/phone";
 import { mediaStore } from "@/server/integrations/media";
 import { listingTitle, toSqft } from "@/server/modules/listings/rules";
 import type { SizeUnit } from "@/types/api";
+import { withRetry } from "../prisma/seed/retry";
 import { samplePdf } from "../prisma/seed/sample-pdf";
 
 if (process.env.NODE_ENV === "production") {
@@ -126,7 +127,7 @@ async function reset(userId: string) {
     prisma.session.deleteMany({ where: { userId } }),
     prisma.verificationToken.deleteMany({ where: { userId } }),
     prisma.contact.deleteMany({ where: { id: { in: leads.map((l) => l.contactId) }, leads: { none: { customerId: { not: userId } } } } }),
-  ]);
+  ], { timeout: 120_000, maxWait: 30_000 });
   const store = await mediaStore();
   for (const l of owned) {
     for (const i of l.images) await store.remove(i.cloudinaryId, "image").catch(() => {});
@@ -162,11 +163,11 @@ async function listing(ownerId: string, kind: "OWNER" | "AGENCY", spec: ListingS
   });
   const store = await mediaStore();
   for (let i = 0; i < spec.photos; i++) {
-    const img = await store.putImage(await photo(n * 10 + i), `listings/${l.id}`);
+    const img = await withRetry(async () => store.putImage(await photo(n * 10 + i), `listings/${l.id}`));
     await prisma.listingImage.create({ data: { listingId: l.id, cloudinaryId: img.id, url: img.url, position: i } });
   }
   if (spec.status !== "NEEDS_INFO") {
-    const doc = await store.putDocument(PDF, `documents/${l.id}`, "registry-scan.pdf");
+    const doc = await withRetry(() => store.putDocument(PDF, `documents/${l.id}`, "registry-scan.pdf"));
     await prisma.listingDocument.create({ data: { listingId: l.id, kind: "REGISTRY", fileName: "registry-scan.pdf", cloudinaryId: doc.id, uploadedAt: created } });
   }
   await prisma.listingStatusEvent.createMany({
