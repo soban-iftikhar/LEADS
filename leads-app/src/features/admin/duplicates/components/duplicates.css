@@ -21,6 +21,9 @@
 .adm .dv-lean{flex:none;display:inline-flex;align-items:baseline;gap:8px;padding:7px 12px;border-radius:999px;background:var(--m-soft);color:var(--m-ink);font-size:13px;font-weight:600}
 .adm .dv-lean b{font:700 15px var(--font-mono),monospace}
 
+.adm .dv-sync{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13.5px;color:var(--ink-2)}
+.adm .dv-sync label{display:flex;align-items:center;gap:8px;margin:0;font-weight:500;cursor:pointer}
+.adm .dv-step{font:600 12.5px var(--font-mono),monospace;color:var(--ink-3)}
 .adm .dv-photos{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
 .adm .dv-ad{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:10px;min-width:0}
 .adm .dv-cap{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:0 4px 4px}

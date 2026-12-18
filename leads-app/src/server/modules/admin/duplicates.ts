@@ -38,12 +38,16 @@ function side(l: Raw) {
 export type Side = ReturnType<typeof side>;
 
 const pending = { status: "PENDING" } as const;
+/** Pairs a person can judge by eye: both ads have photos. */
+const withPhotos = { ...pending, listingA: { imageUrls: { isEmpty: false } }, listingB: { imageUrls: { isEmpty: false } } } as const;
+/** How many pairs the screen offers at once. */
+export const QUEUE_SIZE = 6;
 
 const chanceOf = (bits: number) => Math.round((1 / (1 + 2 ** -bits)) * 100);
 
 export async function duplicateQueue() {
   const rows = await prisma.duplicatePair.findMany({
-    where: pending,
+    where: withPhotos,
     orderBy: { score: "desc" },
     take: 200,
     select: {
@@ -62,13 +66,14 @@ export async function duplicateQueue() {
         portals: [PORTAL[r.listingA.platform] ?? r.listingA.platform, PORTAL[r.listingB.platform] ?? r.listingB.platform] as [string, string],
       };
     })
-    .sort((x, y) => Number(y.cross) - Number(x.cross) || y.score - x.score);
+    .sort((x, y) => Number(y.cross) - Number(x.cross) || y.score - x.score)
+    .slice(0, QUEUE_SIZE);
 }
 export type QueueItem = Awaited<ReturnType<typeof duplicateQueue>>[number];
 
 export async function duplicateStats() {
   const [open, same, different] = await Promise.all([
-    prisma.duplicatePair.count({ where: pending }),
+    prisma.duplicatePair.count({ where: withPhotos }),
     prisma.duplicatePair.count({ where: { status: "SAME" } }),
     prisma.duplicatePair.count({ where: { status: "DIFFERENT" } }),
   ]);
@@ -77,7 +82,7 @@ export async function duplicateStats() {
 }
 
 export async function duplicateDetail(id: string) {
-  const p = await prisma.duplicatePair.findFirst({ where: { id, ...pending }, select: { id: true, score: true, evidence: true, listingA: { select: SIDE }, listingB: { select: SIDE } } });
+  const p = await prisma.duplicatePair.findFirst({ where: { id, ...withPhotos }, select: { id: true, score: true, evidence: true, listingA: { select: SIDE }, listingB: { select: SIDE } } });
   if (!p) return null;
   const ev = (p.evidence ?? {}) as Record<string, number>;
   // fields worth under half a bit either way say nothing a person needs to read

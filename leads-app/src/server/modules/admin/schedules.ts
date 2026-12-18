@@ -1,6 +1,6 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
-import { pageWindow, shortRef, type ListParams, type ListResult, type Row, type StatSet } from "@/lib/admin/resource";
+import { pageWindow, shortRef, type ListParams, type ListResult, type Row } from "@/lib/admin/resource";
 import { crawlSummary, nextRun, REPEATS, type Repeat } from "@/lib/admin/schedule";
 import { formatDateTime, formatDay } from "@/lib/format";
 import { orderFor } from "@/lib/sort";
@@ -10,7 +10,7 @@ import { notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
 import { days, filterWhere, has, oneOf, refSearch, when, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
-import { onOff, tabCounts } from "./lists";
+import { tabCounts } from "./lists";
 
 /** Crawler schedules (ADMIN_BUILD 6.8): when crawls run by themselves. */
 
@@ -86,23 +86,6 @@ export async function listSchedules(p: ListParams, take?: number): Promise<ListR
         action: r.active ? {} : null,
       }),
     ),
-  };
-}
-
-export async function scheduleStats(): Promise<StatSet> {
-  const n = (w: Prisma.CrawlScheduleWhereInput) => prisma.crawlSchedule.count({ where: { ...notArchived(), ...w } });
-  const [all, on, off, soonest, ...repeats] = await Promise.all([
-    n({}),
-    n({ active: true }),
-    n({ active: false }),
-    prisma.crawlSchedule.findFirst({ where: { ...notArchived(), active: true, nextRunAt: { not: null } }, orderBy: { nextRunAt: "asc" }, select: { nextRunAt: true } }),
-    ...REPEATS.map((r) => n({ repeat: r.value })),
-  ]);
-  return {
-    total: { label: "Total schedules", value: all, icon: "cal" },
-    types: REPEATS.map((r, i) => ({ label: r.label, value: repeats[i]!, icon: "refresh" })),
-    ends: onOff(on, off),
-    more: [{ label: "Next run", value: soonest?.nextRunAt ? formatDateTime(soonest.nextRunAt.toISOString()) : "—", icon: "clock", tone: "info" }],
   };
 }
 

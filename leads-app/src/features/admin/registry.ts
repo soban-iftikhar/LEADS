@@ -57,10 +57,10 @@ import { orderForm, listOrders, orderDetails, orderStats } from "@/server/module
 import { packageForm, countPackages, listPackages, packageStats, setPackagesOnSale } from "@/server/modules/admin/packages";
 import { paymentForm, countPayments, listPayments, methodOptions, paymentStats, unpaidOrderOptions } from "@/server/modules/admin/payments";
 import { countReports, listReports, reportDetails, reportStats } from "@/server/modules/admin/reports";
-import { cityChoices, scheduleForm, countSchedules, listSchedules, scheduleStats, setSchedulesOn, sourceChoices } from "@/server/modules/admin/schedules";
+import { cityChoices, scheduleForm, countSchedules, listSchedules, setSchedulesOn, sourceChoices } from "@/server/modules/admin/schedules";
 import { countSelection, listSelection, scrapedTypes, selectionDetails, selectionStats } from "@/server/modules/admin/selection";
 import { countSendQueue, listSendQueue, sendQueueStats } from "@/server/modules/admin/send-queue";
-import { sourceForm, listSources, setSourcesOn, sourceStats } from "@/server/modules/admin/sources";
+import { sourceForm, listSources, setSourcesOn } from "@/server/modules/admin/sources";
 import { templateForm, countTemplates, listTemplates, setTemplatesActive, templateStats } from "@/server/modules/admin/templates";
 import { userForm, countUsers, deleteUsers, listUsers, setUsersActive, userDetails, userStats } from "@/server/modules/admin/users";
 
@@ -115,8 +115,8 @@ const RESOURCES: Record<string, Resource> = {
   blog: { config: blogConfig, path: "/admin/website/blog", view: "website:view", list: listArticles, count: countBlog, stats: blogStats, counted: ["category"], details: articleDetails, toggle: setArticlesPublished, model: "blogPost" },
   orders: { config: ordersConfig, path: "/admin/customers/orders", view: "packages:viewAll", list: listOrders, stats: orderStats, options: { city: cityFilter, plan: planFilter, listingId: liveListingOptions, planId: planOnSaleOptions }, details: orderDetails, model: "order", form: form(orderForm, saveOrderAction) },
   payments: { config: paymentsConfig, path: "/admin/customers/payments", view: "packages:viewAll", list: listPayments, count: countPayments, stats: paymentStats, options: { method: methodOptions, plan: planFilter, orderId: unpaidOrderOptions }, model: "payment", form: form(paymentForm, savePaymentAction) },
-  sources: { config: sourcesConfig, path: "/admin/crawlers/sources", view: "crawl:view", list: listSources, stats: sourceStats, toggle: setSourcesOn, form: form(sourceForm, saveSourceAction) },
-  schedules: { config: schedulesConfig, path: "/admin/crawlers/schedules", view: "crawl:view", list: listSchedules, count: countSchedules, stats: scheduleStats, counted: ["repeat"], options: { source: portalFilter, portals: sourceChoices, city: cityChoices }, toggle: setSchedulesOn, model: "crawlSchedule", form: form(scheduleForm, saveScheduleAction) },
+  sources: { config: sourcesConfig, path: "/admin/crawlers/sources", view: "crawl:view", list: listSources, toggle: setSourcesOn, form: form(sourceForm, saveSourceAction) },
+  schedules: { config: schedulesConfig, path: "/admin/crawlers/schedules", view: "crawl:view", list: listSchedules, count: countSchedules, options: { source: portalFilter, portals: sourceChoices, city: cityChoices }, toggle: setSchedulesOn, model: "crawlSchedule", form: form(scheduleForm, saveScheduleAction) },
   packages: { config: packagesConfig, path: "/admin/settings/packages", view: "settings:view", list: listPackages, count: countPackages, stats: packageStats, counted: ["sold"], toggle: setPackagesOnSale, model: "packagePlan", form: form(packageForm, savePackageAction) },
   keys: { config: apiKeysConfig, path: "/admin/settings/keys", view: "settings:view", list: listApiKeys, count: countApiKeys, stats: apiKeyStats, model: "apiCredential", form: form(apiKeyForm, saveApiKeyAction) },
   activity: { config: activityConfig, path: "/admin/settings/activity", view: "audit:view", list: listActivity, count: countActivity, stats: activityStats, options: { who: activityPeople }, details: activityDetails },

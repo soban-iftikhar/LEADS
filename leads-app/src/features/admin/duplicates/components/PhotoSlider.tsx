@@ -6,13 +6,29 @@ import { Icon } from "@/components/ui/Icon";
 
 const SWIPE_PX = 40;
 
+type Props = {
+  photos: string[];
+  label: string;
+  /** Given with onMove, the slider follows this position (the side-by-side compare); the photo shown is position mod its count. */
+  position?: number;
+  onMove?: (position: number) => void;
+};
+
 /** One ad's photos, one at a time: arrows, swipe, the arrow keys, and a strip of thumbnails. */
-export function PhotoSlider({ photos, label }: { photos: string[]; label: string }) {
-  const [at, setAt] = useState(0);
+export function PhotoSlider({ photos: all, label, position, onMove }: Props) {
+  const [own, setOwn] = useState(0);
+  // a photo the portal no longer serves is dropped, so a dead link never shows as a blank frame
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
+  const photos = all.filter((src) => !broken.has(src));
+  const drop = (src: string) => setBroken((s) => new Set(s).add(src));
   const strip = useRef<HTMLDivElement>(null);
   const touch = useRef<number | null>(null);
   const count = photos.length;
-  const go = (i: number) => setAt((i + count) % count);
+  const led = position !== undefined && !!onMove;
+  const at = count ? (((led ? position : own) % count) + count) % count : 0;
+  const setAt = (i: number) => (led ? onMove(i) : setOwn(i));
+  // led: a step moves the shared position, so both sliders stay on the same photo number
+  const go = (i: number) => (led ? onMove(position + (i - at)) : setOwn((i + count) % count));
 
   // keep the current thumbnail in view; only the strip scrolls, never the pane around it
   useEffect(() => {
@@ -51,7 +67,7 @@ export function PhotoSlider({ photos, label }: { photos: string[]; label: string
       <div className="ps-main" onTouchStart={(e) => (touch.current = e.touches[0]?.clientX ?? null)} onTouchEnd={onTouchEnd}>
         {/* photos come from the portals' own image hosts, so they can't go through next/image */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img key={photos[at]} src={photos[at]} alt={`${label}, photo ${at + 1} of ${count}`} referrerPolicy="no-referrer" />
+        <img key={photos[at]} src={photos[at]} alt={`${label}, photo ${at + 1} of ${count}`} referrerPolicy="no-referrer" onError={() => drop(photos[at]!)} />
         {count > 1 && (
           <>
             <button type="button" className="ps-nav prev" onClick={() => go(at - 1)} aria-label="Previous photo">
@@ -71,7 +87,7 @@ export function PhotoSlider({ photos, label }: { photos: string[]; label: string
           {photos.map((src, i) => (
             <button key={src} type="button" className={cx("ps-th", i === at && "on")} onClick={() => setAt(i)} aria-label={`Photo ${i + 1}`} aria-current={i === at ? "true" : undefined}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" />
+              <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => drop(src)} />
             </button>
           ))}
         </div>

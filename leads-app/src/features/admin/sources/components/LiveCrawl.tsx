@@ -60,10 +60,6 @@ export function LiveCrawl({ initial }: { initial: Live }) {
   }, [busy]);
 
   const { run, starting, ads } = live;
-  const total = run?.portals.reduce(
-    (t, p) => ({ pages: t.pages + p.pages, seen: t.seen + p.seen, fresh: t.fresh + p.fresh, updated: t.updated + p.updated, rejected: t.rejected + p.rejected }),
-    { pages: 0, seen: 0, fresh: 0, updated: 0, rejected: 0 },
-  );
   const names = run?.portals.map((p) => p.name).join(", ");
 
   return (
@@ -96,15 +92,6 @@ export function LiveCrawl({ initial }: { initial: Live }) {
         <p className="lc-empty">No crawl yet. Press Crawl now on a source below to start one, and it will show here as it runs.</p>
       ) : (
         <>
-          {total && (
-            <dl className="lc-nums">
-              <div><dt>Pages read</dt><dd>{total.pages}</dd></div>
-              <div><dt>Ads found{run?.cap ? ` (cap ${run.cap} per source)` : ""}</dt><dd>{total.seen}</dd></div>
-              <div><dt>New</dt><dd>{total.fresh}</dd></div>
-              <div><dt>Updated</dt><dd>{total.updated}</dd></div>
-              <div><dt>Skipped</dt><dd>{total.rejected}</dd></div>
-            </dl>
-          )}
           {ads.length > 0 ? (
             <ol className="lc-feed" aria-label="Ads saved by this crawl, newest first" aria-live="polite">
               {ads.map((a) => (

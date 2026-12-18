@@ -1,16 +1,15 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
-import { pageWindow, shortRef, type ListParams, type ListResult, type Row, type StatSet } from "@/lib/admin/resource";
+import { pageWindow, shortRef, type ListParams, type ListResult, type Row } from "@/lib/admin/resource";
 import { formatDateTime } from "@/lib/format";
 import { parseSort } from "@/lib/sort";
 import { prisma } from "@/server/db";
 import { notArchived } from "@/server/db/soft-delete";
 import { notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
-import { portalHealth, type PortalHealth } from "./crawlers";
+import { portalHealth } from "./crawlers";
 import { range } from "./filters";
 import type { AdminActor } from "./guard";
-import { onOff, weekAgo } from "./lists";
 import { startOfToday } from "./periods";
 
 /**
@@ -67,31 +66,6 @@ export async function listSources(p: ListParams, take?: number): Promise<ListRes
         values: { name: portal.name, status: portal.active ? "on" : "off", requestsPerMinute: String(portal.requestsPerMinute) },
       }),
     ),
-  };
-}
-
-export async function sourceStats(): Promise<StatSet> {
-  const [health, today, week, total, active] = await Promise.all([
-    portalHealth(),
-    prisma.masterListing.count({ where: { scrapedAt: { gte: startOfToday() } } }),
-    prisma.masterListing.count({ where: { firstSeenAt: { gte: weekAgo() } } }),
-    prisma.masterListing.count({ where: notArchived() }),
-    prisma.masterListing.count({ where: { ...notArchived(), status: "active" } }),
-  ]);
-  const n = (h: PortalHealth) => health.filter((x) => x.health === h).length;
-  return {
-    total: { label: "Total portals", value: health.length, icon: "globe" },
-    types: [
-      { label: "Running", value: n("running"), icon: "check", tone: "ok" },
-      { label: "Not crawled", value: n("off"), icon: "x" },
-    ],
-    ends: onOff(health.length - n("off"), n("off")),
-    more: [
-      { label: "Records today", value: today, icon: "cal", tone: "info" },
-      { label: "New this week", value: week, icon: "spark" },
-      { label: "Records in all", value: total, icon: "layers" },
-      { label: "Still on sale", value: active, icon: "house" },
-    ],
   };
 }
 

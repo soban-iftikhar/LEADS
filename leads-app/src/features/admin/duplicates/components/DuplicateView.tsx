@@ -1,7 +1,7 @@
 import { formatNumber, formatPkr } from "@/lib/format";
 import type { Side } from "@/server/modules/admin/duplicates";
 import { DuplicateDecision } from "./DuplicateDecision";
-import { PhotoSlider } from "./PhotoSlider";
+import { SideBySide } from "./SideBySide";
 
 type Pair = { id: string; score: number; chance: number; same: string[]; differ: string[]; a: Side; b: Side };
 type Match = "same" | "close" | "differ" | "na";
@@ -16,25 +16,6 @@ function priceMatch(x: number, y: number): Match {
 const eq = (x: unknown, y: unknown): Match => (x == null || y == null ? "na" : x === y ? "same" : "differ");
 
 const WORD: Record<Match, string> = { same: "Same", close: "Close", differ: "Differs", na: "Only one says" };
-
-/** One ad: its photos, what it says, and where it lives. */
-function Ad({ s }: { s: Side }) {
-  return (
-    <section className="dv-ad" aria-label={`${s.portal} ad`}>
-      <PhotoSlider photos={s.photos} label={`${s.portal} ad`} />
-      <div className="dv-cap">
-        <span className={`dv-portal p-${s.platform}`}>{s.portal}</span>
-        <b>{s.title}</b>
-        {s.description && <p>{s.description}</p>}
-        {s.host && (
-          <a href={s.url} target="_blank" rel="noopener noreferrer">
-            Open ad on {s.host} ↗
-          </a>
-        )}
-      </div>
-    </section>
-  );
-}
 
 /** Right column: the two ads side by side, the facts in one table, and the decision. */
 export function DuplicateView({ pair }: { pair: Pair }) {
@@ -55,17 +36,14 @@ export function DuplicateView({ pair }: { pair: Pair }) {
       <header className="dv-head">
         <div>
           <h2 id="dv-q">Is this one property?</h2>
-          <p>Flip through both sets of photos, compare the facts, then decide.</p>
+          <p>Flip through both sets of photos side by side, compare the facts, then decide.</p>
         </div>
         <span className="dv-lean">
           {lean} <b>{pair.chance}%</b>
         </span>
       </header>
 
-      <div className="dv-photos">
-        <Ad key={`${pair.id}-a`} s={a} />
-        <Ad key={`${pair.id}-b`} s={b} />
-      </div>
+      <SideBySide key={pair.id} a={a} b={b} />
 
       <table className="dv-table">
         <thead>
