@@ -66,6 +66,7 @@ export const contactsConfig: ResourceConfig = {
     { key: "status", label: "Messages", kind: "select", options: [{ value: "ok", label: "Can message" }, { value: "dnc", label: "Do not contact" }] },
   ],
   addLabel: "Add contact",
+  formHref: "/admin/outreach/contacts",
   perms: { create: "prospects:create", update: "prospects:update", delete: "prospects:delete", export: "prospects:export", toggle: "prospects:update" },
   restorable: true,
   toggle: { on: "Can message", off: "Do not contact" },

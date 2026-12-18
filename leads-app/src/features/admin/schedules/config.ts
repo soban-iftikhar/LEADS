@@ -1,16 +1,17 @@
 import type { ResourceConfig } from "@/lib/admin/resource";
-import { REPEATS } from "@/lib/admin/schedule";
+import { CRAWL_TYPES, REPEATS, WINDOWS } from "@/lib/admin/schedule";
 
 export const schedulesConfig: ResourceConfig = {
   resource: "schedules",
   title: "Schedules",
-  sub: "When crawlers run by themselves",
+  sub: "What the crawlers collect, and when they run by themselves",
   noun: "schedule",
   columns: [
     { key: "id", label: "Schedule ID", type: "text", fixed: true },
     { key: "name", label: "Name", type: "text", sort: "name", fixed: true },
     { key: "sources", label: "Sources", type: "text" },
     { key: "target", label: "What", type: "text", sort: "target" },
+    { key: "last", label: "Last run", type: "text", sort: "last", off: true },
     { key: "repeat", label: "Repeats", type: "text", sort: "repeat" },
     { key: "next", label: "Next run", type: "text", sort: "next" },
     { key: "added", label: "Added", type: "text", sort: "added", off: true },
@@ -28,14 +29,26 @@ export const schedulesConfig: ResourceConfig = {
     { key: "added", label: "Added", kind: "date", more: true },
   ],
   fields: [
-    { key: "name", label: "Name", kind: "text", required: true },
+    { key: "name", label: "Name", kind: "text", required: true, placeholder: "Islamabad houses for sale" },
     { key: "portals", label: "Sources", kind: "select" },
-    { key: "target", label: "What", kind: "text", required: true, hint: "Like Islamabad · all, or G-13, B-17" },
-    { key: "repeat", label: "Repeats", kind: "select", options: REPEATS.map((r) => ({ value: r.value, label: r.label })) },
+    { key: "city", label: "City", kind: "select", section: "What to collect", hint: "Cities come from Settings: a new city shows here once it is turned on" },
+    {
+      key: "category",
+      label: "Property type",
+      kind: "select",
+      options: [{ value: "", label: "Every type" }, ...CRAWL_TYPES.map((t) => ({ value: t.value, label: `${t.label} (${t.sources})` }))],
+      hint: "A source that doesn't list this type collects nothing",
+    },
+    { key: "purpose", label: "For", kind: "select", options: [{ value: "", label: "Sale and rent" }, { value: "sale", label: "Sale" }, { value: "rent", label: "Rent" }] },
+    { key: "maxListings", label: "How many listings", kind: "number", placeholder: "No limit", hint: "Per source, 1 to 5,000. Empty: as many as it finds" },
+    { key: "window", label: "How far back", kind: "select", options: WINDOWS.map((w) => ({ value: w.value, label: w.label })), default: "24" },
+    { key: "repeat", label: "Repeats", kind: "select", section: "When", options: REPEATS.map((r) => ({ value: r.value, label: r.label })) },
     { key: "status", label: "Status", kind: "select", options: [{ value: "on", label: "Active" }, { value: "off", label: "Blocked" }] },
   ],
   addLabel: "New schedule",
-  perms: { create: "crawl:update", update: "crawl:update", delete: "crawl:update", export: "crawl:view", toggle: "crawl:update" },
+  formHref: "/admin/crawlers/schedules",
+  perms: { create: "crawl:update", update: "crawl:update", delete: "crawl:update", export: "crawl:view", toggle: "crawl:update", run: "crawl:run" },
+  rowAction: { label: "Run now", icon: "refresh" },
   restorable: true,
   toggle: { on: "Active", off: "Blocked" },
   emptyHint: "No schedules. The nightly crawl still runs at 2 am.",

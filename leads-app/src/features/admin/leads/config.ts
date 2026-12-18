@@ -63,11 +63,16 @@ export const leadsConfig: ResourceConfig = {
     { key: "followUp", label: "Follow-up", kind: "date", more: true },
   ],
   fields: [
-    { key: "buyerName", label: "Buyer", kind: "text", required: true },
+    { key: "listingId", label: "Property", kind: "select", createOnly: true, required: true, wide: true, hint: "Only live listings. The lead counts toward its running package.", section: "Property" },
+    { key: "buyerName", label: "Buyer", kind: "text", required: true, section: "Buyer" },
+    { key: "phone", label: "Buyer's WhatsApp", kind: "tel", createOnly: true, required: true, placeholder: "0300 1234567", hint: "Stored encrypted; the customer sees it with the lead" },
+    { key: "budgetMin", label: "Budget from (PKR)", kind: "number", hint: "1.2 Cr or 1,20,00,000 both work" },
+    { key: "budgetMax", label: "Budget up to (PKR)", kind: "number" },
     {
       key: "stage",
       label: "Stage",
       kind: "select",
+      section: "Follow up",
       options: [
         { value: "NEW", label: "New" },
         { value: "CONTACTED", label: "Contacted" },
@@ -79,7 +84,9 @@ export const leadsConfig: ResourceConfig = {
     { key: "timeline", label: "Wants to buy", kind: "text", hint: "For example: within 2 months" },
     { key: "note", label: "Note", kind: "textarea", hint: "The customer sees this note too" },
   ],
-  perms: { update: "leads:update", delete: "leads:delete", export: "leads:export" },
+  addLabel: "Add lead",
+  formHref: "/admin/leads",
+  perms: { create: "leads:create", update: "leads:update", delete: "leads:delete", export: "leads:export" },
   restorable: true,
-  emptyHint: "Leads appear here as they are delivered.",
+  emptyHint: "Leads appear here as they are delivered, or add one a buyer gave us by phone.",
 };

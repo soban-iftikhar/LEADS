@@ -4,7 +4,7 @@ import { YES_NO } from "@/lib/options";
 export const buyersConfig: ResourceConfig = {
   resource: "buyers",
   title: "Buyers",
-  sub: "People who signed in on the buyer site with their phone",
+  sub: "Accounts on the buyer site. They sign in with their phone.",
   noun: "buyer",
   columns: [
     { key: "id", label: "Buyer ID", type: "text", fixed: true },
@@ -29,8 +29,13 @@ export const buyersConfig: ResourceConfig = {
     { key: "joined", label: "Joined", kind: "date", more: true },
     { key: "login", label: "Last login", kind: "date", more: true },
   ],
-  fields: [{ key: "name", label: "Name", kind: "text", required: true }],
-  perms: { update: "buyers:update", delete: "buyers:delete", export: "buyers:export", toggle: "buyers:update" },
+  fields: [
+    { key: "name", label: "Name", kind: "text", required: true },
+    { key: "phone", label: "WhatsApp", kind: "tel", createOnly: true, required: true, hint: "They sign in on the buyer site with a code sent to this number" },
+  ],
+  addLabel: "Add buyer",
+  formHref: "/admin/buyers",
+  perms: { create: "buyers:create", update: "buyers:update", delete: "buyers:delete", export: "buyers:export", toggle: "buyers:update" },
   deleteText: "Their login, name and number are removed for good and coming visits are cancelled. To only stop them, set them to Blocked.",
   toggle: { on: "Active", off: "Blocked" },
   emptyHint: "Buyers appear here once they verify their phone on the buyer site.",
@@ -89,6 +94,7 @@ export const visitsConfig: ResourceConfig = {
       ],
     },
   ],
+  formHref: "/admin/buyers/visits",
   perms: { update: "buyers:update", delete: "buyers:delete", export: "buyers:export" },
   deleteText: "The visit is removed for the buyer and the seller. This can't be undone.",
   emptyHint: "No visits yet.",

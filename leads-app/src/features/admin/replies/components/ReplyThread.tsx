@@ -6,6 +6,8 @@ type Thread = {
   id: string;
   name: string;
   property: string;
+  /** A seller we invited, not a buyer in a campaign. */
+  seller?: boolean;
   guess: string;
   confidence: number | null;
   messages: { id: string; mine: boolean; body: string; status: string; at: string }[];
@@ -35,7 +37,7 @@ export function ReplyThread({ t }: { t: Thread }) {
           </div>
         ))}
       </div>
-      <DecisionBar key={t.id} messageId={t.id} guess={t.guess} confidence={t.confidence} />
+      <DecisionBar key={t.id} messageId={t.id} guess={t.guess} confidence={t.confidence} seller={t.seller} />
     </div>
   );
 }

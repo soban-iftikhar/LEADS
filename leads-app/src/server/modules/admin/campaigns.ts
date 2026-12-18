@@ -3,9 +3,11 @@ import { Prisma, type CampaignStatus, type Channel } from "@prisma/client";
 import { listingRef } from "@/features/buyer/format";
 import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type Row, type StatSet } from "@/lib/admin/resource";
 import { formatDay } from "@/lib/format";
+import type { Option } from "@/lib/options";
 import { orderFor } from "@/lib/sort";
 import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
+import { conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
 import { days, filterWhere, has, oneOf, refSearch, when, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
@@ -75,6 +77,7 @@ export async function listCampaigns(p: ListParams, take?: number): Promise<ListR
         startedAt: true,
         endedAt: true,
         archivedAt: true,
+        matchParams: true,
         listing: { select: { id: true, title: true, locality: { select: { name: true } }, customer: CUSTOMER } },
         order: { select: { _count: { select: { leads: true } } } },
         _count: { select: { targets: true } },
@@ -110,6 +113,8 @@ export async function listCampaigns(p: ListParams, take?: number): Promise<ListR
         },
         // planned and finished campaigns can't be switched
         toggle: r.status === "RUNNING" || r.status === "PAUSED" ? { on: r.status === "RUNNING", confirm: { title: "Pause this campaign?", text: "No more messages go out for this property until you set it to Running again.", label: "Pause" } } : undefined,
+        // how wide it looks can change until it finishes; the next people it picks follow the new values
+        values: r.status === "DONE" ? undefined : matchValues(r.matchParams),
       };
     }),
   };
@@ -161,3 +166,83 @@ export async function setCampaignsRunning(actor: AdminActor, ids: string[], on: 
 
 /** For the numbers per filter. */
 export const countCampaigns = (p: ListParams) => prisma.campaign.count({ where: where(p) });
+
+// --- starting by hand (DR-58) and how wide a campaign looks ------------------------------------
+
+/** What the form sends: price range %, distance km, exact type only. */
+export type MatchInput = { priceWindow: number; radiusKm: number; sameType: boolean };
+
+/** The outreach worker's defaults (python-service leads/agents/matching.py MatchParams). */
+const MATCH_DEFAULTS = { price_window_pct: 25, radius_km: 5, same_type: false };
+
+const matchJson = (m: MatchInput) => ({ price_window_pct: m.priceWindow, radius_km: m.radiusKm, same_type: m.sameType });
+
+function matchValues(raw: Prisma.JsonValue): Record<string, string> {
+  const j = { ...MATCH_DEFAULTS, ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) } as Record<string, unknown>;
+  return { priceWindow: String(j.price_window_pct), radiusKm: String(j.radius_km), sameType: j.same_type === true ? "yes" : "no" };
+}
+
+/** A package that can get a campaign now: paid, its window open, its listing live, no campaign running yet. */
+const startable = (now: Date): Prisma.OrderWhereInput => ({
+  ...notArchived(),
+  status: "ACTIVE",
+  windowStartsAt: { lte: now },
+  windowEndsAt: { gt: now },
+  listing: { status: "APPROVED", blockedAt: null, archivedAt: null },
+  OR: [{ campaign: null }, { campaign: { status: "PLANNED" } }],
+});
+
+/** Choices for New campaign. */
+export async function campaignOrderOptions(): Promise<Option[]> {
+  const rows = await prisma.order.findMany({
+    where: startable(new Date()),
+    orderBy: { windowStartsAt: "desc" },
+    take: 200,
+    select: { id: true, leadCount: true, deliveredCount: true, listing: { select: { title: true, customer: CUSTOMER } } },
+  });
+  return rows.map((o) => ({ value: o.id, label: `${o.listing.title} · ${customerName(o.listing.customer)} · ${o.deliveredCount}/${o.leadCount} leads` }));
+}
+
+/**
+ * New campaign: the outreach worker starts finding buyers for this paid package now, with these
+ * settings. It shows as Planned for a few seconds, until the worker picks it up.
+ */
+export async function startCampaign(actor: AdminActor, orderId: string, m: MatchInput): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const now = new Date();
+    const o = await tx.order.findFirst({ where: { id: orderId, ...notArchived() }, select: { id: true, status: true, windowStartsAt: true, windowEndsAt: true, listingId: true, listing: { select: { title: true } }, campaign: { select: { id: true, status: true } } } });
+    if (!o) throw notFound("We couldn't find that package.");
+    if (!(await tx.order.count({ where: { id: o.id, ...startable(now) } }))) {
+      if (o.campaign?.status === "RUNNING") throw conflict("This package's campaign is already running.");
+      if (o.campaign?.status === "PAUSED") throw conflict("This package's campaign is paused: set it to Running in the list.");
+      if (o.campaign?.status === "DONE") throw conflict("This package's campaign has finished.");
+      if (o.status !== "ACTIVE") throw conflict("This package isn't paid and running yet.");
+      throw conflict("This package's listing isn't live, or its delivery window isn't open.");
+    }
+    const matchParams = matchJson(m);
+    const c = o.campaign
+      ? await tx.campaign.update({ where: { id: o.campaign.id }, data: { matchParams }, select: { id: true } })
+      : await tx.campaign.create({ data: { orderId: o.id, listingId: o.listingId, matchParams }, select: { id: true } });
+    await tx.jobRequest.create({ data: { type: "CAMPAIGN_START", payload: { orderId: o.id, campaignId: c.id, matchParams }, requestedById: actor.id } });
+    await audit(tx, { actorId: actor.id, action: "campaign.started", entity: "campaign", entityId: c.id, after: matchParams, summary: `Started a campaign · ${o.listing.title}`, ip: actor.ip });
+  });
+}
+
+/** Changes how wide a campaign looks; people already picked stay picked. */
+export async function editCampaignMatch(actor: AdminActor, id: string, m: MatchInput): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const c = await tx.campaign.findFirst({ where: { id, ...notArchived() }, select: { status: true, matchParams: true, listing: { select: { title: true } } } });
+    if (!c) throw notFound("We couldn't find that campaign.");
+    if (c.status === "DONE") throw conflict("This campaign has finished.");
+    const before = c.matchParams && typeof c.matchParams === "object" && !Array.isArray(c.matchParams) ? c.matchParams : {};
+    const matchParams = { ...before, ...matchJson(m) };
+    await tx.campaign.update({ where: { id }, data: { matchParams } });
+    await audit(tx, { actorId: actor.id, action: "campaign.updated", entity: "campaign", entityId: id, before, after: matchParams, summary: `Changed who the campaign looks for · ${c.listing.title}`, ip: actor.ip });
+  });
+}
+
+/** The edit page's values; a finished campaign can't be changed. */
+export async function campaignForm(id: string): Promise<Record<string, string> | null> {
+  const r = await prisma.campaign.findFirst({ where: { id, ...notArchived(), status: { not: "DONE" } }, select: { matchParams: true } });
+  return r && matchValues(r.matchParams);
+}

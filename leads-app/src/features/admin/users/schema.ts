@@ -8,7 +8,8 @@ export const userSchema = z.object({
   id: z.uuid().optional(),
   kind: z.enum(PANEL_KINDS).optional(),
   name: z.string().trim().min(2, "Full name is needed").max(80),
-  email: z.email("Enter a valid email").max(255).optional(),
+  // empty on edit keeps the current address
+  email: z.union([z.literal("").transform(() => undefined), z.email("Enter a valid email").max(255)]).optional(),
   agencyName: optional(80),
   ...officeFields,
 });

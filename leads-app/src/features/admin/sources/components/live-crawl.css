@@ -1,0 +1,31 @@
+/* Crawlers > Sources: the latest crawl as it runs */
+.adm .lc{padding:20px 24px;gap:16px}
+.adm .lc-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.adm .lc-head h2{margin:0;font-size:17px}
+.adm .lc-time{margin-left:auto;font:600 13px var(--font-mono),monospace;color:var(--ink-3)}
+.adm .lc-dot{animation:lc-pulse 1.2s ease-in-out infinite}
+@keyframes lc-pulse{50%{opacity:.25}}
+.adm .lc-nums{margin:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.adm .lc-nums>div{padding:12px 14px;border:1px solid var(--line);border-radius:6px}
+.adm .lc-nums dt{font-size:12.5px;color:var(--ink-3)}
+.adm .lc-nums dd{margin:2px 0 0;font:800 24px var(--font-mono),monospace;letter-spacing:-.03em}
+.adm .lc-what{margin:-8px 0 0;font-size:13.5px;color:var(--ink-2)}
+.adm .lc-note{margin:0;padding:10px 12px;border-radius:6px;background:var(--warn-soft);color:var(--warn);font-size:13.5px}
+.adm .lc-empty{margin:0;color:var(--ink-3);font-size:14px}
+.adm .lc-feed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.adm .lc-feed li{display:grid;grid-template-columns:56px minmax(0,1fr) auto auto 72px;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line);animation:lc-in .45s cubic-bezier(.22,.8,.24,1) both}
+@keyframes lc-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.adm .lc-ph{width:56px;height:42px;border-radius:5px;overflow:hidden;background:var(--surface-2)}
+.adm .lc-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.adm .lc-tx{min-width:0;display:flex;flex-direction:column;gap:2px}
+.adm .lc-tx a{font-size:14px;font-weight:600;color:inherit;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adm .lc-tx a:hover{text-decoration:underline}
+.adm .lc-tx span{font-size:12.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adm .lc-price{font:700 13.5px var(--font-mono),monospace;white-space:nowrap}
+.adm .lc-feed time{font-size:12.5px;color:var(--ink-3);text-align:right;white-space:nowrap}
+@media (max-width:900px){
+  .adm .lc-nums{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .adm .lc-feed li{grid-template-columns:48px minmax(0,1fr) auto}
+  .adm .lc-feed li .pill,.adm .lc-feed time{display:none}
+}
+@media (prefers-reduced-motion:reduce){.adm .lc-dot,.adm .lc-feed li{animation:none}}

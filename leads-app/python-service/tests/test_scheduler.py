@@ -198,7 +198,7 @@ def test_portal_left_running_by_a_dead_spider_is_failed_with_a_reason(db, rds):
 
 def test_manual_crawl_request_is_claimed_once_and_marked_done(db, monkeypatch):
     started = []
-    monkeypatch.setattr(job_tasks, "start_run", lambda trigger: started.append(trigger) or "run-123")
+    monkeypatch.setattr(job_tasks, "start_run", lambda trigger, **kw: started.append(trigger) or "run-123")
     with db.connection() as conn:
         conn.execute("INSERT INTO ops.job_requests (type, payload) VALUES ('CRAWL_MANUAL', '{}')")
         conn.execute("INSERT INTO ops.job_requests (type, payload, run_after) VALUES ('CRAWL_MANUAL', '{}', now() + interval '1 hour')")
@@ -210,7 +210,7 @@ def test_manual_crawl_request_is_claimed_once_and_marked_done(db, monkeypatch):
 
 
 def test_failed_job_request_is_retried_with_backoff_then_failed(db, monkeypatch):
-    def boom(trigger):
+    def boom(trigger, **kw):
         raise RuntimeError("redis down")
     monkeypatch.setattr(job_tasks, "start_run", boom)
     with db.connection() as conn:

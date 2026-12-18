@@ -12,6 +12,8 @@ Usage:
     python scripts/daily_scrape.py --trigger manual      # no day lock
     python scripts/daily_scrape.py --trigger manual --portal olx --portal ilaan
     python scripts/daily_scrape.py --catchup             # only if the last good run is > 25 h old
+    python scripts/daily_scrape.py --trigger manual --portal ilaan --city Islamabad --category house \
+        --purpose sale --max 50 --all-pages             # what a schedule can ask for (DR-61)
 
 Exit code: 0 success, 1 partial, 2 failed, 3 skipped (already ran / not needed).
 """
@@ -51,7 +53,16 @@ def main() -> int:
     ap.add_argument("--catchup", action="store_true", help="run only if a catch-up is needed")
     ap.add_argument("--portal", action="append", help="limit to these portals (repeatable)")
     ap.add_argument("--window-hours", type=int, default=runs.WINDOW_HOURS)
+    ap.add_argument("--city", help="one city, as named in config.regions")
+    ap.add_argument("--category", help="house, flat, shop, residential_plot … (what the spiders call them)")
+    ap.add_argument("--purpose", choices=["sale", "rent"])
+    ap.add_argument("--max", type=int, help="stop each source after this many listings")
+    ap.add_argument("--all-pages", action="store_true", help="every page, not only ads from the window")
     args = ap.parse_args()
+    options = None
+    if args.city or args.category or args.purpose or args.max or args.all_pages:
+        options = {"city": args.city, "category": args.category, "purpose": args.purpose, "max_listings": args.max,
+                   "window_hours": None if args.all_pages else args.window_hours}
 
     pool = get_pool()
     trigger = "catchup" if args.catchup else args.trigger
@@ -67,24 +78,15 @@ def main() -> int:
         if not runs.acquire_day_lock(rds, day):
             log.info("run for %s already taken (Redis lock); exiting", day)
             return 3
-    created = runs.create_run(pool, trigger, args.window_hours, day)
+    created = runs.create_run(pool, trigger, args.window_hours, day, portals=args.portal, options=options)
     if created is None:
         log.info("%s run for %s already exists; exiting", trigger, day)
         return 3
     run_id, portals = created
-    if args.portal:
-        skipped = [p for p in portals if p not in args.portal]
-        with pool.connection() as conn:
-            for p in skipped:
-                conn.execute(
-                    """UPDATE master.crawl_run_portals SET status = 'skipped', finished_at = now()
-                       WHERE run_id = %s AND platform = %s""", (run_id, p))
-        portals = [p for p in portals if p in args.portal]
-
     log.info("run %s (%s): %s", run_id, trigger, portals)
     try:
         with ThreadPoolExecutor(max_workers=max(1, len(portals))) as pool_exec:
-            for res in pool_exec.map(lambda p: runs.run_portal_process(pool, run_id, p, args.window_hours), portals):
+            for res in pool_exec.map(lambda p: runs.run_portal_process(pool, run_id, p, args.window_hours, options=options), portals):
                 log.info("%s: %s", res["platform"], res["error"] or "finished")
     except (KeyboardInterrupt, SystemExit):
         log.error("interrupted: stopping spiders and closing the run")

@@ -2,6 +2,7 @@ import "server-only";
 import { byLabel, type Option } from "@/lib/options";
 import { prisma } from "@/server/db";
 import { notArchived, ON_SITE } from "@/server/db/soft-delete";
+import { isPlaceholderEmail } from "@/server/modules/prospects/account";
 import { CUSTOMER, customerName } from "./lists";
 
 /** Filter and form choices that live in the config tables (cities, areas, plans, portals). */
@@ -30,7 +31,8 @@ export async function portalFilter(): Promise<Option[]> {
 /** Who a listing can be added for. */
 export async function customerOptions(): Promise<Option[]> {
   const rows = await prisma.user.findMany({ where: { kind: { in: ["OWNER", "AGENT", "AGENCY"] }, status: { in: ["ACTIVE", "PENDING_APPROVAL"] } }, select: { id: true, ...CUSTOMER.select } });
-  return byLabel(rows.map((u) => ({ value: u.id, label: `${customerName(u)} (${u.email})` })));
+  // an account we made from a seller's ad has a made-up email until they sign up (DR-59)
+  return byLabel(rows.map((u) => ({ value: u.id, label: `${customerName(u)} (${isPlaceholderEmail(u.email) ? "hasn't signed up yet" : u.email})` })));
 }
 
 /** One area by id, with its city: names repeat between cities. */

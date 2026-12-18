@@ -1,7 +1,7 @@
 import { formatNumber, formatPkr } from "@/lib/format";
 import type { Side } from "@/server/modules/admin/duplicates";
 import { DuplicateDecision } from "./DuplicateDecision";
-import { NoPhoto } from "./DuplicateList";
+import { PhotoSlider } from "./PhotoSlider";
 
 type Pair = { id: string; score: number; chance: number; same: string[]; differ: string[]; a: Side; b: Side };
 type Match = "same" | "close" | "differ" | "na";
@@ -17,25 +17,22 @@ const eq = (x: unknown, y: unknown): Match => (x == null || y == null ? "na" : x
 
 const WORD: Record<Match, string> = { same: "Same", close: "Close", differ: "Differs", na: "Only one says" };
 
-function Photo({ s }: { s: Side }) {
+/** One ad: its photos, what it says, and where it lives. */
+function Ad({ s }: { s: Side }) {
   return (
-    <figure className="dv-photo">
-      {s.photo ? (
-        // eslint-disable-next-line @next/next/no-img-element -- portal-hosted photo, outside next/image's allowed hosts
-        <img src={s.photo} alt={`Photo from the ${s.portal} ad`} referrerPolicy="no-referrer" />
-      ) : (
-        <span className="dv-nophoto"><NoPhoto />No photo on this ad</span>
-      )}
-      <figcaption>
+    <section className="dv-ad" aria-label={`${s.portal} ad`}>
+      <PhotoSlider photos={s.photos} label={`${s.portal} ad`} />
+      <div className="dv-cap">
         <span className={`dv-portal p-${s.platform}`}>{s.portal}</span>
         <b>{s.title}</b>
+        {s.description && <p>{s.description}</p>}
         {s.host && (
           <a href={s.url} target="_blank" rel="noopener noreferrer">
             Open ad on {s.host} ↗
           </a>
         )}
-      </figcaption>
-    </figure>
+      </div>
+    </section>
   );
 }
 
@@ -58,7 +55,7 @@ export function DuplicateView({ pair }: { pair: Pair }) {
       <header className="dv-head">
         <div>
           <h2 id="dv-q">Is this one property?</h2>
-          <p>Two ads that look alike. Check the photos and the facts, then decide.</p>
+          <p>Flip through both sets of photos, compare the facts, then decide.</p>
         </div>
         <span className="dv-lean">
           {lean} <b>{pair.chance}%</b>
@@ -66,8 +63,8 @@ export function DuplicateView({ pair }: { pair: Pair }) {
       </header>
 
       <div className="dv-photos">
-        <Photo s={a} />
-        <Photo s={b} />
+        <Ad key={`${pair.id}-a`} s={a} />
+        <Ad key={`${pair.id}-b`} s={b} />
       </div>
 
       <table className="dv-table">

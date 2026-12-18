@@ -157,3 +157,9 @@ export async function testApiKey(actor: AdminActor, id: string): Promise<{ ok: b
 
 /** For the numbers per filter. */
 export const countApiKeys = (p: ListParams) => prisma.apiCredential.count({ where: where(p) });
+
+/** The edit page's values. The key itself never leaves the server. */
+export async function apiKeyForm(id: string): Promise<Record<string, string> | null> {
+  const r = await prisma.apiCredential.findFirst({ where: { id, ...notArchived() } });
+  return r && { service: r.service, label: r.label, purpose: r.purpose, key: "" };
+}

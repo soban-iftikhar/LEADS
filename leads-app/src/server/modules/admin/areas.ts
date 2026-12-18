@@ -152,3 +152,9 @@ export async function regionOptions() {
 
 /** For the numbers per filter. */
 export const countAreas = (p: ListParams) => prisma.locality.count({ where: where(p) });
+
+/** The edit page's values. */
+export async function areaForm(id: string): Promise<Record<string, string> | null> {
+  const r = await prisma.locality.findFirst({ where: { id, ...notArchived() } });
+  return r && { name: r.name, regionId: r.regionId, kind: r.kind, status: r.active ? "active" : "off" };
+}

@@ -8,7 +8,7 @@ export const POST = route({
   auth: "session",
   body: otpSchema,
   limits: [{ key: "verify-phone", limit: 20, windowSeconds: 900 }],
-  handler: async ({ auth, body }) => {
-    return ok(await verifyPhone(auth.user, body.otp));
+  handler: async ({ auth, body, ip }) => {
+    return ok(await verifyPhone(auth.user, body.otp, ip));
   },
 });

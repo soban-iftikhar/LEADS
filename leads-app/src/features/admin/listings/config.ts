@@ -7,6 +7,9 @@ import { PROPERTY_TYPES } from "@/lib/property-types";
 const TYPE_OPTIONS = PROPERTY_TYPES.map((t) => ({ value: t.slug, label: `${t.label} (${CATEGORY[t.form] ?? t.form})` }));
 const BEDS = Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
+export const FURNISHING = { FURNISHED: "Furnished", SEMI: "Semi furnished", UNFURNISHED: "Unfurnished" };
+export const APPROVED_BY = { CDA: "CDA", RDA: "RDA", NOC: "NOC" };
+
 const LISTING_STATE = { APPROVED: "Live", NEEDS_INFO: "Needs info", PAUSED: "Paused", REJECTED: "Rejected", ARCHIVED: "Removed by customer", SOLD: "Sold", UNDER_REVIEW: "Waiting" };
 
 // the review queue shares these (review-queue/config.ts)
@@ -34,20 +37,45 @@ export const listingFilters: Filter[] = [
 
 const choices = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
 
+/** Facts a plot doesn't have: rooms, floors, furnishing. */
+const BUILT = { key: "category", in: ["HOUSE", "FLAT", "COMMERCIAL"] };
+const ROOMS = { key: "category", in: ["HOUSE", "FLAT"] };
+const STACKED = { key: "category", in: ["FLAT", "COMMERCIAL"] };
+const YES_OR_NO = [
+  { value: "yes", label: "Yes" },
+  { value: "no", label: "No" },
+];
+
+/** app.listings, column for column; the form type and price, size and area are needed to go to review. */
 export const listingFields: Field[] = [
-  { key: "customerId", label: "Customer", kind: "select", createOnly: true, required: true, hint: "Who the listing belongs to" },
+  { key: "customerId", label: "Customer", kind: "select", createOnly: true, required: true, hint: "Who the listing belongs to", section: "Owner" },
+  { key: "ownerName", label: "Owner's name", kind: "text", hint: "When an agent or agency lists for someone. Only our team sees this" },
   { key: "state", label: "Approval", kind: "select", editOnly: true, hint: "A live listing can be paused or sold. Waiting ones are decided with Review", options: choices(LISTING_STATE) },
-  { key: "category", label: "Type", kind: "select", required: true, options: choices(CATEGORY) },
-  { key: "subType", label: "Property type", kind: "select", options: TYPE_OPTIONS, hint: "Shop, office, upper portion…; it must belong to the Type" },
-  { key: "sizeValue", label: "Size", kind: "number", required: true },
-  { key: "sizeUnit", label: "Size unit", kind: "select", required: true, options: choices(SIZE_UNIT) },
-  { key: "localityId", label: "Area", kind: "select", required: true },
-  { key: "addressText", label: "Address", kind: "text" },
+
+  { key: "category", label: "Type", kind: "select", required: true, options: choices(CATEGORY), section: "Property" },
+  { key: "subType", label: "Property type", kind: "select", options: TYPE_OPTIONS, placeholder: "Not set", hint: "Shop, office, upper portion…; it must belong to the Type" },
   { key: "pricePkr", label: "Price (PKR)", kind: "number", required: true, hint: "1,20,00,000 or 1.2 Cr both work" },
-  { key: "bedrooms", label: "Beds", kind: "number" },
-  { key: "bathrooms", label: "Baths", kind: "number" },
-  { key: "ownerName", label: "Owner's name", kind: "text", hint: "Only our team sees this" },
-  { key: "description", label: "Description", kind: "textarea" },
+  { key: "sizeValue", label: "Size", kind: "number", required: true, placeholder: "10" },
+  { key: "sizeUnit", label: "Size unit", kind: "select", required: true, options: choices(SIZE_UNIT) },
+
+  { key: "localityId", label: "Area", kind: "select", required: true, hint: "Its city comes with the area", section: "Location" },
+  { key: "addressText", label: "Address", kind: "text", placeholder: "House 12, Street 4" },
+
+  { key: "bedrooms", label: "Beds", kind: "number", when: ROOMS, section: "Features" },
+  { key: "bathrooms", label: "Baths", kind: "number", when: ROOMS },
+  { key: "storeys", label: "Storeys", kind: "number", when: { key: "category", in: ["HOUSE", "COMMERCIAL"] }, hint: "How many floors the building has" },
+  { key: "floor", label: "Floor", kind: "number", when: STACKED, hint: "The floor it is on; 0 is the ground floor" },
+  { key: "totalFloors", label: "Floors in the building", kind: "number", when: STACKED },
+  { key: "yearBuilt", label: "Year built", kind: "number", when: BUILT, placeholder: "2018" },
+  { key: "furnishing", label: "Furnishing", kind: "select", when: BUILT, placeholder: "Not set", options: choices(FURNISHING) },
+  { key: "approvedBy", label: "Approved by", kind: "select", placeholder: "Not set", options: choices(APPROVED_BY) },
+  { key: "possession", label: "Possession", kind: "select", placeholder: "Not set", options: YES_OR_NO, hint: "Can the buyer move in or build now" },
+  { key: "installments", label: "On installments", kind: "select", placeholder: "Not set", options: YES_OR_NO },
+  { key: "isCorner", label: "Corner", kind: "check" },
+  { key: "isParkFacing", label: "Park facing", kind: "check" },
+  { key: "isBoulevard", label: "On a boulevard", kind: "check" },
+
+  { key: "description", label: "Description", kind: "textarea", section: "Description", placeholder: "What a buyer should know about this property" },
 ];
 
 export const listingsConfig: ResourceConfig = {
@@ -96,6 +124,8 @@ export const listingsConfig: ResourceConfig = {
   ],
   fields: listingFields,
   addLabel: "Add listing",
+  formHref: "/admin/listings",
+  formSub: "A property a customer is selling. It goes to Review once added",
   perms: { create: "listings:create", update: "listings:update", delete: "listings:delete", export: "listings:export", toggle: "listings:update", run: "listings:approve" },
   restorable: true,
   toggle: { on: "Active", off: "Blocked" },

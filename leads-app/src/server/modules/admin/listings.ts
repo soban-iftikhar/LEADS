@@ -5,7 +5,7 @@ import { listingRef, sizeText } from "@/features/buyer/format";
 import { pageWindow, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet } from "@/lib/admin/resource";
 import { formatDay } from "@/lib/format";
 import { CATEGORY } from "@/lib/labels";
-import { propertyType, typeFilter } from "@/lib/property-types";
+import { fitsForm, propertyType, typeFilter } from "@/lib/property-types";
 import { orderFor } from "@/lib/sort";
 import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
@@ -284,7 +284,42 @@ export type ListingInput = {
   description?: string;
   /** Live, paused or sold; anything else is decided with Review. */
   state?: string;
+} & Partial<ListingExtras>;
+
+/** Columns only staff fill in (the owner's form has no place for them). */
+type ListingExtras = {
+  storeys: number | null;
+  floor: number | null;
+  totalFloors: number | null;
+  yearBuilt: number | null;
+  furnishing: string | null;
+  approvedBy: string | null;
+  possession: boolean | null;
+  installments: boolean | null;
+  isCorner: boolean;
+  isParkFacing: boolean;
+  isBoulevard: boolean;
 };
+
+/** A plot has no rooms or floors: what doesn't fit the type is cleared, so stale facts never show. */
+function extrasFor(category: ListingCategory, given: Partial<ListingExtras>): Prisma.ListingUncheckedUpdateInput {
+  const x: ListingExtras = { storeys: null, floor: null, totalFloors: null, yearBuilt: null, furnishing: null, approvedBy: null, possession: null, installments: null, isCorner: false, isParkFacing: false, isBoulevard: false, ...given };
+  const built = category !== "PLOT";
+  const stacked = category === "FLAT" || category === "COMMERCIAL";
+  return {
+    storeys: category === "HOUSE" || category === "COMMERCIAL" ? x.storeys : null,
+    floor: stacked ? x.floor : null,
+    totalFloors: stacked ? x.totalFloors : null,
+    yearBuilt: built ? x.yearBuilt : null,
+    furnishing: built ? x.furnishing : null,
+    approvedBy: x.approvedBy,
+    possession: x.possession,
+    installments: x.installments,
+    isCorner: x.isCorner,
+    isParkFacing: x.isParkFacing,
+    isBoulevard: x.isBoulevard,
+  };
+}
 
 /** The customer behind a listing, for the customer's own listing service with our team's rights. */
 async function ownerFor(customerId: string): Promise<Owner> {
@@ -300,20 +335,30 @@ async function listingOf(id: string) {
 }
 
 /** Everything a customer can do with a listing, done for them. A new one waits in the review queue like any other. */
-export async function saveListing(actor: AdminActor, { id, customerId, state, localityId, pricePkr, ...facts }: ListingInput): Promise<void> {
-  const area = await prisma.locality.findFirst({ where: { id: localityId, region: { active: true } }, select: { regionId: true, name: true } });
+export async function saveListing(actor: AdminActor, input: ListingInput): Promise<void> {
+  const { id, customerId, state, localityId, pricePkr, storeys, floor, totalFloors, yearBuilt, furnishing, approvedBy, possession, installments, isCorner, isParkFacing, isBoulevard, ...facts } = input;
+  const extras = extrasFor(facts.category, { storeys, floor, totalFloors, yearBuilt, furnishing, approvedBy, possession, installments, isCorner, isParkFacing, isBoulevard });
+  // checked before anything is written, so a mistake never leaves a half-made listing behind
+  if (facts.subType && !fitsForm(facts.subType, facts.category)) throw badInput({ subType: "Pick a property type that fits the Type chosen" });
+  const area = await prisma.locality.findFirst({ where: { id: localityId, archivedAt: null, region: { active: true } }, select: { regionId: true, name: true } });
   if (!area) throw badInput({ localityId: "Pick an area" });
   const patch = { ...facts, localityId, regionId: area.regionId, pricePkr: String(pricePkr) };
 
   if (!id) {
     const owner = await ownerFor(customerId ?? "");
     const { id: newId } = await createListing(owner, facts.category);
-    const { title } = await updateListing(owner, newId, patch);
-    await prisma.$transaction(async (tx) => {
-      await tx.listing.update({ where: { id: newId }, data: { status: "UNDER_REVIEW", slug: listingSlug(title, area.name) } });
-      await tx.listingStatusEvent.create({ data: { listingId: newId, status: "UNDER_REVIEW" } });
-      await audit(tx, { actorId: actor.id, action: "listing.created", entity: "listing", entityId: newId, after: { customerId: owner.id, pricePkr }, summary: `Added ${title}`, ip: actor.ip });
-    });
+    try {
+      const { title } = await updateListing(owner, newId, patch);
+      await prisma.$transaction(async (tx) => {
+        await tx.listing.update({ where: { id: newId }, data: { ...extras, status: "UNDER_REVIEW", slug: listingSlug(title, area.name) } });
+        await tx.listingStatusEvent.create({ data: { listingId: newId, status: "UNDER_REVIEW" } });
+        await audit(tx, { actorId: actor.id, action: "listing.created", entity: "listing", entityId: newId, after: { customerId: owner.id, pricePkr }, summary: `Added ${title}`, ip: actor.ip });
+      });
+    } catch (e) {
+      // the empty draft goes too, so a failed add leaves nothing in the lists
+      await prisma.$transaction([prisma.listingStatusEvent.deleteMany({ where: { listingId: newId } }), prisma.listing.delete({ where: { id: newId } })]).catch(() => {});
+      throw e;
+    }
     return;
   }
 
@@ -322,8 +367,42 @@ export async function saveListing(actor: AdminActor, { id, customerId, state, lo
   const move = state && state !== before.status ? (Object.keys(OWNER_ACTIONS) as OwnerAction[]).find((a) => OWNER_ACTIONS[a].to === state && OWNER_ACTIONS[a].from.includes(before.status)) : undefined;
   if (state && state !== before.status && !move) throw badInput({ state: before.status === "UNDER_REVIEW" ? "Use Review to approve or reject it" : "A listing can't go from its current state to this one" });
   const { title } = await updateListing(owner, id, patch);
+  await prisma.listing.update({ where: { id }, data: extras });
   if (move) await applyOwnerAction(owner, id, move);
   await audit(prisma, { actorId: actor.id, action: "listing.updated", entity: "listing", entityId: id, before: { pricePkr: big(before.pricePkr), status: before.status }, after: { pricePkr, status: state || before.status }, summary: `Edited ${title}`, ip: actor.ip });
+}
+
+/** The edit page's values. */
+export async function listingForm(id: string): Promise<Record<string, string> | null> {
+  const r = await prisma.listing.findFirst({ where: { id, ...notArchived() } });
+  if (!r) return null;
+  const n = (v: { toString(): string } | null) => (v === null ? "" : String(v));
+  const yn = (v: boolean | null) => (v === null ? "" : v ? "yes" : "no");
+  return {
+    ownerName: r.ownerName ?? "",
+    state: r.status,
+    category: r.category,
+    subType: r.subType ?? "",
+    pricePkr: n(r.pricePkr),
+    sizeValue: n(r.sizeValue),
+    sizeUnit: r.sizeUnit,
+    localityId: r.localityId ?? "",
+    addressText: r.addressText ?? "",
+    bedrooms: n(r.bedrooms),
+    bathrooms: n(r.bathrooms),
+    storeys: n(r.storeys),
+    floor: n(r.floor),
+    totalFloors: n(r.totalFloors),
+    yearBuilt: n(r.yearBuilt),
+    furnishing: r.furnishing ?? "",
+    approvedBy: r.approvedBy ?? "",
+    possession: yn(r.possession),
+    installments: yn(r.installments),
+    isCorner: r.isCorner ? "yes" : "",
+    isParkFacing: r.isParkFacing ? "yes" : "",
+    isBoulevard: r.isBoulevard ? "yes" : "",
+    description: r.description ?? "",
+  };
 }
 
 // ---------------------------------------------------------------- photos

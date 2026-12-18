@@ -16,9 +16,9 @@ export const FIELD_LABELS: Record<string, string> = {
 };
 const PORTAL: Record<string, string> = { zameen: "Zameen", olx: "OLX", graana: "Graana", ilaan: "iLaan" };
 
-const SIDE = { id: true, platform: true, url: true, title: true, category: true, purpose: true, pricePkr: true, sizeSqft: true, bedrooms: true, bathrooms: true, city: true, locality: true, imageUrls: true, firstSeenAt: true } as const;
+const SIDE = { id: true, platform: true, url: true, title: true, category: true, purpose: true, pricePkr: true, sizeSqft: true, bedrooms: true, bathrooms: true, city: true, locality: true, imageUrls: true, description: true, firstSeenAt: true } as const;
 
-type Raw = { id: string; platform: string; url: string; title: string; category: string; purpose: string; pricePkr: bigint; sizeSqft: { toString(): string }; bedrooms: number | null; bathrooms: number | null; city: string; locality: string; imageUrls: string[]; firstSeenAt: Date };
+type Raw = { id: string; platform: string; url: string; title: string; category: string; purpose: string; pricePkr: bigint; sizeSqft: { toString(): string }; bedrooms: number | null; bathrooms: number | null; city: string; locality: string; imageUrls: string[]; description: string | null; firstSeenAt: Date };
 
 const hostOf = (url: string) => {
   try {
@@ -32,7 +32,7 @@ function side(l: Raw) {
   return {
     id: l.id, portal: PORTAL[l.platform] ?? l.platform, platform: l.platform, url: l.url, title: l.title, category: l.category.replace(/_/g, " "), purpose: l.purpose,
     price: Number(l.pricePkr), sqft: Number(l.sizeSqft.toString()), beds: l.bedrooms, baths: l.bathrooms, place: [l.locality, l.city].filter(Boolean).join(", "),
-    photo: l.imageUrls[0] ?? null, photos: l.imageUrls.length, host: hostOf(l.url), seen: l.firstSeenAt.toISOString(),
+    photos: l.imageUrls, description: l.description?.trim() ?? "", host: hostOf(l.url), seen: l.firstSeenAt.toISOString(),
   };
 }
 export type Side = ReturnType<typeof side>;

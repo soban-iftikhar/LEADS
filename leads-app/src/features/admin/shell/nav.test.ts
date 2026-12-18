@@ -23,7 +23,7 @@ describe("admin nav", () => {
     expect(ADMIN_NAV).toHaveLength(11);
     const hrefs = ADMIN_NAV.flatMap((g) => g.items.map((i) => i.href));
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(28); // Properties > Duplicates joined in the duplicate review work
+    expect(hrefs).toHaveLength(29); // Outreach > Send queue joined with the outreach worker
   });
 
   it("shows only the modules a person may view", () => {

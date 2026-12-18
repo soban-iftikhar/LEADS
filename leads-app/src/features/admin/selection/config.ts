@@ -32,6 +32,8 @@ export const selectionConfig: ResourceConfig = {
     { value: "all", label: "All" },
     { value: "new", label: "New" },
     { value: "invited", label: "Invited" },
+    { value: "interested", label: "Said yes" },
+    { value: "listed", label: "Listed" },
   ],
   filters: [
     { key: "area", label: "Area", kind: "select" },

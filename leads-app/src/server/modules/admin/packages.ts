@@ -109,10 +109,10 @@ export async function setPackagesOnSale(actor: AdminActor, ids: string[], on: bo
   });
 }
 
-export type PackageInput = { id?: string; name: string; tagline?: string; leadCount: number; pricePkr: number; status: "sale" | "hidden" };
+export type PackageInput = { id?: string; name: string; tagline?: string; leadCount: number; deliveryDays: number; pricePkr: number; status: "sale" | "hidden" };
 
 export async function savePackage(actor: AdminActor, input: PackageInput): Promise<{ created: boolean }> {
-  const data = { name: input.name, tagline: input.tagline || null, leadCount: input.leadCount, pricePkr: BigInt(input.pricePkr), active: input.status === "sale" };
+  const data = { name: input.name, tagline: input.tagline || null, leadCount: input.leadCount, deliveryDays: input.deliveryDays, pricePkr: BigInt(input.pricePkr), active: input.status === "sale" };
   const logged = { ...data, pricePkr: input.pricePkr };
   return prisma.$transaction(async (tx) => {
     if (input.id) {
@@ -131,3 +131,9 @@ export async function savePackage(actor: AdminActor, input: PackageInput): Promi
 
 /** For the numbers per filter. */
 export const countPackages = (p: ListParams) => prisma.packagePlan.count({ where: where(p) });
+
+/** The edit page's values. */
+export async function packageForm(id: string): Promise<Record<string, string> | null> {
+  const r = await prisma.packagePlan.findFirst({ where: { id, ...notArchived() } });
+  return r && { name: r.name, tagline: r.tagline ?? "", leadCount: String(r.leadCount), pricePkr: String(r.pricePkr), deliveryDays: String(r.deliveryDays), status: r.active ? "sale" : "hidden" };
+}

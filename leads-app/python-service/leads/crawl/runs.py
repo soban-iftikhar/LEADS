@@ -60,24 +60,27 @@ def active_portals(conn) -> list[str]:
         "SELECT slug FROM config.portals WHERE active ORDER BY slug").fetchall()]
 
 
-def create_run(pool, trigger: str, window_hours: int, day: date) -> tuple[str, list[str]] | None:
-    """Insert the run and its portal rows. None if a run with this lock_key already exists."""
+def create_run(pool, trigger: str, window_hours: int, day: date, *, portals: list[str] | None = None,
+               options: dict | None = None) -> tuple[str, list[str]] | None:
+    """Insert the run and its portal rows. None if a run with this lock_key already exists.
+    `portals` limits the run to those sources (inactive ones are left out); `options` is what to crawl
+    (see spider_command) and is kept on the run so the panel can show it."""
     lock_key = f"{trigger}:{day.isoformat()}" if trigger in LOCKED_TRIGGERS else None
     with pool.connection() as conn, conn.transaction():
         row = conn.execute(
-            """INSERT INTO master.crawl_runs (trigger, window_hours, status, lock_key)
-               VALUES (%s, %s, 'running', %s)
+            """INSERT INTO master.crawl_runs (trigger, window_hours, status, lock_key, options)
+               VALUES (%s, %s, 'running', %s, %s)
                ON CONFLICT (lock_key) DO NOTHING RETURNING id""",
-            (trigger, window_hours, lock_key)).fetchone()
+            (trigger, window_hours, lock_key, Jsonb(options) if options else None)).fetchone()
         if row is None:
             return None
         run_id = str(row[0])
-        portals = active_portals(conn)
-        for platform in portals:
+        chosen = [p for p in active_portals(conn) if not portals or p in portals]
+        for platform in chosen:
             conn.execute(
                 "INSERT INTO master.crawl_run_portals (run_id, platform, status) VALUES (%s, %s, 'running')",
                 (run_id, platform))
-    return run_id, portals
+    return run_id, chosen
 
 
 def mark_portal_started(pool, run_id: str, platform: str) -> None:
@@ -222,17 +225,27 @@ def stop_children() -> None:
         _children.discard(proc)
 
 
-def spider_command(run_id: str, platform: str, window_hours: int) -> list[str]:
-    return [
-        sys.executable, "-m", "scrapy", "crawl", platform,
-        "-a", "full_scrape=true",
-        "-a", f"since_hours={window_hours}",
-        "-a", f"run_id={run_id}",
-    ]
+# run option -> spider argument (leads_scraper.spiders.base_spider.BaseSpider)
+SPIDER_ARGS = (("city", "city"), ("category", "category"), ("purpose", "purpose"), ("max_listings", "max_records"))
+
+
+def spider_command(run_id: str, platform: str, window_hours: int, options: dict | None = None) -> list[str]:
+    """The spider's command line. Options: city (config.regions name), category (house, flat, shop …),
+    purpose (sale / rent), max_listings (per source) and window_hours (only ads from the last N hours;
+    None reads every page, stopped by max_listings or the page cap)."""
+    opts = options or {}
+    hours = opts["window_hours"] if "window_hours" in opts else window_hours
+    cmd = [sys.executable, "-m", "scrapy", "crawl", platform, "-a", "full_scrape=true"]
+    if hours:
+        cmd += ["-a", f"since_hours={hours}"]
+    for key, arg in SPIDER_ARGS:
+        if opts.get(key):
+            cmd += ["-a", f"{arg}={opts[key]}"]
+    return cmd + ["-a", f"run_id={run_id}"]
 
 
 def run_portal_process(pool, run_id: str, platform: str, window_hours: int = WINDOW_HOURS,
-                       timeout: int = SPIDER_HARD_LIMIT) -> dict:
+                       timeout: int = SPIDER_HARD_LIMIT, options: dict | None = None) -> dict:
     """Run one spider as a child process and make sure its portal row ends up finished."""
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     logfile = LOG_DIR / f"{platform}_{utcnow():%Y%m%d_%H%M%S}.log"
@@ -240,7 +253,7 @@ def run_portal_process(pool, run_id: str, platform: str, window_hours: int = WIN
     proc = None
     try:
         with open(logfile, "w") as fh:
-            proc = subprocess.Popen(spider_command(run_id, platform, window_hours), cwd=SERVICE_DIR,
+            proc = subprocess.Popen(spider_command(run_id, platform, window_hours, options), cwd=SERVICE_DIR,
                                     stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
             _children.add(proc)
             returncode = proc.wait(timeout=timeout)

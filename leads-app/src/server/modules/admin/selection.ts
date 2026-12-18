@@ -1,7 +1,7 @@
 import "server-only";
 import type { IconName } from "@/components/ui/icons";
-import type { Prisma } from "@prisma/client";
-import { pageWindow, shortRef, type ListParams, type ListResult, type RecordDetails, type Row, type StatSet } from "@/lib/admin/resource";
+import type { Prisma, ProspectStatus } from "@prisma/client";
+import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet } from "@/lib/admin/resource";
 import { MARLA_SQFT } from "@/lib/admin/market";
 import { formatDay } from "@/lib/format";
 import { byLabel } from "@/lib/options";
@@ -13,12 +13,14 @@ import { audit } from "@/server/modules/audit/service";
 import { INT_MAX, days, filterWhere, has, range, refSearch, when, yesNo, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
 import { portalFilter } from "./options";
+import { canMakeListing } from "./prospect-listing";
 import { tabCounts, weekAgo, yesNoPill } from "./lists";
 
 /**
  * Property selection (ADMIN_BUILD 6.3): scraped sale listings ranked for outreach to their
  * sellers. "Invite" starts prospect outreach (PRS-1): a prospect_outreach row and a job for the
- * messaging worker. A property without a known seller number can't be invited.
+ * messaging worker. A property without a known seller number can't be invited. Once the seller
+ * says yes, "Make listing" puts their ad on LEADS (DR-59, prospect-listing.ts).
  */
 
 const FILTERS: FilterMap<Prisma.MasterListingWhereInput> = {
@@ -34,7 +36,26 @@ const FILTERS: FilterMap<Prisma.MasterListingWhereInput> = {
   listed: (v) => when(days(v), (listedAt) => ({ listedAt })),
 };
 
-const byTab = (tab: string): Prisma.MasterListingWhereInput => (tab === "new" ? { prospectOutreach: null } : tab === "invited" ? { prospectOutreach: { isNot: null } } : {});
+const TABS: Record<string, Prisma.MasterListingWhereInput> = {
+  new: { prospectOutreach: null },
+  invited: { prospectOutreach: { isNot: null } },
+  interested: { prospectOutreach: { is: { status: "INTERESTED" } } },
+  listed: { prospectOutreach: { is: { status: "CONVERTED" } } },
+};
+const byTab = (tab: string): Prisma.MasterListingWhereInput => TABS[tab] ?? {};
+
+/** Where the seller is after our invite. */
+const PROSPECT: Record<ProspectStatus, { label: string; tone: PillTone }> = {
+  SELECTED: { label: "Invited", tone: "info" },
+  CONTACTED: { label: "Message sent", tone: "info" },
+  REPLIED: { label: "Replied", tone: "warn" },
+  INTERESTED: { label: "Said yes", tone: "ok" },
+  FORM_SENT: { label: "Form sent", tone: "info" },
+  CONVERTED: { label: "Listed", tone: "acc" },
+  DECLINED: { label: "Said no", tone: "neutral" },
+  STOPPED: { label: "Stopped", tone: "neutral" },
+  NO_REPLY: { label: "No reply", tone: "neutral" },
+};
 
 const where = (p: ListParams, tab = p.tab): Prisma.MasterListingWhereInput => ({
   AND: [
@@ -88,11 +109,11 @@ export async function listSelection(p: ListParams, take?: number): Promise<ListR
         listedAt: true,
         archivedAt: true,
         score: { select: { rankScore: true, priceDeviationPct: true } },
-        prospectOutreach: { select: { status: true, createdAt: true } },
+        prospectOutreach: { select: { id: true, status: true, createdAt: true } },
       },
     }),
     prisma.masterListing.count({ where: where(p) }),
-    tabCounts(["all", "new", "invited", "archived"], (t) => prisma.masterListing.count({ where: where(p, t) })),
+    tabCounts(["all", ...Object.keys(TABS), "archived"], (t) => prisma.masterListing.count({ where: where(p, t) })),
     portalNames(),
   ]);
   return {
@@ -122,9 +143,10 @@ export async function listSelection(p: ListParams, take?: number): Promise<ListR
           number: yesNoPill(!!r.contactId),
           listed: formatDay(r.listedAt),
           invitedOn: formatDay(invited?.createdAt),
-          status: invited ? { label: "Invited", tone: "ok" } : { label: "New", tone: "info" },
+          status: invited ? PROSPECT[invited.status] : { label: "New", tone: "info" },
         },
         action: invited ? null : {},
+        meta: invited && canMakeListing(invited.status) ? { prospect: invited.id } : undefined,
       };
     }),
   };

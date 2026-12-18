@@ -5,11 +5,12 @@ import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, 
 import { formatBudget, formatDateTime, formatDay, maskPhone } from "@/lib/format";
 import { LEAD_SOURCE } from "@/lib/labels";
 import { orderFor } from "@/lib/sort";
-import { revealPhone } from "@/server/crypto/phone";
+import { normalizePhone, protectPhone, revealPhone } from "@/server/crypto/phone";
 import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
-import { notFound } from "@/server/http/errors";
+import { badInput, conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
+import { notifyUser } from "@/server/modules/notifications/service";
 import { days, filterWhere, has, refSearch, when, yesNo, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
 import { CUSTOMER, customerHas, customerName, onOff, startOfMonth, tabCounts, weekAgo } from "./lists";
@@ -164,17 +165,76 @@ export async function leadDetails(id: string): Promise<RecordDetails> {
   return { lines: lines.filter((x): x is [string, string] => !!x[1]).map(([label, value]) => ({ label, value })), body: l.note ? { label: "Note", text: l.note } : undefined };
 }
 
-export type LeadEdit = { id: string; buyerName: string; stage: CustomerStage; timeline?: string; note?: string };
+export type LeadEdit = { id: string; buyerName: string; stage: CustomerStage; budgetMin?: number | null; budgetMax?: number | null; timeline?: string; note?: string };
 
 export async function editLead(actor: AdminActor, input: LeadEdit): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const l = await tx.lead.findUnique({ where: { id: input.id }, select: { buyerName: true, customerStage: true } });
     if (!l) throw notFound("We couldn't find that lead.");
-    await tx.lead.update({ where: { id: input.id }, data: { buyerName: input.buyerName, customerStage: input.stage, timeline: input.timeline || null, note: input.note || null } });
+    await tx.lead.update({ where: { id: input.id }, data: { buyerName: input.buyerName, customerStage: input.stage, ...budget(input), timeline: input.timeline || null, note: input.note || null } });
     if (l.customerStage !== input.stage) await tx.leadEvent.create({ data: { leadId: input.id, kind: "STAGE_CHANGED", data: { from: l.customerStage, to: input.stage, byStaff: true } } });
     await audit(tx, { actorId: actor.id, action: "lead.updated", entity: "lead", entityId: input.id, before: l, after: { buyerName: input.buyerName, customerStage: input.stage }, summary: `Edited lead ${input.buyerName}`, ip: actor.ip });
   });
 }
 
+export type NewLead = { listingId: string; buyerName: string; phone: string; stage: CustomerStage; budgetMin?: number | null; budgetMax?: number | null; timeline?: string; note?: string };
+
+const budget = (i: { budgetMin?: number | null; budgetMax?: number | null }) => ({ budgetMinPkr: i.budgetMin == null ? null : BigInt(i.budgetMin), budgetMaxPkr: i.budgetMax == null ? null : BigInt(i.budgetMax) });
+
+/**
+ * A lead our team adds by hand: a buyer who asked us about a live listing by phone or in person.
+ * Like any lead (DR-10) it is one buyer and one listing, once; it counts toward the listing's
+ * running package while that still owes leads, and the customer is told at once.
+ */
+export async function addLead(actor: AdminActor, input: NewLead): Promise<string> {
+  const local = normalizePhone(input.phone);
+  if (!local) throw badInput({ phone: "Enter a Pakistani mobile number, like 0300 1234567" });
+  const { phoneHash, phoneEnc } = protectPhone(local);
+  return prisma.$transaction(async (tx) => {
+    const l = await tx.listing.findFirst({
+      where: { id: input.listingId, status: "APPROVED", blockedAt: null, archivedAt: null },
+      select: { id: true, title: true, customerId: true, locality: { select: { name: true } }, customer: { select: { status: true, phoneHash: true } } },
+    });
+    if (!l) throw badInput({ listingId: "Pick a live listing" });
+    if (l.customer.status !== "ACTIVE") throw conflict("This customer's account isn't active, so leads are on hold.");
+    if (l.customer.phoneHash === phoneHash) throw badInput({ phone: "That's the seller's own number" });
+    // the number's one contact row (DR-25); a lead's number is kept past the 60-day purge
+    const contact = await tx.contact.upsert({
+      where: { phoneHash },
+      create: { phoneHash, phoneEnc, name: input.buyerName, firstSource: "INQUIRY" },
+      update: { purgeAt: null },
+      select: { id: true, name: true, phoneEnc: true },
+    });
+    if (!contact.phoneEnc || !contact.name) await tx.contact.update({ where: { id: contact.id }, data: { phoneEnc: contact.phoneEnc ?? phoneEnc, name: contact.name ?? input.buyerName } });
+    if (await tx.lead.findUnique({ where: { contactId_listingId: { contactId: contact.id, listingId: l.id } }, select: { id: true } })) throw conflict("This buyer is already a lead for this listing.", { phone: "Already a lead for this listing" });
+    const order = await tx.order.findFirst({ where: { listingId: l.id, status: "ACTIVE" }, orderBy: { windowEndsAt: "asc" }, select: { id: true, leadCount: true, deliveredCount: true } });
+    const counts = !!order && order.deliveredCount < order.leadCount;
+    const lead = await tx.lead.create({
+      data: { contactId: contact.id, listingId: l.id, customerId: l.customerId, orderId: order?.id ?? null, source: "BUYER_INQUIRY", countsTowardOrder: counts, buyerName: input.buyerName, customerStage: input.stage, ...budget(input), timeline: input.timeline || null, note: input.note || null },
+      select: { id: true },
+    });
+    // a full package is closed by the outreach worker on its next round
+    if (counts && order) await tx.order.update({ where: { id: order.id }, data: { deliveredCount: { increment: 1 } } });
+    await notifyUser(tx, l.customerId, "LEAD_DELIVERED", { leadId: lead.id, buyerName: input.buyerName, listingTitle: l.title, localityName: l.locality?.name ?? "", said: null });
+    await audit(tx, { actorId: actor.id, action: "lead.created", entity: "lead", entityId: lead.id, after: { listingId: l.id, orderId: order?.id ?? null, countsTowardOrder: counts }, summary: `Added ${input.buyerName} as a lead for ${l.title}`, ip: actor.ip });
+    return lead.id;
+  });
+}
+
 /** For the numbers per filter. */
 export const countLeads = (p: ListParams) => prisma.lead.count({ where: where(p) });
+
+/** The edit page's values. */
+export async function leadForm(id: string): Promise<Record<string, string> | null> {
+  const r = await prisma.lead.findFirst({ where: { id, ...notArchived() }, select: { buyerName: true, customerStage: true, budgetMinPkr: true, budgetMaxPkr: true, timeline: true, note: true, contact: { select: { name: true } } } });
+  return (
+    r && {
+      buyerName: r.buyerName ?? r.contact.name ?? "",
+      stage: r.customerStage,
+      budgetMin: r.budgetMinPkr?.toString() ?? "",
+      budgetMax: r.budgetMaxPkr?.toString() ?? "",
+      timeline: r.timeline ?? "",
+      note: r.note ?? "",
+    }
+  );
+}

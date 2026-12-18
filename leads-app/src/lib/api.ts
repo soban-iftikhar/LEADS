@@ -22,6 +22,7 @@ import type {
  VisitStatus,
 } from "@/types/api";
 import type { SignupSlug } from "./signup";
+import type { LiveCrawl } from "@/server/modules/admin/crawl-live";
 import type { BuyerState, ContactKind, ContactReveal, FoundPlace, NearbyCategory, NearbyPlace } from "@/features/buyer/types";
 
 /** Error with the contract's status, human message and per-field errors. */
@@ -191,5 +192,6 @@ export const buyerSupport = (b: Record<string, unknown>) => post<{ ref: string }
 // ---------------------------------------------------------------- admin
 
 export const addListingMediaAsAdmin = (listingId: string, file: File) => upload<{ file: { id: string; kind: "VIDEO" | "DOCUMENT"; title: string; url: string } }>(`/api/admin/listings/${listingId}/media`, { file });
+export const getLiveCrawl = () => get<LiveCrawl>("/api/admin/crawlers/live");
 export const addSiteImage = (file: File) => upload<{ url: string }>("/api/admin/website/images", { file });
 export const addListingPhotoAsAdmin = (listingId: string, file: File) => upload<{ image: { id: string; url: string } }>(`/api/admin/listings/${listingId}/images`, { file });

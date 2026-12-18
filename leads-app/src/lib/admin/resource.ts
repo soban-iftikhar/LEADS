@@ -45,7 +45,8 @@ export type Filter = {
   more?: boolean;
 };
 
-export type FieldKind = "text" | "number" | "select" | "email" | "tel" | "textarea" | "date";
+/** `check` is a yes/no box: its value is "yes" or "". */
+export type FieldKind = "text" | "number" | "select" | "email" | "tel" | "textarea" | "date" | "check";
 export type Field = {
   key: string;
   label: string;
@@ -53,6 +54,11 @@ export type Field = {
   /** Static choices; a page can pass choices loaded from the database under the same key. */
   options?: Option[];
   hint?: string;
+  placeholder?: string;
+  /** What a new record starts with. */
+  default?: string;
+  /** Takes the whole row of the form instead of one column. Text areas always do. */
+  wide?: boolean;
   /** Only shown when adding (e.g. a phone number that can't change later). */
   createOnly?: boolean;
   /** Only shown when editing (e.g. a status a new record can't have yet). */
@@ -80,8 +86,10 @@ export type ResourceConfig = {
   fields?: Field[];
   /** Shows the Add button with this label. */
   addLabel?: string;
-  /** The form is a page, not the side panel: <formHref>/new and <formHref>/<id>. */
+  /** Add and edit open as a page of their own: <formHref>/new and <formHref>/<id>. */
   formHref?: string;
+  /** Under the title of the add page, like "A property a customer is selling". */
+  formSub?: string;
   /** The permission behind each button. A missing one means the list doesn't have that button. */
   perms: Partial<Record<keyof ListAbilities, Permission>>;
   /** Deleted rows are kept on a Deleted tab and can be restored. */

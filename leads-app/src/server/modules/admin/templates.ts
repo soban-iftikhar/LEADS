@@ -139,3 +139,9 @@ export async function saveTemplate(actor: AdminActor, input: TemplateInput): Pro
 
 /** For the numbers per filter. */
 export const countTemplates = (p: ListParams) => prisma.messageTemplate.count({ where: where(p) });
+
+/** The edit page's values. */
+export async function templateForm(id: string): Promise<Record<string, string> | null> {
+  const r = await prisma.messageTemplate.findFirst({ where: { id, ...notArchived() } });
+  return r && { key: r.key, purpose: r.purpose, language: r.language, body: r.body, waTemplateName: r.waTemplateName ?? "", metaStatus: r.metaStatus };
+}

@@ -79,6 +79,23 @@ class Settings(BaseSettings):
     email_from: str | None = None
     admin_alert_email: str | None = None
 
+    # Gemini writes outreach messages, reads replies and answers buyers' questions. The model name
+    # comes from env, never code (DR-27). No key = messages use the templates as written and every
+    # reply waits for a person in the Replies inbox.
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-flash-latest"
+
+    # WhatsApp Cloud API (the same names as the web app). Unset = Cloud API sends are impossible, so
+    # messages wait in the admin send queue for a person to send them with a wa.me link.
+    whatsapp_token: str | None = None
+    whatsapp_phone_number_id: str | None = None
+    whatsapp_api_version: str = "v20.0"
+
+    # Buyer site address (NEXT_PUBLIC_BUYER_URL on the web side), for property links in messages.
+    buyer_site_url: str | None = Field(default=None, validation_alias=AliasChoices("BUYER_SITE_URL", "NEXT_PUBLIC_BUYER_URL"))
+    # Most outreach messages one channel may start a day (SPEC_00 3.6).
+    outreach_daily_send_limit: int = Field(default=250, ge=1, le=10_000)
+
     # Area conversion lives in config, not code (SPEC_01 3.1).
     marla_sqft: float = 225.0
     kanal_marla: float = 20.0

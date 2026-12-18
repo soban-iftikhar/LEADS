@@ -23,7 +23,7 @@ app = Celery(
     "leads",
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
-    include=["leads.crawl.tasks", "leads.jobs.tasks", "leads.ops.tasks", "leads.intel.tasks", "leads.lifecycle.tasks", "leads.ml.tasks", "leads.dedup.tasks"],
+    include=["leads.crawl.tasks", "leads.jobs.tasks", "leads.ops.tasks", "leads.intel.tasks", "leads.lifecycle.tasks", "leads.ml.tasks", "leads.dedup.tasks", "leads.agents.tasks"],
 )
 
 app.conf.update(
@@ -32,7 +32,8 @@ app.conf.update(
     task_queues=[Queue(name) for name in ("default", "crawl", "intel", "agents", "messaging")],
     task_default_queue="default",
     task_routes={"crawl.run_portal": {"queue": "crawl"}, "lifecycle.*": {"queue": "crawl"},
-                 "intel.*": {"queue": "intel"}, "ml.*": {"queue": "intel"}},
+                 "intel.*": {"queue": "intel"}, "ml.*": {"queue": "intel"},
+                 "agents.*": {"queue": "agents"}, "messaging.*": {"queue": "messaging"}},
     # reliability
     task_acks_late=True,                # a task is only done once it returns
     task_reject_on_worker_lost=True,    # a killed worker's task goes back to the queue
@@ -54,6 +55,10 @@ app.conf.beat_schedule = {
         "task": "crawl.catchup_check",
         "schedule": crontab(minute=20),  # hourly, off the top of the hour
     },
+    "crawl-queue-schedules": {
+        "task": "crawl.queue_schedules",
+        "schedule": 60.0,  # schedules made in the admin panel (leads.crawl.schedules)
+    },
     "jobs-dispatch-requests": {
         "task": "jobs.dispatch_requests",
         "schedule": 10.0,
@@ -74,5 +79,22 @@ app.conf.beat_schedule = {
     "ops-heartbeat": {
         "task": "ops.heartbeat",
         "schedule": 60.0,
+    },
+    # outreach (SPEC_00 5.3). Each task also checks quiet hours itself (Settings > General).
+    "agents-campaign-tick": {
+        "task": "agents.campaign_tick",
+        "schedule": crontab(minute="*/15", hour="9-21"),
+    },
+    "messaging-flush-queue": {
+        "task": "messaging.flush_queue",
+        "schedule": 120.0,
+    },
+    "agents-no-reply-sweep": {
+        "task": "agents.no_reply_sweep",
+        "schedule": crontab(minute=35),
+    },
+    "billing-close-expired-orders": {
+        "task": "billing.close_expired_orders",
+        "schedule": crontab(hour=3, minute=30),
     },
 }

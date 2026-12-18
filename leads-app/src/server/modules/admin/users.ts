@@ -24,6 +24,7 @@ import { days, filterWhere, has, oneOf, refSearch, when, yesNo, type FilterMap }
 import type { AdminActor } from "./guard";
 import { onOff, startOfMonth, tabCounts, weekAgo, yesNoPill } from "./lists";
 import { setSuspended } from "./service";
+import { isPlaceholderEmail } from "@/server/modules/prospects/account";
 
 /**
  * Users (DR-47, DR-48): every panel account in one list. Staff, owners, agents and agencies are
@@ -114,7 +115,8 @@ export async function listUsers(p: ListParams, take?: number, actor?: Pick<Admin
         cells: {
           id: shortRef("US", u.id),
           name: me ? `${u.fullName} (you)` : u.fullName || null,
-          email: u.email,
+          // accounts made from a seller's number (DR-59) have a placeholder until they're claimed
+          email: isPlaceholderEmail(u.email) ? null : u.email,
           type: { label: KIND_LABEL[kind], tone: kind === "STAFF" ? "info" : kind === "OWNER" ? "neutral" : "acc" },
           phone: phone ? maskPhone(phone) : null,
           agency: kind === "AGENCY" ? (u.customer?.displayName ?? null) : null,
@@ -215,8 +217,15 @@ export async function userDetails(id: string): Promise<RecordDetails> {
 export type UserInput = { id?: string; kind?: PanelKind; name: string; email?: string; agencyName?: string; officeAddress?: string; officePhone?: string; officeHours?: string };
 export type NewLogin = { email: string; password: string; authenticator: string | null; loginUrl: string };
 
+/** An agency needs what the signup form asks of one: its name, office address and office phone. */
 function needAgencyName(kind: PanelKind, input: UserInput) {
-  if (kind === "AGENCY" && !input.agencyName) throw badInput({ agencyName: "Agency name is needed" });
+  if (kind !== "AGENCY") return;
+  const missing = {
+    ...(input.agencyName ? {} : { agencyName: "Agency name is needed" }),
+    ...(input.officeAddress ? {} : { officeAddress: "Office address is needed" }),
+    ...(input.officePhone ? {} : { officePhone: "Office phone is needed" }),
+  };
+  if (Object.keys(missing).length) throw badInput(missing);
 }
 
 const EMAIL_TAKEN = "Someone already uses this email.";
@@ -369,3 +378,20 @@ export async function saveUserPermissions(actor: AdminActor, id: string, input: 
 
 /** For the numbers per filter. */
 export const countUsers = (p: ListParams) => prisma.user.count({ where: where(p) });
+
+/** The edit page's values; null for an account that can't be edited here (your own). */
+export async function userForm(id: string, viewer: { id: string }): Promise<Record<string, string> | null> {
+  if (id === viewer.id) return null;
+  const u = await prisma.user.findFirst({ where: { id, ...visible }, include: { customer: true } });
+  if (!u) return null;
+  return {
+    kind: u.kind,
+    name: u.fullName,
+    // accounts made from a seller's number (DR-59) have a placeholder until they're claimed
+    email: isPlaceholderEmail(u.email) ? "" : u.email,
+    agencyName: u.customer?.displayName ?? "",
+    officeAddress: u.customer?.officeAddress ?? "",
+    officePhone: revealPhone(u.customer?.officePhoneEnc) ?? "",
+    officeHours: u.customer?.officeHours ?? "",
+  };
+}

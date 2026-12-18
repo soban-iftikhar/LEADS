@@ -140,3 +140,9 @@ export async function saveSource(actor: AdminActor, input: SourceInput & { id: s
     await audit(tx, { actorId: actor.id, action: "source.updated", entity: "portal", entityId: input.id, before, after: { name: input.name, active: input.status === "on", requestsPerMinute: input.requestsPerMinute }, summary: `${verb} ${input.name}`, ip: actor.ip });
   });
 }
+
+/** The edit page's values. */
+export async function sourceForm(id: string): Promise<Record<string, string> | null> {
+  const r = await prisma.portal.findFirst({ where: { id, ...notArchived() } });
+  return r && { name: r.name, status: r.active ? "on" : "off", requestsPerMinute: String(r.requestsPerMinute) };
+}

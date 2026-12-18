@@ -3,10 +3,10 @@
 import { useState, type ComponentProps } from "react";
 import { ResourceTable } from "@/features/admin/resource-table/ResourceTable";
 import { RowButton } from "@/features/admin/resource-table/RowButton";
-import { approveUserAction, rejectUserAction, saveUserAction } from "./actions";
+import { approveUserAction, rejectUserAction } from "./actions";
 import { PermissionsDialog } from "./PermissionsDialog";
 
-type Props = Omit<ComponentProps<typeof ResourceTable>, "save" | "review" | "rowExtras"> & { mayManagePermissions: boolean };
+type Props = Omit<ComponentProps<typeof ResourceTable>, "review" | "rowExtras"> & { mayManagePermissions: boolean };
 
 /** Users: the list engine plus the permissions key on every row (DR-47). */
 export function UsersScreen({ mayManagePermissions, ...list }: Props) {
@@ -15,7 +15,6 @@ export function UsersScreen({ mayManagePermissions, ...list }: Props) {
     <>
       <ResourceTable
         {...list}
-        save={saveUserAction}
         review={{
           title: "Review account",
           decisions: [

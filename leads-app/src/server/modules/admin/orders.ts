@@ -9,6 +9,7 @@ import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
 import { badInput, conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
+import { notifyUser } from "@/server/modules/notifications/service";
 import { days, filterWhere, has, oneOf, range, refSearch, when, type FilterMap } from "./filters";
 import { awaitTransfer } from "@/server/modules/orders/payments";
 import { createOrder } from "@/server/modules/orders/service";
@@ -51,6 +52,7 @@ const where = (p: ListParams, tab: string, behind: string[]): Prisma.OrderWhereI
     tab === "behind" ? { id: { in: behind } } : {},
     tab === "unpaid" ? { status: "PENDING_PAYMENT" } : {},
     tab === "done" ? { status: { in: ["COMPLETED", "EXPIRED", "CANCELLED"] } } : {},
+    tab === "cashback" ? { cashback: { is: { status: "PENDING" } } } : {},
     ...filterWhere(p, FILTERS),
     p.q ? { OR: [{ customer: customerHas(p.q) }, { listing: { title: has(p.q) } }, ...refSearch(p.q)] } : {},
   ],
@@ -65,6 +67,9 @@ const SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.OrderOrderByWithRela
   bought: (d) => ({ createdAt: d }),
   ends: (d) => ({ windowEndsAt: { sort: d, nulls: "last" } }),
 };
+
+/** Cashback still to be paid out (the worker or a sold listing made it, nobody has paid it yet). */
+const owed = <T extends { status: string }>(c: T | null): c is T => c?.status === "PENDING";
 
 /** A date field's value ("2026-12-14") for a day in Karachi. */
 const dayValue = (d: Date | null) => (d ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit" }).format(d) : "");
@@ -87,10 +92,11 @@ export async function listOrders(p: ListParams, take?: number): Promise<ListResu
         packagePlan: { select: { name: true } },
         listing: { select: { id: true, title: true } },
         customer: CUSTOMER,
+        cashback: { select: { status: true, amountPkr: true, undeliveredCount: true } },
       },
     }),
     prisma.order.count({ where: where(p, p.tab, behind) }),
-    tabCounts(["all", "active", "behind", "unpaid", "done", "archived"], (t) => prisma.order.count({ where: where(p, t, behind) })),
+    tabCounts(["all", "active", "behind", "unpaid", "done", "cashback", "archived"], (t) => prisma.order.count({ where: where(p, t, behind) })),
   ]);
   return {
     total,
@@ -112,10 +118,12 @@ export async function listOrders(p: ListParams, take?: number): Promise<ListResu
           starts: formatDay(r.windowStartsAt),
           ends: formatDay(r.windowEndsAt),
           left: r.status === "ACTIVE" ? daysLeft(r.windowEndsAt) : null,
-          status: r.status === "ACTIVE" && behind.includes(r.id) ? { label: "Behind", tone: "warn" } : STATUS[r.status],
+          status: owed(r.cashback) ? { label: "Cashback due", tone: "warn" } : r.status === "ACTIVE" && behind.includes(r.id) ? { label: "Behind", tone: "warn" } : STATUS[r.status],
         },
         // only a running package has an end date to move
         values: r.status === "ACTIVE" ? { endsOn: dayValue(r.windowEndsAt) } : undefined,
+        // what Cashback paid says before it is marked
+        meta: owed(r.cashback) ? { cashback: formatPkrFull(r.cashback.amountPkr), missed: String(r.cashback.undeliveredCount), customer: customerName(r.customer) } : undefined,
       }),
     ),
   };
@@ -164,7 +172,9 @@ export async function orderDetails(id: string): Promise<RecordDetails> {
     lines: [
       ...o.payments.map((p) => ({ label: `Payment, ${formatDay(p.createdAt)}`, value: `${formatPkrFull(p.amountPkr)} · ${word(p.status)}${p.providerRef ? ` · ${p.providerRef}` : ""}` })),
       ...(o.campaign ? [{ label: "Campaign", value: word(o.campaign.status) }] : []),
-      ...(o.cashback ? [{ label: "Cashback", value: `${formatPkrFull(o.cashback.amountPkr)} for ${o.cashback.undeliveredCount} missed leads · ${word(o.cashback.status)}` }] : []),
+      ...(o.cashback
+        ? [{ label: "Cashback", value: [`${formatPkrFull(o.cashback.amountPkr)} for ${o.cashback.undeliveredCount} missed leads`, word(o.cashback.status), o.cashback.paidAt ? formatDay(o.cashback.paidAt) : null, o.cashback.providerRef].filter(Boolean).join(" · ") }]
+        : []),
     ],
   };
 }
@@ -191,4 +201,31 @@ export async function addOrder(actor: AdminActor, listingId: string, planId: str
     await awaitTransfer(tx, await tx.order.findUniqueOrThrow({ where: { id: orderId } }));
     await audit(tx, { actorId: actor.id, action: "order.created", entity: "order", entityId: orderId, after: { listingId, planId }, summary: `Added a package for ${l.title}`, ip: actor.ip });
   });
+}
+
+/**
+ * Records that the cashback of an ended package was paid out (by bank or wallet transfer, outside
+ * the app). The customer is told. Returns the amount, for the message.
+ */
+export async function payCashback(actor: AdminActor, orderId: string, reference: string): Promise<string> {
+  const ref = reference.trim() || null;
+  return prisma.$transaction(async (tx) => {
+    const o = await tx.order.findUnique({ where: { id: orderId }, select: { customerId: true, cashback: true, listing: { select: { title: true } } } });
+    if (!o) throw notFound("We couldn't find that order.");
+    const c = o.cashback;
+    if (!c) throw conflict("This order has no cashback.");
+    // the guard makes a second click (or a second admin) a no-op instead of a second payout record
+    const { count } = await tx.cashback.updateMany({ where: { orderId, status: "PENDING" }, data: { status: "PAID", paidAt: new Date(), providerRef: ref } });
+    if (count === 0) throw conflict("This cashback is already paid.");
+    await notifyUser(tx, o.customerId, "CASHBACK_PAID", { orderId, amountPkr: c.amountPkr.toString(), undeliveredCount: c.undeliveredCount });
+    const amount = formatPkrFull(c.amountPkr);
+    await audit(tx, { actorId: actor.id, action: "cashback.paid", entity: "order", entityId: orderId, before: { cashback: "PENDING" }, after: { cashback: "PAID", amountPkr: c.amountPkr.toString(), providerRef: ref }, summary: `Paid ${amount} cashback for ${o.listing.title}`, ip: actor.ip });
+    return amount;
+  });
+}
+
+/** The edit page's values; only a running package has an end day to move. */
+export async function orderForm(id: string): Promise<Record<string, string> | null> {
+  const r = await prisma.order.findFirst({ where: { id, ...notArchived(), status: "ACTIVE" }, select: { windowEndsAt: true } });
+  return r && { endsOn: dayValue(r.windowEndsAt) };
 }

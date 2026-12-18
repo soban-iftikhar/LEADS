@@ -7,32 +7,39 @@ import { cx } from "@/components/ui/cx";
 import { useToast } from "@/components/ui/Toast";
 import { useOnline } from "@/lib/hooks/useOnline";
 import { decideReplyAction, undoReplyAction } from "../actions";
-import { MEANING_OPTIONS, meaningFromGuess } from "../meanings";
+import { meaningFromGuess, optionsFor } from "../meanings";
 
-type Props = { messageId: string; guess: string; confidence: number | null };
+type Props = { messageId: string; guess: string; confidence: number | null; /** A seller we invited, not a buyer in a campaign. */ seller?: boolean };
 
 /** What the reply means (radiogroup); the button text follows the choice. */
-export function DecisionBar({ messageId, guess, confidence }: Props) {
+export function DecisionBar({ messageId, guess, confidence, seller = false }: Props) {
   const router = useRouter();
   const toast = useToast();
   const online = useOnline();
-  const [choice, setChoice] = useState(meaningFromGuess(guess));
+  const options = optionsFor(seller);
+  const [choice, setChoice] = useState(meaningFromGuess(guess, seller));
   const [pending, start] = useTransition();
-  const current = MEANING_OPTIONS.find((o) => o.value === choice) ?? MEANING_OPTIONS[0];
+  const current = options.find((o) => o.value === choice) ?? options[0];
 
   const save = () =>
     start(async () => {
       const r = await decideReplyAction({ messageId, meaning: choice });
       if (!r.ok) return toast(r.error);
       router.replace("/admin/outreach/replies", { scroll: false });
-      toast(r.message, {
-        undo: () =>
-          start(async () => {
-            const u = await undoReplyAction({ messageId });
-            toast(u.ok ? u.message : u.error);
-            if (u.ok) router.replace(`/admin/outreach/replies?r=${messageId}`, { scroll: false });
-          }),
-      });
+      // a listing made from a seller's ad has no undo here: it is decided in Review
+      toast(
+        r.message,
+        r.undo
+          ? {
+              undo: () =>
+                start(async () => {
+                  const u = await undoReplyAction({ messageId });
+                  toast(u.ok ? u.message : u.error);
+                  if (u.ok) router.replace(`/admin/outreach/replies?r=${messageId}`, { scroll: false });
+                }),
+            }
+          : undefined,
+      );
     });
 
   return (
@@ -42,7 +49,7 @@ export function DecisionBar({ messageId, guess, confidence }: Props) {
         {confidence !== null && ` · ${Math.round(confidence * 100)}% sure`}
       </span>
       <div className="opts" role="radiogroup" aria-label="What the reply means">
-        {MEANING_OPTIONS.map((o) => (
+        {options.map((o) => (
           <button key={o.value} type="button" role="radio" aria-checked={o.value === choice} className={cx("opt", o.value === choice && "on")} onClick={() => setChoice(o.value)}>
             <span className="dt" />
             {o.label}

@@ -30,6 +30,7 @@ export const sourcesConfig: ResourceConfig = {
     { key: "requestsPerMinute", label: "Requests per minute", kind: "number", hint: "Lower it if the portal starts blocking us" },
   ],
   filters: [{ key: "speed", label: "Requests a minute", kind: "range" }],
+  formHref: "/admin/crawlers/sources",
   perms: { update: "crawl:update", export: "crawl:view", toggle: "crawl:update", run: "crawl:run" },
   toggle: { on: "Active", off: "Blocked" },
   rowAction: { label: "Run now", icon: "refresh" },

@@ -42,6 +42,65 @@ Answer with JSON only: {"description": string, "category": string}`;
   }
 }
 
+const adDraft = z.object({
+  description: z.string().min(1).max(3000),
+  type: z.string().max(40).nullish(),
+  bedrooms: z.number().int().min(0).max(30).nullish(),
+  bathrooms: z.number().int().min(0).max(30).nullish(),
+  corner: z.boolean().nullish(),
+  parkFacing: z.boolean().nullish(),
+});
+export type AdDraft = z.infer<typeof adDraft>;
+
+export type AdFacts = {
+  title: string;
+  description: string;
+  /** Our form type: HOUSE, FLAT, PLOT or COMMERCIAL. */
+  form: string;
+  /** The property types that form type offers; the answer picks one. */
+  types: string[];
+  city: string;
+  area: string;
+  size: string;
+  price: string;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  features: string[];
+};
+
+/**
+ * A seller's portal ad written as our listing (DR-59): the ad's own facts in clear English with no
+ * way to reach the advertiser, and the property type that fits. Never adds facts. Null when AI is
+ * not configured or the answer is unusable; the caller then uses the ad's own text, cleaned.
+ */
+export async function draftFromAd(facts: AdFacts): Promise<AdDraft | null> {
+  const ai = gemini();
+  if (!ai) return null;
+  const prompt = `You turn a property ad from a Pakistani portal into a listing on our property site.
+
+Ad: ${JSON.stringify(facts)}
+
+Write "description" for buyers: the ad's own facts in clear, plain English, 60 to 150 words, in short paragraphs.
+Leave out phone numbers, emails, links, names of people, agencies or agents, and every line telling buyers how to reach the advertiser.
+Never invent facts: no rooms, features, prices, sizes or places the ad does not state.
+Pick "type": the one value from "types" that fits the ad best.
+Set "bedrooms" and "bathrooms" only when the ad states them, else null.
+Set "corner" or "parkFacing" to true only when the ad says so, else null.
+Answer with JSON only: {"description": string, "type": string, "bedrooms": number|null, "bathrooms": number|null, "corner": boolean|null, "parkFacing": boolean|null}`;
+  try {
+    const result = await ai.models.generateContent({
+      model: env().GEMINI_MODEL,
+      contents: prompt,
+      config: { responseMimeType: "application/json", temperature: 0.3, abortSignal: AbortSignal.timeout(25_000) },
+    });
+    const parsed = adDraft.safeParse(JSON.parse((result.text ?? "").trim()));
+    return parsed.success ? parsed.data : null;
+  } catch (e) {
+    console.error("[gemini] ad draft failed:", String(e).slice(0, 300));
+    return null;
+  }
+}
+
 const CHAT_BACKUP_MODEL = "gemini-3.1-flash-lite";
 
 /**

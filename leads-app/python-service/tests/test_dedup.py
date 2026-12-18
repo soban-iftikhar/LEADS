@@ -17,6 +17,9 @@ def ad(i, **kw):
 
 def test_identifiers_read_door_level_numbers():
     assert {"plot 49", "street 128"} <= identifiers("G-13/4 Street 128 Plot No. 49 for sale")
+    # one owner's two shops in one market: same price, size, pin and phone, told apart only by the shop number
+    assert "shop 12" in identifiers("Shop No. 12 for sale G-10 Markaz") and "shop 14" in identifiers("Shop # 14, G-10 Markaz")
+    assert "no 7" in identifiers("No. 7, Lane 3")
     assert identifiers("nice house") == frozenset()
 
 

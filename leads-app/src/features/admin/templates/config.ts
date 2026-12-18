@@ -50,6 +50,7 @@ export const templatesConfig: ResourceConfig = {
     { key: "metaStatus", label: "Meta status", kind: "select", options: META },
   ],
   addLabel: "New template",
+  formHref: "/admin/outreach/templates",
   perms: { create: "campaigns:create", update: "campaigns:update", delete: "campaigns:delete", export: "campaigns:view", toggle: "campaigns:update" },
   restorable: true,
   toggle: { on: "Active", off: "Blocked" },

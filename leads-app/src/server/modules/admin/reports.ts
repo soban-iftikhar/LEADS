@@ -150,13 +150,35 @@ export async function decideReport(actor: AdminActor, id: string, accept: boolea
     if (!count) throw conflict("That report was already decided.");
     const { leadId, lead } = await tx.leadReport.findUniqueOrThrow({ where: { id }, select: { leadId: true, lead: { select: { buyerName: true, customerId: true, orderId: true, countsTowardOrder: true } } } });
     await tx.lead.update({ where: { id: leadId }, data: accept ? { status: "REPORT_UPHELD", countsTowardOrder: false } : { status: "REPORT_REJECTED" } });
-    if (accept && lead.orderId && lead.countsTowardOrder) await tx.order.update({ where: { id: lead.orderId }, data: { deliveredCount: { decrement: 1 } } });
+    if (accept && lead.orderId && lead.countsTowardOrder) {
+      await tx.order.update({ where: { id: lead.orderId }, data: { deliveredCount: { decrement: 1 } } });
+      await returnLeadToPackage(tx, lead.orderId, actor.id);
+    }
     await tx.leadEvent.create({ data: { leadId, kind: "REPORT_DECIDED", data: { upheld: accept } } });
     const buyerName = lead.buyerName ?? "A buyer";
     await notifyUser(tx, lead.customerId, "REPORT_DECIDED", { leadId, buyerName, upheld: accept });
     await audit(tx, { actorId: actor.id, action: accept ? "report.upheld" : "report.rejected", entity: "leadReport", entityId: id, after: { note: note || null }, summary: accept ? `Accepted a report · ${buyerName} returned to the package` : `Rejected a report about ${buyerName}`, ip: actor.ip });
     return buyerName;
   });
+}
+
+/**
+ * A package that ended full owes one lead again. While its window is open it reopens and its
+ * campaign carries on; after the window that lead is paid back with the rest (DR-11).
+ */
+async function returnLeadToPackage(tx: Prisma.TransactionClient, orderId: string, actorId: string): Promise<void> {
+  const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true, windowEndsAt: true, pricePerLeadPkr: true, campaign: { select: { id: true, status: true } }, cashback: { select: { status: true } } } });
+  if (o.status !== "COMPLETED" && o.status !== "EXPIRED") return; // still running: its campaign simply finds one more
+  if (o.windowEndsAt && o.windowEndsAt > new Date()) {
+    await tx.order.update({ where: { id: orderId }, data: { status: "ACTIVE" } });
+    if (o.campaign?.status === "DONE") {
+      await tx.campaign.update({ where: { id: o.campaign.id }, data: { status: "RUNNING", endedAt: null } });
+      await tx.jobRequest.create({ data: { type: "CAMPAIGN_START", payload: { orderId, campaignId: o.campaign.id }, requestedById: actorId } });
+    }
+    return;
+  }
+  if (!o.cashback) await tx.cashback.create({ data: { orderId, undeliveredCount: 1, amountPkr: o.pricePerLeadPkr } });
+  else if (o.cashback.status === "PENDING") await tx.cashback.update({ where: { orderId }, data: { undeliveredCount: { increment: 1 }, amountPkr: { increment: o.pricePerLeadPkr } } });
 }
 
 /** For the numbers per filter. */

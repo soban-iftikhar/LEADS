@@ -16,9 +16,11 @@ export default async function DuplicatesPage({ searchParams }: { searchParams: S
   const [items, stats] = await Promise.all([getDuplicateQueue(), getDuplicateStats()]);
   const id = p && isUuid(p) && items.some((i) => i.id === p) ? p : (items[0]?.id ?? null);
   const pair = id ? await getDuplicate(id) : null;
+  const decided = stats.same + stats.different;
+  const counts = [`${stats.open} to check`, stats.clusters > 0 && `${stats.clusters} merged automatically`, decided > 0 && `${decided} decided`].filter(Boolean).join(" · ");
   return (
     <>
-      <PageHeader title="Duplicates" sub={`The same property posted on more than one portal. ${stats.open} to check · ${stats.clusters} merged automatically · ${stats.same + stats.different} decided`} />
+      <PageHeader title="Duplicates" sub={`The same property posted on more than one portal. ${counts}`} />
       <section className="card dq">
         <DuplicateList items={items} selected={id} />
         {pair ? <DuplicateView pair={pair} /> : <div className="dq-none">Nothing to check right now. New pairs appear after the next crawl.</div>}

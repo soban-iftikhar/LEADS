@@ -26,6 +26,7 @@ export const reviewConfig: ResourceConfig = {
   filters: listingFilters,
   fields: listingFields,
   addLabel: "Add listing",
+  formHref: "/admin/listings",
   perms: { create: "listings:create", update: "listings:update", delete: "listings:delete", export: "listings:export", run: "listings:approve" },
   restorable: true,
   rowAction: { label: "Review", icon: "task" },

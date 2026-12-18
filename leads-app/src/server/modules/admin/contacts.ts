@@ -186,3 +186,9 @@ export async function saveContact(actor: AdminActor, input: ContactInput): Promi
 
 /** For the numbers per filter. */
 export const countContacts = (p: ListParams) => prisma.contact.count({ where: where(p) });
+
+/** The edit page's values. The number itself can't be changed, so it isn't sent. */
+export async function contactForm(id: string): Promise<Record<string, string> | null> {
+  const r = await prisma.contact.findFirst({ where: { id, ...notArchived() }, select: { name: true, dnc: true } });
+  return r && { name: r.name ?? "", status: r.dnc ? "dnc" : "ok" };
+}

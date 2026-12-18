@@ -40,6 +40,7 @@ export const areasConfig: ResourceConfig = {
     { key: "status", label: "Status", kind: "select", options: [{ value: "active", label: "Active" }, { value: "off", label: "Blocked" }], hint: "Blocked: no crawling or campaigns here." },
   ],
   addLabel: "Add area",
+  formHref: "/admin/properties/areas",
   perms: { create: "settings:update", update: "settings:update", delete: "settings:update", export: "settings:view", toggle: "settings:update" },
   restorable: true,
   toggle: { on: "Active", off: "Blocked" },

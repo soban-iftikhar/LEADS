@@ -5,11 +5,13 @@ import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, 
 import { formatDateTime, formatDay, maskPhone } from "@/lib/format";
 import { byLabel } from "@/lib/options";
 import { orderFor } from "@/lib/sort";
-import { revealPhone } from "@/server/crypto/phone";
+import { normalizePhone, protectPhone, revealPhone } from "@/server/crypto/phone";
 import { prisma } from "@/server/db";
-import { notFound } from "@/server/http/errors";
+import { badInput, conflict, isUniqueViolation, notFound } from "@/server/http/errors";
 import { eraseAccount } from "@/server/modules/account/service";
 import { audit } from "@/server/modules/audit/service";
+import { unusableHash } from "@/server/modules/auth/service";
+import { placeholderEmail } from "@/server/modules/buyer/account";
 import { today } from "@/server/modules/visits/service";
 import { days, filterWhere, has, oneOf, refSearch, when, yesNo, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
@@ -141,6 +143,31 @@ export async function setBuyersActive(actor: AdminActor, ids: string[], on: bool
   const users = await prisma.user.findMany({ where: { id: { in: ids }, kind: "BUYER", status: on ? "SUSPENDED" : "ACTIVE" }, select: { id: true } });
   for (const u of users) await setSuspended(actor, u.id, !on);
   return users.length;
+}
+
+const ALREADY = "This number already has a buyer account.";
+
+/**
+ * A buyer our team signs up by hand (someone who called or walked in). Like any buyer they sign in
+ * on the buyer site with a WhatsApp code to this number (DESIGN_GUIDE 5.12); the number counts as
+ * checked from their first code.
+ */
+export async function addBuyer(actor: AdminActor, name: string, phone: string): Promise<void> {
+  const local = normalizePhone(phone);
+  if (!local) throw badInput({ phone: "Enter a Pakistani mobile number, like 0300 1234567" });
+  const { phoneHash, phoneEnc } = protectPhone(local);
+  const email = placeholderEmail(phoneHash);
+  if (await prisma.user.findFirst({ where: { kind: "BUYER", OR: [{ phoneHash }, { email }] }, select: { id: true } })) throw conflict(ALREADY, { phone: ALREADY });
+  const passwordHash = await unusableHash();
+  try {
+    await prisma.$transaction(async (tx) => {
+      const u = await tx.user.create({ data: { email, fullName: name, passwordHash, kind: "BUYER", status: "ACTIVE", source: "ADMIN", phoneHash, phoneEnc, buyer: { create: { name } } }, select: { id: true } });
+      await audit(tx, { actorId: actor.id, action: "buyer.created", entity: "user", entityId: u.id, summary: `Added buyer ${name}`, ip: actor.ip });
+    });
+  } catch (e) {
+    if (isUniqueViolation(e)) throw conflict(ALREADY, { phone: ALREADY });
+    throw e;
+  }
 }
 
 export async function renameBuyer(actor: AdminActor, id: string, name: string): Promise<void> {
@@ -410,3 +437,15 @@ export async function deleteSupport(actor: AdminActor, ids: string[]): Promise<n
 export const countBuyers = (p: ListParams) => prisma.user.count({ where: buyerWhere(p) });
 export const countVisits = (p: ListParams) => prisma.visitRequest.count({ where: visitWhere(p) });
 export const countSupport = (p: ListParams) => prisma.supportRequest.count({ where: supportWhere(p) });
+
+/** The edit page's values. */
+export async function buyerForm(id: string): Promise<Record<string, string> | null> {
+  const u = await prisma.user.findFirst({ where: { id, ...isBuyer }, select: { fullName: true } });
+  return u && { name: u.fullName };
+}
+
+/** The edit page's values of a visit. */
+export async function visitForm(id: string): Promise<Record<string, string> | null> {
+  const v = await prisma.visitRequest.findUnique({ where: { id }, select: { status: true } });
+  return v && { status: v.status };
+}

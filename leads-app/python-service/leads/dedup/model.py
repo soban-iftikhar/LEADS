@@ -24,7 +24,7 @@ def tokens(s: str | None) -> list[str]:
 
 
 _IDENT = re.compile(
-    r"\b(plot|house|street|st|block|unit|flat|apartment|apt|floor|sector|phase|lane|no)\s*(?:no\.?|#|number)?\s*"
+    r"\b(plot|house|shop|showroom|street|st|block|unit|flat|apartment|apt|floor|sector|phase|lane|no)\.?\s*(?:no\.?|#|number)?\s*"
     r"([a-z]?-?\d{1,4}[a-z]?|[a-z])\b")
 _SECTOR = re.compile(r"\b([b-i])\s?-?\s?(\d{1,2})(?:\s?/\s?(\d))?\b")  # Islamabad sectors: G-13, g13, E 7, F-10/3
 
@@ -36,7 +36,7 @@ _FLOOR_NO = re.compile(r"\bfloor\s*(?:no\.?|number|#)?\s*(\d{1,2})\b")
 
 
 def identifiers(text: str | None) -> frozenset[str]:
-    """Door-level identifiers an ad states about itself: "plot 49", "street 128", "flat 12", "g-13/4".
+    """Door-level identifiers an ad states about itself: "plot 49", "street 128", "flat 12", "shop 14", "g-13/4".
     Two ads of the same property name the same plot; two units of one building usually name
     different ones, which is the strongest sign they are NOT duplicates."""
     t = (text or "").lower()

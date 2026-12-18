@@ -8,7 +8,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Empty } from "@/components/ui/Empty";
 import { cx } from "@/components/ui/cx";
 import { useToast } from "@/components/ui/Toast";
-import type { ActionResult, Reveal } from "@/lib/admin/action-result";
+import type { ActionResult } from "@/lib/admin/action-result";
 import { listQuery, type Confirm, type ListAbilities, type ListParams, type ListResult, type Option, type ResourceConfig, type Row, type StatSet } from "@/lib/admin/resource";
 import { useOnline } from "@/lib/hooks/useOnline";
 import { deleteRecords, restoreRecords, toggleRecords } from "./actions";
@@ -18,8 +18,6 @@ import { DetailsDialog } from "./DetailsDialog";
 import { FilterBar } from "./FilterBar";
 import { Menu } from "./Menu";
 import { Pager } from "./Pager";
-import { ResourceDrawer, type SaveAction } from "./ResourceDrawer";
-import { RevealDialog } from "./RevealDialog";
 import { ReviewDialog, type Decision } from "./ReviewDialog";
 import { RowButton } from "./RowButton";
 import { SortHeader } from "./SortHeader";
@@ -39,18 +37,19 @@ type Props = {
   /** What this person may do here (abilitiesFor). */
   can: ListAbilities;
   stats?: StatSet;
-  /** Filter and form choices loaded from the database, by key. */
+  /** Filter choices loaded from the database, by key. */
   options?: Record<string, Option[]>;
-  save?: SaveAction;
   /** The list's own action: runs straight away… */
   rowAction?: RowActionFn;
   /** …or opens the record with these decisions on it. */
   review?: { title: string; decisions: Decision[] };
   /** A screen's own buttons in each row. */
   rowExtras?: (row: Row) => ReactNode;
+  /** Shown between the page header and the stats, e.g. the live crawl on Sources. */
+  intro?: ReactNode;
 };
 
-type Open = { what: "view" | "review" | "form"; row: Row | null };
+type Open = { what: "view" | "review"; row: Row };
 type Ask = Confirm & { run: () => void };
 
 const RESTORABLE_TEXT = "It moves to the Deleted tab, where you can restore it.";
@@ -62,7 +61,7 @@ const DELETED_TAB: Option = { value: "archived", label: "Deleted" };
  * The list engine: every admin list screen is this component with a config and a query. Top to
  * bottom: title, stats, tabs, filters, the table, and the page controls.
  */
-export function ResourceTable({ config, result, params, can, stats, options = {}, save, rowAction, review, rowExtras }: Props) {
+export function ResourceTable({ config, result, params, can, stats, options = {}, rowAction, review, rowExtras, intro }: Props) {
   const toast = useToast();
   const router = useRouter();
   const online = useOnline();
@@ -72,7 +71,6 @@ export function ResourceTable({ config, result, params, can, stats, options = {}
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Open | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
-  const [reveal, setReveal] = useState<Reveal | null>(null);
   const [gone, hide] = useOptimistic<Set<string>, string[]>(new Set(), (s, ids) => new Set([...s, ...ids]));
 
   const inDeleted = !!config.restorable && params.tab === DELETED_TAB.value;
@@ -80,10 +78,9 @@ export function ResourceTable({ config, result, params, can, stats, options = {}
   const sortKeys = config.columns.flatMap((c) => (c.sort ? [c.sort] : []));
   const first = (params.page - 1) * params.size + 1;
   const formHref = config.formHref;
-  const editable = can.update && (!!formHref || (!!save && !!config.fields));
-  /** Why a row button is greyed, or false when it works. */
+  /** Why a row button is greyed, or false when it works. A row with form fields but no values can't be edited now (a finished campaign). */
   const offFor = (row: Row) => ({
-    edit: row.deleted ? "restore it first" : row.locked ? "this is you" : !config.perms.update || (!formHref && (!config.fields || !row.values)) ? "can't be edited" : !editable && NO_RIGHT,
+    edit: row.deleted ? "restore it first" : row.locked ? "this is you" : !config.perms.update || !formHref || (!!config.fields && !row.values) ? "can't be edited" : !can.update && NO_RIGHT,
     act: row.deleted ? "restore it first" : !row.action ? "not needed now" : !acts && NO_RIGHT,
     remove: row.locked ? "this is you" : !config.perms.delete ? "can't be deleted" : !can.delete && NO_RIGHT,
   });
@@ -91,8 +88,8 @@ export function ResourceTable({ config, result, params, can, stats, options = {}
   const bulkRun = acts && !!rowAction && !!config.rowAction?.bulk && !inDeleted;
   const selectable = can.delete || bulkRun;
   const close = () => setOpen(null);
-  /** Opens the add or edit form: the side panel, or the list's own page. */
-  const openForm = (row: Row | null) => (!online ? toast(OFFLINE) : formHref ? router.push(`${formHref}/${row?.id ?? "new"}`) : setOpen({ what: "form", row }));
+  /** Add and edit are pages of their own: <formHref>/new and <formHref>/<id>. */
+  const openForm = (row: Row | null) => (!online ? toast(OFFLINE) : formHref && router.push(`${formHref}/${row?.id ?? "new"}`));
 
   // a new page of rows clears the selection
   const [rowsKey, setRowsKey] = useState(result.rows);
@@ -172,7 +169,7 @@ export function ResourceTable({ config, result, params, can, stats, options = {}
                 </a>
               </Menu>
             )}
-            {config.addLabel && (save || formHref) && can.create && (
+            {config.addLabel && formHref && can.create && (
               <Button variant="primary" icon="plus" onClick={() => openForm(null)}>
                 {config.addLabel}
               </Button>
@@ -180,6 +177,7 @@ export function ResourceTable({ config, result, params, can, stats, options = {}
           </>
         }
       />
+      {intro}
       {stats && <Stats resource={config.resource} set={stats} />}
       <Tabs tabs={[...(config.tabs ?? []), ...(config.restorable ? [DELETED_TAB] : [])]} current={params.tab} counts={result.counts} onPick={(tab) => set({ tab })} />
       <FilterBar config={config} params={params} options={options} set={set} />
@@ -266,26 +264,10 @@ export function ResourceTable({ config, result, params, can, stats, options = {}
         <Pager page={params.page} size={params.size} total={result.total} hrefFor={hrefFor} set={set} />
       </section>
 
-      {open?.what === "view" && open.row && (
+      {open?.what === "view" && (
         <DetailsDialog config={config} row={open.row} onClose={close} onEdit={!offFor(open.row).edit ? () => openForm(open.row) : undefined} />
       )}
-      {open?.what === "review" && open.row && review && <ReviewDialog config={config} row={open.row} title={review.title} decisions={review.decisions} onClose={close} />}
-      {open?.what === "form" && save && (
-        <ResourceDrawer
-          config={config}
-          row={open.row}
-          options={options}
-          onSave={save}
-          onSaved={(message, r) => {
-            toast(message);
-            if (r) setReveal(r);
-          }}
-          onError={(m) => toast(m)}
-          disabled={online ? undefined : OFFLINE}
-          onClose={close}
-        />
-      )}
-      {reveal && <RevealDialog reveal={reveal} onClose={() => setReveal(null)} />}
+      {open?.what === "review" && review && <ReviewDialog config={config} row={open.row} title={review.title} decisions={review.decisions} onClose={close} />}
       {ask && (
         <ConfirmDialog
           title={ask.title}

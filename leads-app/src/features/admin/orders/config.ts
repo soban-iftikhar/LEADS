@@ -26,6 +26,7 @@ export const ordersConfig: ResourceConfig = {
     { value: "behind", label: "Behind" },
     { value: "unpaid", label: "Awaiting payment" },
     { value: "done", label: "Done" },
+    { value: "cashback", label: "Cashback due" },
   ],
   filters: [
     { key: "plan", label: "Package", kind: "select" },
@@ -50,6 +51,7 @@ export const ordersConfig: ResourceConfig = {
     { key: "endsOn", label: "Package ends on", kind: "date", editOnly: true, required: true, hint: "Gives us more or less time to deliver the leads" },
   ],
   addLabel: "Add order",
+  formHref: "/admin/customers/orders",
   perms: { create: "packages:create", update: "packages:update", delete: "packages:delete", export: "packages:export" },
   restorable: true,
   emptyHint: "Orders appear when customers buy a package.",

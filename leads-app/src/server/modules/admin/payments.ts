@@ -6,8 +6,9 @@ import { byLabel } from "@/lib/options";
 import { orderFor } from "@/lib/sort";
 import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
-import { conflict, notFound } from "@/server/http/errors";
+import { badInput, conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
+import { awaitTransfer } from "@/server/modules/orders/payments";
 import { days, filterWhere, has, range, refSearch, when, type FilterMap } from "./filters";
 import { confirmPaymentAsAdmin } from "./service";
 import type { AdminActor } from "./guard";
@@ -157,5 +158,45 @@ export async function editPaymentReference(actor: AdminActor, id: string, refere
   });
 }
 
+/**
+ * Money that came in outside the app for an order still waiting (a transfer the customer told us
+ * about, cash at the office). The order's pending transfer is made if it has none, gets the bank's
+ * reference, and is confirmed, so the package starts like any other.
+ */
+export async function recordPayment(actor: AdminActor, orderId: string, reference: string): Promise<void> {
+  const ref = reference.trim() || null;
+  const paymentId = await prisma.$transaction(async (tx) => {
+    const o = await tx.order.findFirst({ where: { id: orderId, ...notArchived() } });
+    if (!o) throw badInput({ orderId: "Pick an order" });
+    if (o.status !== "PENDING_PAYMENT") throw conflict("This order isn't waiting for payment.", { orderId: "Not waiting for payment" });
+    await awaitTransfer(tx, o);
+    const p = await tx.payment.findFirstOrThrow({ where: { orderId: o.id, provider: "BANK_TRANSFER", status: "PENDING" }, select: { id: true } });
+    if (ref) {
+      if (await tx.payment.findFirst({ where: { providerRef: ref, id: { not: p.id } }, select: { id: true } })) throw conflict("Another payment has this reference.", { reference: "Another payment has this reference." });
+      await tx.payment.update({ where: { id: p.id }, data: { providerRef: ref } });
+    }
+    await audit(tx, { actorId: actor.id, action: "payment.recorded", entity: "payment", entityId: p.id, after: { orderId: o.id, providerRef: ref }, summary: "Recorded a payment made outside the app", ip: actor.ip });
+    return p.id;
+  });
+  await confirmPaymentAsAdmin(actor, paymentId);
+}
+
+/** Orders still waiting for payment, for Record payment. */
+export async function unpaidOrderOptions() {
+  const rows = await prisma.order.findMany({
+    where: { ...notArchived(), status: "PENDING_PAYMENT" },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+    select: { id: true, pricePkr: true, packagePlan: { select: { name: true } }, listing: { select: { title: true } }, customer: CUSTOMER },
+  });
+  return rows.map((o) => ({ value: o.id, label: `${customerName(o.customer)} · ${o.packagePlan.name} · ${o.listing.title} · ${formatPkr(o.pricePkr)}` }));
+}
+
 /** For the numbers per filter. */
 export const countPayments = (p: ListParams) => prisma.payment.count({ where: where(p) });
+
+/** The edit page's values. */
+export async function paymentForm(id: string): Promise<Record<string, string> | null> {
+  const r = await prisma.payment.findFirst({ where: { id, ...notArchived() }, select: { providerRef: true } });
+  return r && { reference: r.providerRef ?? "" };
+}

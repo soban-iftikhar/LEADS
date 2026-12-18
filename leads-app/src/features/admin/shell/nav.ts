@@ -2,7 +2,7 @@ import type { IconName } from "@/components/ui/icons";
 import { canInConsole, type Grants, type PanelKind, type Permission } from "@/lib/access/modules";
 
 /** Counters shown on sub-menu items, from one query (getAdminBadges). */
-export type BadgeKey = "review" | "replies" | "reports" | "approvals" | "support";
+export type BadgeKey = "review" | "replies" | "queue" | "reports" | "approvals" | "support";
 export type AdminBadges = Record<BadgeKey, number>;
 
 /** `perm`: what the page checks first (requireStaffPage), so the menu never shows a screen that bounces (DR-47). */
@@ -26,6 +26,7 @@ export const ADMIN_NAV: NavGroup[] = [
     icon: "send",
     items: [
       { href: "/admin/outreach/campaigns", perm: "campaigns:view", label: "Campaigns" },
+      { href: "/admin/outreach/queue", perm: "sendQueue:view", label: "Send queue", badge: "queue" },
       { href: "/admin/outreach/replies", perm: "replies:view", label: "Replies", badge: "replies" },
       { href: "/admin/outreach/templates", perm: "campaigns:view", label: "Templates" },
       { href: "/admin/outreach/contacts", perm: "prospects:view", label: "Contacts" },

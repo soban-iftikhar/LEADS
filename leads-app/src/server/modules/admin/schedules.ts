@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { pageWindow, shortRef, type ListParams, type ListResult, type Row, type StatSet } from "@/lib/admin/resource";
-import { nextRun, REPEATS, type Repeat } from "@/lib/admin/schedule";
+import { crawlSummary, nextRun, REPEATS, type Repeat } from "@/lib/admin/schedule";
 import { formatDateTime, formatDay } from "@/lib/format";
 import { orderFor } from "@/lib/sort";
 import { prisma } from "@/server/db";
@@ -31,8 +31,29 @@ const SORTS: Record<string, (d: Prisma.SortOrder) => Prisma.CrawlScheduleOrderBy
   repeat: (d) => ({ repeat: d }),
   next: (d) => ({ nextRunAt: { sort: d, nulls: "last" } }),
   added: (d) => ({ createdAt: d }),
+  last: (d) => ({ lastRunAt: { sort: d, nulls: "last" } }),
   status: (d) => ({ active: d }),
 };
+
+type ScheduleRow = Prisma.CrawlScheduleGetPayload<object>;
+
+/** The form's values for a schedule; empty strings mean "all". */
+const valuesOf = (r: ScheduleRow): Record<string, string> => ({
+  name: r.name,
+  portals: r.portals.join(","),
+  city: r.city ?? "",
+  category: r.category ?? "",
+  purpose: r.purpose ?? "",
+  maxListings: r.maxListings ? String(r.maxListings) : "",
+  window: r.windowHours ? String(r.windowHours) : "all",
+  repeat: r.repeat,
+  status: r.active ? "on" : "off",
+});
+
+/** What a crawl started from this schedule asks the spiders for (python-service leads/crawl/schedules.py). */
+const optionsOf = (r: Pick<ScheduleRow, "city" | "category" | "purpose" | "maxListings" | "windowHours">) => ({
+  city: r.city, category: r.category, purpose: r.purpose, max_listings: r.maxListings, window_hours: r.windowHours,
+});
 
 export async function listSchedules(p: ListParams, take?: number): Promise<ListResult> {
   const [rows, total, portals, counts] = await Promise.all([
@@ -54,13 +75,15 @@ export async function listSchedules(p: ListParams, take?: number): Promise<ListR
           name: r.name,
           sources: r.portals.length ? r.portals.map(name).join(", ") : "All sources",
           target: r.target,
+          last: r.lastRunAt ? formatDateTime(r.lastRunAt.toISOString()) : null,
           repeat: REPEATS.find((x) => x.value === r.repeat)?.label ?? r.repeat,
           next: r.active && r.nextRunAt ? formatDateTime(r.nextRunAt.toISOString()) : null,
           added: formatDay(r.createdAt),
           status: r.active ? { label: "Active", tone: "ok" } : { label: "Blocked", tone: "warn" },
         },
         toggle: { on: r.active, confirm: { title: `Block ${r.name}?`, text: "It stops running by itself until you set it to Active again.", label: "Block" } },
-        values: { name: r.name, portals: r.portals.join(","), target: r.target, repeat: r.repeat, status: r.active ? "on" : "off" },
+        values: valuesOf(r),
+        action: r.active ? {} : null,
       }),
     ),
   };
@@ -95,11 +118,37 @@ export async function setSchedulesOn(actor: AdminActor, ids: string[], on: boole
   });
 }
 
-export type ScheduleInput = { id?: string; name: string; portals: string; target: string; repeat: Repeat; status: "on" | "off" };
+export type ScheduleInput = {
+  id?: string;
+  name: string;
+  portals: string;
+  city: string;
+  category: string;
+  purpose: "" | "sale" | "rent";
+  maxListings: number | "";
+  window: string;
+  repeat: Repeat;
+  status: "on" | "off";
+};
 
 export async function saveSchedule(actor: AdminActor, input: ScheduleInput): Promise<{ created: boolean }> {
   const active = input.status === "on";
-  const data = { name: input.name, portals: input.portals ? input.portals.split(",").filter(Boolean) : [], target: input.target, repeat: input.repeat, active, nextRunAt: active ? nextRun(input.repeat) : null };
+  const what = {
+    city: input.city || null,
+    category: input.category || null,
+    purpose: input.purpose || null,
+    maxListings: input.maxListings === "" ? null : input.maxListings,
+    windowHours: input.window === "all" ? null : Number(input.window),
+  };
+  const data = {
+    name: input.name,
+    portals: input.portals ? input.portals.split(",").filter(Boolean) : [],
+    ...what,
+    target: crawlSummary(what),
+    repeat: input.repeat,
+    active,
+    nextRunAt: active ? nextRun(input.repeat) : null,
+  };
   return prisma.$transaction(async (tx) => {
     if (input.id) {
       if (!(await tx.crawlSchedule.findUnique({ where: { id: input.id }, select: { id: true } }))) throw notFound("We couldn't find that schedule.");
@@ -108,9 +157,43 @@ export async function saveSchedule(actor: AdminActor, input: ScheduleInput): Pro
       return { created: false };
     }
     const row = await tx.crawlSchedule.create({ data });
-    await audit(tx, { actorId: actor.id, action: "schedule.created", entity: "crawlSchedule", entityId: row.id, after: { name: input.name, repeat: input.repeat }, summary: `Added schedule ${input.name}`, ip: actor.ip });
+    await audit(tx, { actorId: actor.id, action: "schedule.created", entity: "crawlSchedule", entityId: row.id, after: { name: input.name, repeat: input.repeat, target: data.target }, summary: `Added schedule ${input.name}`, ip: actor.ip });
     return { created: true };
   });
+}
+
+/**
+ * Run now: one crawl request per schedule with its sources and options, started by the dispatcher
+ * (python-service leads/jobs) within seconds, exactly as the schedule would run by itself.
+ */
+export async function runSchedulesNow(actor: AdminActor, ids: string[]): Promise<number> {
+  const rows = await prisma.crawlSchedule.findMany({ where: { id: { in: ids }, active: true, ...notArchived() } });
+  if (!rows.length) return 0;
+  const minute = new Date().toISOString().slice(0, 16);
+  await prisma.$transaction(async (tx) => {
+    for (const r of rows) {
+      // a second click within the minute is the same request
+      await tx.jobRequest.upsert({
+        where: { dedupeKey: `schedule-now:${r.id}:${minute}` },
+        create: {
+          type: "CRAWL_MANUAL",
+          payload: { portals: r.portals, scheduleId: r.id, schedule: r.name, requestedFrom: "admin", options: optionsOf(r) },
+          requestedById: actor.id,
+          dedupeKey: `schedule-now:${r.id}:${minute}`,
+        },
+        update: {},
+      });
+      await tx.crawlSchedule.update({ where: { id: r.id }, data: { lastRunAt: new Date() } });
+      await audit(tx, { actorId: actor.id, action: "crawl.requested", entity: "crawlSchedule", entityId: r.id, summary: `Ran schedule ${r.name} now · ${r.target}`, ip: actor.ip });
+    }
+  });
+  return rows.length;
+}
+
+/** Cities for the form: every active one from the config tables, or all of them. */
+export async function cityChoices() {
+  const regions = await prisma.region.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { name: true } });
+  return [{ value: "", label: "Every active city" }, ...regions.map((r) => ({ value: r.name, label: r.name }))];
 }
 
 /** Sources choice for the form: all of them, or one portal. */
@@ -121,3 +204,9 @@ export async function sourceChoices() {
 
 /** For the numbers per filter. */
 export const countSchedules = (p: ListParams) => prisma.crawlSchedule.count({ where: where(p) });
+
+/** The edit page's values. */
+export async function scheduleForm(id: string): Promise<Record<string, string> | null> {
+  const r = await prisma.crawlSchedule.findFirst({ where: { id, ...notArchived() } });
+  return r && valuesOf(r);
+}

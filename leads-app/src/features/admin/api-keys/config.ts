@@ -47,6 +47,7 @@ export const apiKeysConfig: ResourceConfig = {
     { key: "changed", label: "Changed", kind: "date" },
     { key: "tested", label: "Last tested", kind: "date", more: true },
   ],
+  formHref: "/admin/settings/keys",
   perms: { create: "settings:update", update: "settings:update", delete: "settings:update", export: "settings:view", run: "settings:update" },
   restorable: true,
   rowAction: { label: "Test", icon: "zap" },

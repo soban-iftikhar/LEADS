@@ -85,15 +85,21 @@ model PortalRegionMap {
 
 // Admin-set crawl schedules (ADMIN_BUILD 6.8). next_run_at is kept by the web app on every save.
 model CrawlSchedule {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name       String
-  portals    String[] // portal slugs; empty = every active portal
-  target     String // what it covers, e.g. "Islamabad · all" or "G-13, B-17"
-  repeat     String // EVERY_2H | EVERY_3H | EVERY_6H | DAILY_3AM
-  active     Boolean   @default(true)
-  nextRunAt  DateTime? @map("next_run_at") @db.Timestamptz(6)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  archivedAt DateTime? @map("archived_at") @db.Timestamptz(6) // soft delete: hidden from admin lists, restorable
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  portals     String[] // portal slugs; empty = every active portal
+  target      String // summary of the options below, e.g. "Islamabad · Houses · for sale · up to 200"
+  city        String? // config.regions name; null = every active city
+  category    String? // spider category (house, flat, shop …); null = every type
+  purpose     String? // sale | rent; null = both
+  maxListings Int?      @map("max_listings") // per source; null = no limit
+  windowHours Int?      @map("window_hours") // only ads posted in the last N hours; null = every page
+  lastRunAt   DateTime? @map("last_run_at") @db.Timestamptz(6)
+  repeat      String // EVERY_2H | EVERY_3H | EVERY_6H | DAILY_3AM
+  active      Boolean   @default(true)
+  nextRunAt   DateTime? @map("next_run_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(6) // soft delete: hidden from admin lists, restorable
 
   @@map("crawl_schedules")
   @@schema("config")
@@ -1781,6 +1787,7 @@ model CrawlRun {
   // be created even if the Redis lock is lost. Null for manual runs.
   lockKey     String?          @unique @map("lock_key")
   stats       Json?            @db.JsonB
+  options     Json?            @db.JsonB // what a schedule or Crawl now asked for: city, category, purpose, max_listings, window_hours
   portals     CrawlRunPortal[]
 
   @@index([status, startedAt])

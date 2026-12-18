@@ -26,7 +26,8 @@ import { maskPhone } from "@/lib/format";
  * Seller numbers are released only here, after the session and its verified phone are checked.
  */
 
-const placeholderEmail = (hash: string) => `buyer.${hash.slice(0, 24).toLowerCase()}@phone.leads.invalid`;
+/** Also used when our team adds a buyer by hand (admin/buyers.ts), so they sign in the same way. */
+export const placeholderEmail = (hash: string) => `buyer.${hash.slice(0, 24).toLowerCase()}@phone.leads.invalid`;
 
 /** Step 1: send a code to the number. A seller with the same number gets a separate buyer account. */
 export async function startBuyerPhone(localPhone: string): Promise<{ phoneMasked: string; retryAfterSec: number }> {
