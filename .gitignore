@@ -15,3 +15,6 @@ design/*.pdf
 # Trained models and evaluation reports (python-service/leads/ml)
 leads-app/python-service/models/
 leads-app/python-service/reports/
+
+# Local DB dumps and presentation mock scripts
+backups/

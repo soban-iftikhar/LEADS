@@ -13,6 +13,7 @@ import { encryptPhone, hashPhone } from "@/server/crypto/phone";
 import { mediaStore } from "@/server/integrations/media";
 import { toSqft } from "@/server/modules/listings/rules";
 import type { SizeUnit } from "@/types/api";
+import { samplePdf } from "./sample-pdf";
 
 if (process.env.NODE_ENV === "production") {
   console.error("Refusing to seed demo data in production.");
@@ -183,7 +184,7 @@ async function photo(kind: string, seed: number): Promise<Buffer> {
   return sharp(Buffer.from(svg)).jpeg({ quality: 78 }).toBuffer();
 }
 
-const PDF = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+const PDF = samplePdf();
 
 async function seller(i: number) {
   const s = SELLERS[i]!;

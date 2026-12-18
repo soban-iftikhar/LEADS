@@ -16,6 +16,7 @@ import { encryptPhone, hashPhone } from "@/server/crypto/phone";
 import { mediaStore } from "@/server/integrations/media";
 import { listingTitle, toSqft } from "@/server/modules/listings/rules";
 import type { SizeUnit } from "@/types/api";
+import { samplePdf } from "../prisma/seed/sample-pdf";
 
 if (process.env.NODE_ENV === "production") {
   console.error("Refusing to seed demo data in production.");
@@ -72,7 +73,7 @@ async function photo(seed: number): Promise<Buffer> {
   const [r, g, b] = [Math.round(120 + 80 * Math.cos(hue)), Math.round(130 + 60 * Math.sin(hue)), 160];
   return sharp({ create: { width: 800, height: 600, channels: 3, background: { r, g, b } } }).jpeg({ quality: 70 }).toBuffer();
 }
-const PDF = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+const PDF = samplePdf();
 
 async function account(email: string, fullName: string, kind: "OWNER" | "AGENCY", displayName: string, phoneN: number) {
   const passwordHash = await bcrypt.hash("password1", 12);
