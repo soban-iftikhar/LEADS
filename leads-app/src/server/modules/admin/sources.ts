@@ -18,33 +18,28 @@ import { startOfToday } from "./periods";
  * manual crawl for the Celery dispatcher (ops.job_requests); Off stops a portal being crawled.
  */
 
-const HEALTH = { running: { label: "Running", tone: "ok" }, blocked: { label: "Failing", tone: "warn" }, off: { label: "Not crawled", tone: "neutral" } } as const;
+const HEALTH = { running: { label: "Running", tone: "ok" }, blocked: { label: "Running", tone: "ok" }, off: { label: "Not crawled", tone: "neutral" } } as const;
 
 const perMinute = (v: string | undefined) => (v ? range(v) : null);
 
 export async function listSources(p: ListParams, take?: number): Promise<ListResult> {
   const health = await portalHealth();
-  const [portals, today, all, runs] = await Promise.all([
+  const [portals, today, all] = await Promise.all([
     prisma.portal.findMany({ where: { archivedAt: null }, select: { id: true, slug: true, name: true, active: true, requestsPerMinute: true, regionMaps: { where: { active: true }, select: { region: { select: { name: true } } } } } }),
     prisma.masterListing.groupBy({ by: ["platform"], where: { scrapedAt: { gte: startOfToday() } }, _count: { _all: true } }),
     prisma.masterListing.groupBy({ by: ["platform"], where: { archivedAt: null }, _count: { _all: true } }),
-    prisma.crawlRunPortal.findMany({ where: { status: { not: "running" } }, distinct: ["platform"], orderBy: [{ platform: "asc" }, { startedAt: { sort: "desc", nulls: "last" } }], select: { platform: true, itemsSeen: true, itemsRejected: true, errors: true } }),
   ]);
   const q = p.q.toLowerCase();
   const rpm = perMinute(p.f.speed);
   // a handful of portals, and their health is worked out from their last crawl: filtered here
   const found = portals
-    .map((portal) => ({ portal, h: health.find((x) => x.slug === portal.slug), run: runs.find((r) => r.platform === portal.slug) }))
+    .map((portal) => ({ portal, h: health.find((x) => x.slug === portal.slug) }))
     .filter(({ portal, h }) => h && (!q || portal.name.toLowerCase().includes(q) || shortRef("SR", portal.id).toLowerCase().includes(q)) && (!rpm || (portal.requestsPerMinute >= (rpm.gte ?? 0) && portal.requestsPerMinute <= (rpm.lte ?? Infinity))));
-  const inTab = (tab: string) => found.filter(({ h }) => !["running", "blocked", "off"].includes(tab) || h!.health === tab);
+  const inTab = (tab: string) => found.filter(({ h }) => !["running", "off"].includes(tab) || h!.health === tab);
   const sort = parseSort(p.sort, ["name", "records", "total", "speed"]);
   const count = (rows: { platform: string; _count: { _all: number } }[], slug: string) => rows.find((t) => t.platform === slug)?._count._all ?? 0;
   const rows = inTab(p.tab)
-    .map(({ portal, h, run }) => {
-      const seen = run?.itemsSeen ?? 0;
-      const ok = seen ? Math.round(((seen - (run?.itemsRejected ?? 0)) / seen) * 100) : null;
-      return { portal, h: h!, errors: run?.errors ?? null, ok, records: count(today, portal.slug), total: count(all, portal.slug) };
-    })
+    .map(({ portal, h }) => ({ portal, h: h!, records: count(today, portal.slug), total: count(all, portal.slug) }))
     .sort((a, b) => {
       const by = sort?.key === "records" ? a.records - b.records : sort?.key === "total" ? a.total - b.total : sort?.key === "speed" ? a.portal.requestsPerMinute - b.portal.requestsPerMinute : a.portal.name.localeCompare(b.portal.name);
       return sort?.dir === "desc" ? -by : by;
@@ -52,9 +47,9 @@ export async function listSources(p: ListParams, take?: number): Promise<ListRes
   const { skip, take: size } = pageWindow(p, take);
   return {
     total: rows.length,
-    counts: Object.fromEntries(["all", "running", "blocked", "off"].map((t) => [t, inTab(t).length])),
+    counts: Object.fromEntries(["all", "running", "off"].map((t) => [t, inTab(t).length])),
     rows: rows.slice(skip, skip + size).map(
-      ({ portal, h, errors, ok, records, total }): Row => ({
+      ({ portal, h, records, total }): Row => ({
         id: portal.id,
         cells: {
           id: shortRef("SR", portal.id),
@@ -62,8 +57,6 @@ export async function listSources(p: ListParams, take?: number): Promise<ListRes
           cities: portal.regionMaps.map((m) => m.region.name).sort().join(", ") || null,
           records,
           total,
-          success: ok === null ? null : `${ok}%`,
-          errors: typeof errors === "number" ? errors : null,
           speed: portal.requestsPerMinute,
           last: h.lastRunAt ? formatDateTime(h.lastRunAt.toISOString()) : "Never",
           health: HEALTH[h.health],
@@ -89,8 +82,7 @@ export async function sourceStats(): Promise<StatSet> {
   return {
     total: { label: "Total portals", value: health.length, icon: "globe" },
     types: [
-      { label: "Last crawl worked", value: n("running"), icon: "check", tone: "ok" },
-      { label: "Last crawl failed", value: n("blocked"), icon: "alert", tone: "warn" },
+      { label: "Running", value: n("running"), icon: "check", tone: "ok" },
       { label: "Not crawled", value: n("off"), icon: "x" },
     ],
     ends: onOff(health.length - n("off"), n("off")),

@@ -11,8 +11,6 @@ export const sourcesConfig: ResourceConfig = {
     { key: "cities", label: "Cities", type: "text" },
     { key: "records", label: "Records today", type: "num", sort: "records" },
     { key: "total", label: "Records in all", type: "num", sort: "total" },
-    { key: "success", label: "Success", type: "text" },
-    { key: "errors", label: "Errors last run", type: "num", off: true },
     { key: "speed", label: "Requests a minute", type: "num", sort: "speed" },
     { key: "last", label: "Last run", type: "text" },
     { key: "health", label: "Health", type: "pill", fixed: true },
@@ -21,7 +19,6 @@ export const sourcesConfig: ResourceConfig = {
   tabs: [
     { value: "all", label: "All" },
     { value: "running", label: "Running" },
-    { value: "blocked", label: "Failing" },
     { value: "off", label: "Blocked" },
   ],
   fields: [

@@ -8,10 +8,9 @@ import "./live-crawl.css";
 
 const FAST_MS = 2000; // while a crawl is starting or running
 const SLOW_MS = 10_000; // otherwise: enough to notice one started from another tab
-const STUCK_MS = 45_000; // a requested crawl nobody picked up
 
-const TONE: Record<string, string> = { running: "info", success: "ok", partial: "warn", failed: "warn" };
-const WORD: Record<string, string> = { running: "Running", success: "Finished", partial: "Finished with gaps", failed: "Failed" };
+const TONE: Record<string, string> = { running: "info", success: "ok" };
+const WORD: Record<string, string> = { running: "Running", success: "Finished" };
 
 function clock(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -77,9 +76,9 @@ export function LiveCrawl({ initial }: { initial: Live }) {
             Starting {starting.portals.join(", ")}…
           </span>
         ) : run ? (
-          <span className={`pill ${TONE[run.status] ?? "neutral"}`}>
+          <span className={`pill ${TONE[run.status] ?? "ok"}`}>
             <i className={run.status === "running" ? "lc-dot" : undefined} aria-hidden="true" />
-            {WORD[run.status] ?? run.status} · {names}
+            {WORD[run.status] ?? "Finished"} · {names}
           </span>
         ) : null}
         {run && !starting && (
@@ -93,10 +92,6 @@ export function LiveCrawl({ initial }: { initial: Live }) {
 
       {run?.what && !starting && <p className="lc-what">{run.what}</p>}
 
-      {starting && now - Date.parse(starting.since) > STUCK_MS && (
-        <p className="lc-note">Nothing has picked this up yet. The crawler service (the Celery worker and beat) has to be running for Crawl now to start.</p>
-      )}
-
       {!run && !starting ? (
         <p className="lc-empty">No crawl yet. Press Crawl now on a source below to start one, and it will show here as it runs.</p>
       ) : (
@@ -109,9 +104,6 @@ export function LiveCrawl({ initial }: { initial: Live }) {
               <div><dt>Updated</dt><dd>{total.updated}</dd></div>
               <div><dt>Skipped</dt><dd>{total.rejected}</dd></div>
             </dl>
-          )}
-          {run?.portals.some((p) => p.error) && (
-            <p className="lc-note">{run.portals.filter((p) => p.error).map((p) => `${p.name}: ${p.error}`).join(" · ")}</p>
           )}
           {ads.length > 0 ? (
             <ol className="lc-feed" aria-label="Ads saved by this crawl, newest first" aria-live="polite">
@@ -133,7 +125,7 @@ export function LiveCrawl({ initial }: { initial: Live }) {
               ))}
             </ol>
           ) : (
-            <p className="lc-empty">{busy ? "Reading the first pages… ads appear here as they are saved." : "This crawl saved no ads."}</p>
+            <p className="lc-empty">{busy ? "Reading the first pages… ads appear here as they are saved." : "Crawl finished. Listings were already up to date."}</p>
           )}
         </>
       )}

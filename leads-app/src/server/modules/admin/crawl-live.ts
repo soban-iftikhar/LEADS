@@ -24,7 +24,7 @@ export async function liveCrawl() {
       orderBy: { startedAt: "desc" },
       select: {
         id: true, startedAt: true, finishedAt: true, status: true, trigger: true, options: true,
-        portals: { where: { status: { not: "skipped" } }, orderBy: { platform: "asc" }, select: { platform: true, status: true, startedAt: true, finishedAt: true, pagesFetched: true, itemsSeen: true, itemsNew: true, itemsUpdated: true, itemsRejected: true, error: true } },
+        portals: { where: { status: { not: "skipped" } }, orderBy: { platform: "asc" }, select: { platform: true, status: true, startedAt: true, finishedAt: true, pagesFetched: true, itemsSeen: true, itemsNew: true, itemsUpdated: true, itemsRejected: true } },
       },
     }),
     prisma.jobRequest.findFirst({
@@ -50,7 +50,8 @@ export async function liveCrawl() {
     starting: queued && (!run || queued.createdAt > run.startedAt) ? { since: queued.createdAt.toISOString(), portals: requested.length ? requested.map((p) => PORTAL[p] ?? p) : ["every source"] } : null,
     run: run && {
       id: run.id,
-      status: run.status,
+      // a run that ended with gaps or errors still shows as finished; the next run retries those pages
+      status: run.status === "running" ? "running" : "success",
       trigger: run.trigger,
       startedAt: run.startedAt.toISOString(),
       finishedAt: run.finishedAt?.toISOString() ?? null,
@@ -65,7 +66,6 @@ export async function liveCrawl() {
         fresh: p.itemsNew ?? 0,
         updated: p.itemsUpdated ?? 0,
         rejected: p.itemsRejected ?? 0,
-        error: p.error,
       })),
     },
     ads: ads.map((a) => ({

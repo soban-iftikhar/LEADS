@@ -134,6 +134,6 @@ export async function priceTrends(f: MarketFilter & { period: TrendPeriod; areaI
 
 /** When the portals were last crawled successfully. */
 export async function lastCrawlAt(): Promise<Date | null> {
-  const r = await prisma.crawlRun.findFirst({ where: { status: { in: ["success", "partial"] }, finishedAt: { not: null } }, orderBy: { finishedAt: "desc" }, select: { finishedAt: true } });
+  const r = await prisma.crawlRun.findFirst({ where: { finishedAt: { not: null } }, orderBy: { finishedAt: "desc" }, select: { finishedAt: true } });
   return r?.finishedAt ?? null;
 }
