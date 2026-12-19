@@ -1,23 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, type KeyboardEvent } from "react";
 import { useTheme } from "@/lib/useTheme";
-import { arc, DURATIONS, keepIn, LOOP_HOMES, SCENE as G, type CarShape } from "./scene";
-
-const CAPTIONS = [
-  "Tap any house to see how LEADS works.",
-  "You put your house on LEADS.",
-  "We look for people nearby who might want it.",
-  "We send each of them a WhatsApp message.",
-  "Two of them reply: interested.",
-  "Their names and numbers come to you. Only you.",
-  "You call, they visit, you sell.",
-];
-
-const TOASTS = [
-  { ini: "SI", name: "Soban Iftikhar", said: '"Ji, interested!" · 2.8–3.2 Cr', d: 300 },
-  { ini: "MT", name: "Mamoon Tahir", said: '"Kab dekh sakte hain?" · 3.0–3.4 Cr', d: 1800 },
-];
+import { arc, buyersFor, keepIn, SCENE as G, type CarShape } from "./scene";
 
 const CARS: { cls: string; delay: string; g: CarShape; n: "a" | "b" | "c" | "d" }[] = [
   { cls: "cA", delay: "0s", g: G.carI, n: "a" },
@@ -26,201 +11,103 @@ const CARS: { cls: string; delay: string; g: CarShape; n: "a" | "b" | "c" | "d" 
   { cls: "cD", delay: "-8s", g: G.carJ, n: "d" },
 ];
 
-type Story = { home: string | null; step: number; resetting: boolean; cands: string[]; yes: string[]; picked: boolean };
+/** How close the camera is at each step. Steps 2 to 5 keep the zoom `keepIn` places the badges for. */
+const ZOOM = [1, 1.5, 1.18, 1.18, 1.18, 1.18, 1.55];
 
-export function HeroStory() {
-  const [s, setS] = useState<Story>({ home: null, step: 0, resetting: false, cands: [], yes: [], picked: false });
-  const [visible, setVisible] = useState(true);
+type Props = {
+  /** The house being sold. */
+  homeId: string;
+  /** 0 quiet street, 1 listed, 2 searching, 3 messaging, 4 replies, 5 leads arrive, 6 sold. */
+  step: number;
+  /** Jump to the new state without playing the transitions (another house was picked). */
+  resetting: boolean;
+  paused: boolean;
+  onPick: (id: string) => void;
+};
+
+/** The isometric street. It only draws the step it is given; StreetStory decides which one that is. */
+export function Neighbourhood({ homeId, step, resetting, paused, onPick }: Props) {
   const night = useTheme() === "dark";
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const reduce = useRef(false);
-  const loopIdx = useRef(0);
-  const loopPending = useRef(false);
-  const started = useRef(false);
-  const visRef = useRef(true);
-  const pickedRef = useRef(false);
-
-  // The story engine lives in a ref: it schedules itself and never needs to re-render to run.
-  const pickRef = useRef<(id: string, auto: boolean) => void>(() => {});
-
-  useEffect(() => {
-    const clear = () => {
-      timers.current.forEach(clearTimeout);
-      timers.current = [];
-    };
-    const later = (fn: () => void, ms: number) => {
-      timers.current.push(setTimeout(fn, ms));
-    };
-    const pick = (id: string, auto: boolean) => {
-      const home = G.byId[id];
-      if (!home) return;
-      clear();
-      const others = G.houses
-        .filter((hs) => hs.id !== id)
-        .map((hs) => ({ hs, d: Math.hypot(hs.gx - home.gx, hs.gy - home.gy), r: (hs.i * 7 + hs.j * 11 + home.i * 3 + home.j * 5) % 13 }));
-      others.sort((p, q) => p.r - q.r);
-      const cands = others.slice(0, 6).sort((p, q) => p.d - q.d);
-      const yes = cands.slice(-2).map((o) => o.hs.id);
-      pickedRef.current = pickedRef.current || !auto;
-      const base = { home: id, cands: cands.map((o) => o.hs.id), yes, picked: pickedRef.current };
-      if (reduce.current) {
-        setS({ ...base, step: 7, resetting: false });
-        return;
-      }
-      setS({ ...base, step: 0, resetting: true });
-      const go = (step: number) => {
-        setS((p) => ({ ...p, step, resetting: false }));
-        if (step < 6) {
-          later(() => go(step + 1), DURATIONS[step]);
-          return;
-        }
-        later(() => {
-          setS((p) => ({ ...p, step: 7 }));
-          later(() => {
-            if (!visRef.current || document.hidden) {
-              loopPending.current = true;
-              return;
-            }
-            loopIdx.current = (loopIdx.current + 1) % LOOP_HOMES.length;
-            pick(LOOP_HOMES[loopIdx.current], true);
-          }, 2600);
-        }, DURATIONS[6]);
-      };
-      later(() => go(1), 80);
-    };
-    pickRef.current = pick;
-
-    reduce.current = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    const el = wrapRef.current;
-    const io = new IntersectionObserver(
-      ([en]) => {
-        visRef.current = en.isIntersecting;
-        setVisible(en.isIntersecting);
-        if (en.isIntersecting && loopPending.current) {
-          loopPending.current = false;
-          loopIdx.current = (loopIdx.current + 1) % LOOP_HOMES.length;
-          pick(LOOP_HOMES[loopIdx.current], true);
-        }
-        if (en.isIntersecting && !started.current) {
-          started.current = true;
-          later(() => {
-            if (!pickedRef.current) pick(G.defaultHome, true);
-          }, 3200);
-        }
-      },
-      { threshold: 0.15 },
-    );
-    if (el) io.observe(el);
-    return () => {
-      io.disconnect();
-      clear();
-    };
-  }, []);
-
-  const { step } = s;
-  const done = (n: number) => step >= n;
-  const home = s.home ? G.byId[s.home] : null;
+  const home = G.byId[homeId];
 
   const view = useMemo(() => {
-    const yesSet = new Set(s.yes);
-    const candSet = new Set(s.cands);
+    const { cands: cands0, yes } = buyersFor(homeId);
+    const yesSet = new Set(yes);
+    const candSet = new Set(cands0);
     const candIdx: Record<string, number> = {};
-    s.cands.forEach((id, n) => {
+    cands0.forEach((id, n) => {
       candIdx[id] = n;
     });
     const pct = (x: number, y: number) => ({ left: ((x - 170) / 8.6).toFixed(2) + "%", top: ((y - 30) / 5.8).toFixed(2) + "%" });
-    const zs = home && step >= 1 && step <= 5 ? 1.18 : 1;
-    const zo = home ? pct(home.rcx, home.rcy) : { left: "50%", top: "50%" };
-    const hp = home ? { x: home.rcx, y: home.rcy - 40 } : { x: 0, y: 0 };
-    const cands = home
-      ? s.cands.map((id, n) => {
-          const hs = G.byId[id];
-          const go = step >= 3;
-          const a = arc(hp, { x: hs.rcx, y: hs.rcy - 30 }, 80);
-          return {
-            id,
-            cx: hs.rcx,
-            my: hs.rcy - 30,
-            d1: n * 300,
-            arc: a.d,
-            len: a.len,
-            off: go ? 0 : a.len,
-            tx: go ? (hs.rcx - hp.x).toFixed(1) : "0",
-            ty: go ? (hs.rcy - 30 - hp.y).toFixed(1) : "0",
-            d2: n * 520,
-            ok: yesSet.has(id),
-          };
-        })
-      : [];
-    let prev: { x: number; y: number } | null = null;
-    const yesList = home
-      ? s.yes.map((id, n) => {
-          const hs = G.byId[id];
-          const sx = hs.rcx, sy = hs.rcy - 30;
-          const go = step >= 5;
-          const a = arc({ x: sx, y: sy }, hp, 110);
-          const k = keepIn(hs.rcx, hs.rcy - 46, home, n === 1 ? prev : null);
-          prev = k.pos;
-          return {
-            id,
-            gx: hs.gx,
-            gy: hs.gy,
-            sx,
-            sy,
-            ret: a.d,
-            len: a.len,
-            off: go ? 0 : a.len,
-            tx: go ? (hp.x - sx + (n ? 46 : -46)).toFixed(1) : "0",
-            ty: go ? (hp.y - sy - 28 - n * 6).toFixed(1) : "0",
-            d: n * 900,
-            bd: n * 1500,
-            left: k.left,
-            top: k.top,
-          };
-        })
-      : [];
+    const zo = pct(home.rcx, home.rcy);
+    const hp = { x: home.rcx, y: home.rcy - 40 };
+    const cands = cands0.map((id, n) => {
+      const hs = G.byId[id];
+      const go = step >= 3;
+      const a = arc(hp, { x: hs.rcx, y: hs.rcy - 30 }, 80);
+      return {
+        id,
+        cx: hs.rcx,
+        my: hs.rcy - 30,
+        d1: n * 160,
+        arc: a.d,
+        len: a.len,
+        off: go ? 0 : a.len,
+        tx: go ? (hs.rcx - hp.x).toFixed(1) : "0",
+        ty: go ? (hs.rcy - 30 - hp.y).toFixed(1) : "0",
+        d2: n * 260,
+        ok: yesSet.has(id),
+      };
+    });
+    const spotOf = (id: string, beside: { x: number; y: number } | null) => keepIn(G.byId[id].rcx, G.byId[id].rcy - 46, home, beside);
+    const one = spotOf(yes[0], null);
+    const spots = [one, spotOf(yes[1], one.pos)];
+    const yesList = yes.map((id, n) => {
+      const hs = G.byId[id];
+      const sx = hs.rcx, sy = hs.rcy - 30;
+      const go = step >= 5;
+      const a = arc({ x: sx, y: sy }, hp, 110);
+      return {
+        id,
+        gx: hs.gx,
+        gy: hs.gy,
+        sx,
+        sy,
+        ret: a.d,
+        len: a.len,
+        off: go ? 0 : a.len,
+        tx: go ? (hp.x - sx + (n ? 84 : -128)).toFixed(1) : "0",
+        ty: go ? (hp.y - sy - 8 - n * 6).toFixed(1) : "0",
+        d: n * 350,
+        bd: n * 400,
+        left: spots[n].left,
+        top: spots[n].top,
+      };
+    });
     const houseCls = (id: string) => {
-      if (home && id === home.id && step >= 1) return "home";
+      if (id === home.id && step >= 1) return "home";
       if (yesSet.has(id)) return "cand yes";
       if (candSet.has(id)) return "cand";
       return "";
     };
-    return { zoom: { o: `${zo.left} ${zo.top}`, t: `scale(${zs})` }, hp, cands, yesList, houseCls, candIdx };
-  }, [s.yes, s.cands, home, step]);
+    return { zoom: { o: `${zo.left} ${zo.top}`, t: `scale(${ZOOM[step] ?? 1})` }, hp, cands, yesList, houseCls, candIdx };
+  }, [homeId, home, step]);
 
-  let sceneCls = [1, 2, 3, 4, 5, 6].filter((n) => done(n)).map((n) => "r" + n).join(" ");
-  if (step === 4 || step === 5) sceneCls += " live";
-  if (s.resetting) sceneCls += " reset";
-  if (!visible) sceneCls += " paused";
+  const cls = [1, 2, 3, 4, 5, 6].filter((n) => step >= n).map((n) => `r${n}`);
+  if (step === 4 || step === 5) cls.push("live");
+  if (resetting) cls.push("reset");
+  if (paused) cls.push("paused");
 
-  const capStep = step >= 7 ? 6 : step;
-  const statusText =
-    step >= 6 && home
-      ? home.name.split(" · ")[0] + " sold"
-      : step >= 5
-        ? "2 new leads for you"
-        : step >= 4
-          ? "2 people said yes"
-          : step >= 3
-            ? "Messaging 6 people"
-            : step >= 2
-              ? "Finding buyers nearby"
-              : "Listed on LEADS";
-  const trayCount = step >= 5 ? "2 new leads" : step >= 4 ? "2 replies" : "empty";
-  const hint = G.byId[G.defaultHome];
   const onKey = (id: string) => (e: KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      pickRef.current(id, false);
+      onPick(id);
     }
   };
 
   return (
-    <div ref={wrapRef} className="zoomin" style={{ flex: "1.45 1 560px", minWidth: 0 }}>
-      <div className={`stage ${sceneCls}`} style={{ position: "relative", overflow: "hidden" }}>
-        {/* edges fade into the page so the neighbourhood sits in it, not in a box */}
-        <div className="blend">
+    <div className={`stage ${cls.join(" ")}`}>
+      <div className="blend">
         <div className="zoomer" style={{ transformOrigin: view.zoom.o, transform: view.zoom.t }}>
           <svg className="scene" viewBox="170 30 860 580" role="group" aria-label="A neighbourhood in Islamabad. Choose a house to see how LEADS finds buyers for it.">
             <g>
@@ -293,8 +180,7 @@ export function HeroStory() {
               <text x="828" y="520" transform="rotate(26.57 828 520)" style={{ font: "600 11px var(--font-mono)", letterSpacing: ".14em", fill: "var(--ink-3)" }}>
                 STREET 7 · G-13/2
               </text>
-              {home &&
-                ["", "b", "c"].map((c) => <ellipse key={c || "a"} className={`radar ${c}`} cx={home.gx} cy={home.gy} rx="340" ry="170" />)}
+              {["", "b", "c"].map((c) => <ellipse key={c || "a"} className={`radar ${c}`} cx={home.gx} cy={home.gy} rx="340" ry="170" />)}
               {CARS.map((c) => (
                 <g key={c.cls} className={`car ${c.cls}`} style={{ animationDelay: c.delay }} aria-hidden="true">
                   <g className="bounce">
@@ -323,11 +209,11 @@ export function HeroStory() {
                   <g
                     key={it.id}
                     className={`house ${view.houseCls(it.id)}`}
-                    style={{ animationDelay: `${view.candIdx[it.id] === undefined ? 0 : view.candIdx[it.id] * 520 + 1700}ms` }}
+                    style={{ animationDelay: `${view.candIdx[it.id] === undefined ? 0 : view.candIdx[it.id] * 260 + 1300}ms` }}
                     role="button"
                     tabIndex={0}
                     aria-label={it.aria}
-                    onClick={() => pickRef.current(it.id, false)}
+                    onClick={() => onPick(it.id)}
                     onKeyDown={onKey(it.id)}
                   >
                     <polygon className="lf" points={it.left} />
@@ -344,10 +230,10 @@ export function HeroStory() {
                   </g>
                 ),
               )}
-              {!home && (
+              {step === 0 && (
                 <g aria-hidden="true" style={{ pointerEvents: "none" }}>
-                  <ellipse className="idle-hint" cx={hint.rcx} cy={hint.rcy} rx="46" ry="23" style={{ fill: "none", stroke: "var(--m-str)", strokeWidth: 3 }} />
-                  <g transform={`translate(${hint.rcx} ${hint.rcy - 22})`}>
+                  <ellipse className="idle-hint" cx={home.rcx} cy={home.rcy} rx="46" ry="23" style={{ fill: "none", stroke: "var(--m-str)", strokeWidth: 3 }} />
+                  <g transform={`translate(${home.rcx} ${home.rcy - 22})`}>
                     <g className="tap">
                       <path d="M0 0 C-12 -16 -16 -22 -16 -30 A16 16 0 0 1 16 -30 C16 -22 12 -16 0 0Z" style={{ fill: "var(--m)", stroke: "var(--hard)", strokeWidth: 2 }} />
                       <circle cx="0" cy="-30" r="6" style={{ fill: "var(--on-m)" }} />
@@ -367,8 +253,8 @@ export function HeroStory() {
                 <g key={"e" + c.id} aria-hidden="true" style={{ pointerEvents: "none" }}>
                   <path className="arc" d={c.arc} style={{ strokeDasharray: c.len, strokeDashoffset: c.off, transitionDelay: `${c.d2}ms` }} />
                   <g transform={`translate(${view.hp.x} ${view.hp.y})`}>
-                    <g className="fx" style={{ transform: `translateX(${c.tx}px)`, transitionDuration: "1700ms", transitionDelay: `${c.d2}ms` }}>
-                      <g className="fy" style={{ transform: `translateY(${c.ty}px)`, transitionDuration: "1700ms", transitionDelay: `${c.d2}ms` }}>
+                    <g className="fx" style={{ transform: `translateX(${c.tx}px)`, transitionDuration: "1300ms", transitionDelay: `${c.d2}ms` }}>
+                      <g className="fy" style={{ transform: `translateY(${c.ty}px)`, transitionDuration: "1300ms", transitionDelay: `${c.d2}ms` }}>
                         <g className={`env ${c.ok ? "ok" : ""}`} style={{ transitionDelay: `${c.d2}ms` }}>
                           <rect x="-18" y="-13" width="36" height="26" rx="5" style={{ fill: "var(--surface)", stroke: "var(--m-str)", strokeWidth: 2.5 }} />
                           <path d="M-14 -8.5 0 2 14 -8.5" style={{ fill: "none", stroke: "var(--m-str)", strokeWidth: 2.5, strokeLinejoin: "round", strokeLinecap: "round" }} />
@@ -385,8 +271,8 @@ export function HeroStory() {
                   <path className="ret-under" d={y.ret} style={{ strokeDasharray: y.len, strokeDashoffset: y.off, transitionDelay: `${y.d}ms` }} />
                   <path className="ret" d={y.ret} style={{ strokeDasharray: y.len, strokeDashoffset: y.off, transitionDelay: `${y.d}ms` }} />
                   <g transform={`translate(${y.sx} ${y.sy})`}>
-                    <g className="fx" style={{ transform: `translateX(${y.tx}px)`, transitionDuration: "2000ms", transitionDelay: `${y.d}ms` }}>
-                      <g className="fy" style={{ transform: `translateY(${y.ty}px)`, transitionDuration: "2000ms", transitionDelay: `${y.d}ms` }}>
+                    <g className="fx" style={{ transform: `translateX(${y.tx}px)`, transitionDuration: "1400ms", transitionDelay: `${y.d}ms` }}>
+                      <g className="fy" style={{ transform: `translateY(${y.ty}px)`, transitionDuration: "1400ms", transitionDelay: `${y.d}ms` }}>
                         <g className="lchip" style={{ transitionDelay: `${y.d}ms` }}>
                           <rect x="-40" y="-16" width="80" height="32" rx="16" style={{ fill: "var(--m)", stroke: "var(--hard)", strokeWidth: 2 }} />
                           <circle cx="-24" cy="0" r="10" style={{ fill: "var(--on-m)" }} />
@@ -400,7 +286,7 @@ export function HeroStory() {
                   </g>
                 </g>
               ))}
-              {home && (
+              {step > 0 && (
                 <g aria-hidden="true" style={{ pointerEvents: "none" }}>
                   <g transform={`translate(${home.rcx} ${home.rcy - 40})`}>
                     <g className="pinmk">
@@ -447,63 +333,6 @@ export function HeroStory() {
               </div>
             ))}
           </div>
-        </div>
-        </div>
-        <div className="ov" aria-hidden="true">
-          <div className="status">
-            <span className="chip" style={{ boxShadow: "var(--shadow)", fontWeight: 700, fontSize: 15 }}>
-              <i />
-              {statusText}
-            </span>
-          </div>
-        </div>
-      </div>
-      <div className={`tray ${sceneCls}`} aria-hidden="true">
-        <div className="tray-h">
-          <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
-              <path d="M3 13l3-8h12l3 8v6H3z M3 13h5l1.5 2.5h5L16 13h5" />
-            </svg>
-            Your LEADS inbox
-          </span>
-          <span className="mono tcount">{trayCount}</span>
-        </div>
-        <div className="slots">
-          {TOASTS.map((t) => (
-            <div key={t.ini} className="slot">
-              <span>Waiting for a reply…</span>
-              <div className="toast" style={{ transitionDelay: `${t.d}ms` }}>
-                <span className="av">{t.ini}</span>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                    <span style={{ fontWeight: 700, fontSize: 14, whiteSpace: "nowrap" }}>{t.name}</span>
-                    <span className="mono nl-tag">NEW LEAD</span>
-                  </div>
-                  <div className="said">{t.said}</div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 14 }}>
-        <div style={{ display: "flex", gap: 6 }} aria-hidden="true">
-          {[1, 2, 3, 4, 5, 6].map((n) => (
-            <div key={n} className="seg">
-              <span style={{ width: step >= n ? "100%" : "0%", transitionDuration: `${step === n ? DURATIONS[n] : 0}ms` }} />
-            </div>
-          ))}
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-          <p aria-live="polite" style={{ margin: 0, display: "flex", alignItems: "baseline", gap: 12, fontSize: "clamp(16px,1.4vw,20px)", fontWeight: 600, letterSpacing: "-.02em" }}>
-            <span className="mono" style={{ fontSize: 13, color: "var(--m-ink)", fontWeight: 600 }}>
-              {capStep === 0 ? "START" : `0${capStep} / 06`}
-            </span>
-            <span>{CAPTIONS[capStep]}</span>
-          </p>
-          <button type="button" className="btn b-sm np" onClick={() => pickRef.current(s.home ?? G.defaultHome, false)}>
-            {home ? (step >= 7 ? "Play again" : "Restart") : "Play the story"}
-          </button>
         </div>
       </div>
     </div>

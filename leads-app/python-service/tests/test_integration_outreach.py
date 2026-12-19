@@ -4,6 +4,8 @@ campaign start -> people picked -> messages wait in the send queue -> a person s
 replies are read -> leads delivered, do-not-contact honoured -> the package ends.
 """
 
+import hashlib
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -15,7 +17,9 @@ from leads.agents import billing, campaign, classifier, prospect, replies
 from leads.crypto import encrypt_phone, hash_phone
 from leads.jobs import tasks as jobs
 from leads.messaging import sender
+from leads.messaging.channel import SendError, SendResult
 from leads.messaging.wa_link import WaLinkChannel
+from leads.settings import get_settings
 from tests.conftest import TEST_ENC_KEY, TEST_PEPPER
 from tests.db_seed import add_listing, add_region, drop_region, scalar
 
@@ -298,3 +302,213 @@ def test_dispatcher_routes_agent_jobs_and_reclaims_lost_ones(db, monkeypatch):
     sent.clear()
     assert jobs.dispatch_requests() == 1 and sent == [([classify, 2], "agents")]
     assert scalar(db, "SELECT status::text FROM ops.job_requests WHERE type = 'RECOMPUTE_INTEL'") == "PENDING"
+
+
+class Cloud:
+    """The Cloud API as the sender sees it: answers with a message id, or refuses."""
+    name, automatic = "WA_API", True
+
+    def __init__(self, error: SendError | None = None):
+        self.error, self.sent = error, []
+
+    def send(self, phone, body, template):
+        if self.error:
+            raise self.error
+        self.sent.append(phone)
+        return SendResult("SENT", f"wamid.{uuid.uuid4().hex}")
+
+
+def campaign_id(w):
+    return scalar(w.pool, "SELECT id::text FROM app.campaigns WHERE order_id = %s", (w.order,))
+
+
+def sent_this_month(w, who):
+    return scalar(w.pool, "SELECT listings_sent FROM app.contact_cap_counters WHERE contact_id = %s", (w.people[who],))
+
+
+def message_states(w):
+    return sorted(r[0] for r in every(w.pool, "SELECT status::text FROM app.messages WHERE direction = 'OUT'"))
+
+
+def test_without_an_approved_template_a_person_sends_the_campaign(world):
+    w = world
+    with w.pool.connection() as conn:
+        conn.execute("UPDATE config.message_templates SET meta_status = 'PENDING' WHERE key LIKE 'aaa_itest_%%'", ())
+    out = campaign.start(w.pool, {"orderId": w.order}, NOW, generate=no_ai, channel=Cloud())
+    assert out["queued"] == 3
+    assert {tuple(r) for r in every(w.pool, "SELECT status::text, channel::text FROM app.messages WHERE direction = 'OUT'")} == {("PENDING_STAFF", "WA_LINK")}
+
+
+def test_trouble_that_passes_keeps_messages_queued(world):
+    w = world
+    campaign.start(w.pool, {"orderId": w.order}, NOW, generate=no_ai, channel=Cloud())
+    for error in (SendError("token expired", fatal=True), SendError("WhatsApp is down", retry=True)):
+        out = sender.flush(w.pool, NOW, channel=Cloud(error))
+        assert out["sent"] == 0 and out["failed"] == 0 and out["held"]
+        assert message_states(w) == ["QUEUED"] * 3
+    ch = Cloud()
+    assert sender.flush(w.pool, NOW, channel=ch)["sent"] == 3
+    assert len(ch.sent) == 3 and message_states(w) == ["SENT"] * 3
+
+
+def test_a_refused_message_fails_and_gives_its_cap_slot_back(world):
+    w = world
+    campaign.start(w.pool, {"orderId": w.order}, NOW, generate=no_ai, channel=Cloud())
+    assert sent_this_month(w, "ali") == 1
+    assert sender.flush(w.pool, NOW, channel=Cloud(SendError("not a WhatsApp number")))["failed"] == 3
+    assert message_states(w) == ["FAILED"] * 3 and sent_this_month(w, "ali") == 0
+    # put off for a day, then given up
+    with w.pool.connection() as conn:
+        conn.execute("UPDATE app.messages SET status = 'QUEUED'")
+    late = NOW + timedelta(hours=25)
+    assert sender.flush(w.pool, late, channel=Cloud(SendError("busy", retry=True)))["failed"] == 3
+
+
+@pytest.mark.parametrize("change", [
+    "UPDATE app.listings SET blocked_at = now() WHERE id = %(listing)s",
+    "UPDATE app.listings SET status = 'PAUSED' WHERE id = %(listing)s",
+    "UPDATE app.listings SET archived_at = now() WHERE id = %(listing)s",
+    "UPDATE app.campaigns SET archived_at = now() WHERE order_id = %(order)s",
+    "UPDATE app.campaigns SET status = 'PAUSED' WHERE order_id = %(order)s",
+])
+def test_nothing_goes_out_for_a_listing_or_campaign_that_is_off(world, change):
+    w = world
+    campaign.start(w.pool, {"orderId": w.order}, NOW, generate=no_ai, channel=Cloud())
+    with w.pool.connection() as conn:
+        conn.execute(change, {"listing": w.listing, "order": w.order})
+    ch = Cloud()
+    assert sender.flush(w.pool, NOW, channel=ch)["sent"] == 0
+    assert not ch.sent and message_states(w) == ["QUEUED"] * 3
+
+
+def test_a_deleted_contact_is_never_messaged(world):
+    w = world
+    campaign.start(w.pool, {"orderId": w.order}, NOW, generate=no_ai, channel=Cloud())
+    with w.pool.connection() as conn:
+        conn.execute("UPDATE app.contacts SET archived_at = now() WHERE id = %s", (w.people["ali"],))
+    out = sender.flush(w.pool, NOW, channel=Cloud())
+    assert (out["sent"], out["dropped"]) == (2, 1) and sent_this_month(w, "ali") == 0
+
+
+def test_tick_closes_a_full_package_even_when_its_campaign_is_paused(world):
+    w = world
+    campaign.start(w.pool, {"orderId": w.order}, NOW, generate=no_ai, channel=LINK)
+    with w.pool.connection() as conn:  # staff added the last leads by hand
+        conn.execute("UPDATE app.campaigns SET status = 'PAUSED' WHERE order_id = %s", (w.order,))
+        conn.execute("UPDATE app.orders SET delivered_count = lead_count WHERE id = %s", (w.order,))
+    assert campaign.tick(w.pool, NOW)["ended"] == 1
+    assert scalar(w.pool, "SELECT status::text FROM app.orders WHERE id = %s", (w.order,)) == "COMPLETED"
+    assert scalar(w.pool, "SELECT status::text FROM app.campaigns WHERE order_id = %s", (w.order,)) == "DONE"
+    assert message_states(w) == []  # nobody is messaged for it any more
+    assert scalar(w.pool, "SELECT count(*) FROM ops.notifications WHERE user_id = %s AND type = 'ORDER_ENDED'", (w.user,)) == 1
+
+
+def test_tick_ends_the_paused_campaign_of_a_sold_listing(world):
+    w = world
+    campaign.start(w.pool, {"orderId": w.order}, NOW, generate=no_ai, channel=LINK)
+    with w.pool.connection() as conn:  # as the web app leaves it when the customer marks it sold
+        conn.execute("UPDATE app.campaigns SET status = 'PAUSED' WHERE order_id = %s", (w.order,))
+        conn.execute("UPDATE app.orders SET status = 'EXPIRED' WHERE id = %s", (w.order,))
+    campaign.tick(w.pool, NOW)
+    assert scalar(w.pool, "SELECT status::text FROM app.campaigns WHERE order_id = %s", (w.order,)) == "DONE"
+
+
+def test_tick_starts_the_campaign_once_the_listing_is_live_again(world):
+    w = world
+    with w.pool.connection() as conn:
+        conn.execute("UPDATE app.listings SET status = 'PAUSED' WHERE id = %s", (w.listing,))
+    assert campaign.tick(w.pool, NOW)["started"] == 0
+    with w.pool.connection() as conn:
+        conn.execute("UPDATE app.listings SET status = 'APPROVED' WHERE id = %s", (w.listing,))
+    assert campaign.tick(w.pool, NOW)["started"] == 1
+    assert scalar(w.pool, "SELECT status::text FROM app.campaigns WHERE order_id = %s", (w.order,)) == "RUNNING"
+    assert campaign.tick(w.pool, NOW)["started"] == 0
+    # one staff paused stays paused
+    with w.pool.connection() as conn:
+        conn.execute("UPDATE app.campaigns SET status = 'PAUSED' WHERE order_id = %s", (w.order,))
+    assert campaign.tick(w.pool, NOW)["started"] == 0
+
+
+def invite(w, who, status="SELECTED") -> str:
+    with w.pool.connection() as conn:
+        return conn.execute(
+            "INSERT INTO app.prospect_outreach (master_listing_id, contact_id, selected_by_id, status) VALUES (%s, %s, %s, %s) RETURNING id::text",
+            (w.ads[who], w.people[who], w.user, status)).fetchone()[0]
+
+
+def test_a_refused_seller_invite_waits_for_a_person(world):
+    w = world
+    pid = invite(w, "ali")
+    prospect.start(w.pool, {"prospectOutreachId": pid}, NOW, generate=no_ai, channel=Cloud())
+    sender.flush(w.pool, NOW, channel=Cloud(SendError("refused")))
+    assert one(w.pool, "SELECT status::text, channel::text FROM app.messages WHERE prospect_outreach_id = %s", (pid,)) == ("PENDING_STAFF", "WA_LINK")
+
+
+def test_seller_hears_when_their_listing_is_live(world):
+    w = world
+    pid = invite(w, "ali", "CONVERTED")
+    with w.pool.connection() as conn:
+        conn.execute("UPDATE app.prospect_outreach SET converted_listing_id = %s WHERE id = %s", (w.listing, pid))
+        conn.execute("UPDATE app.listings SET status = 'UNDER_REVIEW' WHERE id = %s", (w.listing,))
+    job = {"kind": "listing_live", "listingId": w.listing, "signupUrl": "https://panel.example/signup"}
+    assert replies.send(w.pool, job, NOW, channel=LINK) == {"skipped": "listing not live"}
+    with w.pool.connection() as conn:
+        conn.execute("UPDATE app.listings SET status = 'APPROVED' WHERE id = %s", (w.listing,))
+    # nothing from them in the last 24 hours: WhatsApp takes no free text, so a person sends it
+    assert replies.send(w.pool, job, NOW, channel=Cloud())["channel"] == "WA_LINK"
+    reply(w, "ali", "haan laga dein", at=NOW - timedelta(hours=2))
+    assert replies.send(w.pool, job, NOW, channel=Cloud())["channel"] == "WA_API"
+    body = scalar(w.pool, "SELECT body FROM app.messages WHERE prospect_outreach_id = %s LIMIT 1", (pid,))
+    assert body.startswith("Assalam o Alaikum Ali! Aap ki property (10 Marla house, Itest Sector)") and "https://panel.example/signup" in body
+    # never to someone who asked us to stop
+    with w.pool.connection() as conn:
+        conn.execute("UPDATE app.contacts SET dnc = true WHERE id = %s", (w.people["ali"],))
+    assert replies.send(w.pool, job, NOW, channel=LINK)["outcome"] == "dnc"
+
+
+FORM_JOB = {"kind": "seller_form", "formUrl": "https://panel.example/f"}
+
+
+def test_seller_gets_the_form_for_what_their_ad_left_out(world):
+    w = world
+    pid = invite(w, "ali", "INTERESTED")
+    job = {**FORM_JOB, "prospectOutreachId": pid}
+    first = replies.send(w.pool, job, NOW, channel=LINK)
+    assert first["outcome"] == "queued"
+    body = scalar(w.pool, "SELECT body FROM app.messages WHERE id = %s", (first["message"],))
+    token = re.search(r"https://panel\.example/f/(\S+)", body).group(1)
+    status, expires = one(w.pool, """SELECT p.status::text, f.expires_at FROM app.prospect_outreach p JOIN app.form_links f ON f.prospect_outreach_id = p.id
+                                     WHERE p.id = %s AND f.token_hash = %s""", (pid, hashlib.sha256(token.encode()).hexdigest()))
+    assert (status, expires) == ("FORM_SENT", NOW + timedelta(days=14))
+    # sent again: the unsent message and its link are replaced, so one link works at a time
+    second = replies.send(w.pool, job, NOW + timedelta(minutes=5), channel=LINK)
+    assert [r[0] for r in every(w.pool, "SELECT id::text FROM app.messages WHERE prospect_outreach_id = %s", (pid,))] == [second["message"]]
+    assert scalar(w.pool, "SELECT count(*) FROM app.form_links WHERE prospect_outreach_id = %s AND expires_at > %s", (pid, NOW + timedelta(hours=1))) == 1
+    # filled in: never asked again
+    with w.pool.connection() as conn:
+        conn.execute("UPDATE app.form_links SET submitted_at = now() WHERE prospect_outreach_id = %s", (pid,))
+    assert "skipped" in replies.send(w.pool, job, NOW, channel=LINK)
+
+
+def test_no_form_for_a_seller_who_asked_us_to_stop(world):
+    w = world
+    pid = invite(w, "dnc", "REPLIED")
+    assert replies.send(w.pool, {**FORM_JOB, "prospectOutreachId": pid}, NOW, channel=LINK)["outcome"] == "dnc"
+    assert scalar(w.pool, "SELECT count(*) FROM app.form_links WHERE prospect_outreach_id = %s", (pid,)) == 0
+    assert "skipped" in replies.send(w.pool, {**FORM_JOB, "prospectOutreachId": invite(w, "ali", "STOPPED")}, NOW, channel=LINK)
+
+
+@pytest.mark.parametrize(("panel", "needs_review", "jobs"), [(None, True, 0), ("https://panel.example/", False, 1)])
+def test_a_sellers_yes_sends_the_form_when_we_know_the_address(world, monkeypatch, panel, needs_review, jobs):
+    w = world
+    monkeypatch.setattr(get_settings(), "panel_site_url", panel)
+    pid = invite(w, "ali", "REPLIED")
+    msg = reply(w, "ali", "ji haan laga dein")
+    with w.pool.connection() as conn:
+        conn.execute("UPDATE app.messages SET prospect_outreach_id = %s WHERE id = %s", (pid, msg))
+    classifier.classify(w.pool, {"messageId": msg}, NOW, generate=ai_says({"intent": "INTERESTED", "confidence": 0.97}))
+    assert one(w.pool, "SELECT p.status::text, m.needs_review FROM app.prospect_outreach p, app.messages m WHERE p.id = %s AND m.id = %s", (pid, msg)) == ("INTERESTED", needs_review)
+    rows = every(w.pool, "SELECT payload FROM ops.job_requests WHERE type = 'SEND_MESSAGE'")
+    assert len(rows) == jobs
+    if jobs:
+        assert rows[0][0] == {**FORM_JOB, "prospectOutreachId": pid}

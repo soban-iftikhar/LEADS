@@ -40,10 +40,12 @@ class WaCloudChannel:
         try:
             r = self._http.post(self._url, headers=self._headers, json=payload(phone, body, template), timeout=TIMEOUT_SECONDS)
         except requests.RequestException as e:
-            raise SendError(f"WhatsApp unreachable: {type(e).__name__}") from e
+            # no connection: it can't have gone out. After a timeout it may have, so it isn't sent twice
+            raise SendError(f"WhatsApp unreachable: {type(e).__name__}", retry=isinstance(e, requests.ConnectionError)) from e
         if r.status_code >= 400:
             # 401/403: the token is wrong or expired, so every other send would fail the same way
-            raise SendError(f"WhatsApp API {r.status_code}: {r.text[:300]}", fatal=r.status_code in (401, 403))
+            raise SendError(f"WhatsApp API {r.status_code}: {r.text[:300]}", fatal=r.status_code in (401, 403),
+                            retry=r.status_code == 429 or r.status_code >= 500)
         msg_id = ((r.json() or {}).get("messages") or [{}])[0].get("id")
         if not msg_id:
             raise SendError(f"WhatsApp API answered without a message id: {r.text[:200]}")

@@ -29,6 +29,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/admin/customers/accounts", destination: "/admin/users", permanent: true },
       { source: "/admin/settings/team", destination: "/admin/users?f_type=STAFF", permanent: true },
+      // the blog became a module of its own
+      { source: "/admin/website/blog/:path*", destination: "/admin/blog/:path*", permanent: true },
     ];
   },
   async headers() {

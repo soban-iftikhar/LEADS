@@ -18,7 +18,7 @@ from leads.messaging.rules import karachi_day_start, month_start
 
 class Outcome(StrEnum):
     QUEUED = "queued"
-    DNC = "dnc"  # on the do-not-contact list
+    DNC = "dnc"  # on the do-not-contact list, or deleted from Contacts
     CAP = "cap"  # already sent this month's number of properties
     NO_PHONE = "no_phone"  # number purged or never known
 
@@ -36,7 +36,7 @@ class Draft:
 
 def queue(conn: Connection, d: Draft, channel: MessageChannel, cap: int, now: datetime) -> tuple[Outcome, str | None]:
     """Creates the message (QUEUED for the Cloud API, PENDING_STAFF for the send queue) or says why not."""
-    c = conn.execute("SELECT dnc, phone_enc IS NOT NULL FROM app.contacts WHERE id = %s FOR UPDATE",
+    c = conn.execute("SELECT dnc OR archived_at IS NOT NULL, phone_enc IS NOT NULL FROM app.contacts WHERE id = %s FOR UPDATE",
                      (d.contact_id,)).fetchone()
     if not c:
         return Outcome.NO_PHONE, None

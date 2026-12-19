@@ -21,7 +21,7 @@ const budgetInOrder = (v: { budgetMin: number | null; budgetMax: number | null }
 const IN_ORDER = { path: ["budgetMax"], message: "Up to must be at least the From amount" };
 
 const leadSchema = z.union([
-  z.object({ id: z.uuid(), ...facts }).refine(budgetInOrder, IN_ORDER),
+  z.object({ id: z.uuid(), ...facts, followUpOn: z.union([z.literal(""), z.iso.date("Pick a day")]).optional() }).refine(budgetInOrder, IN_ORDER),
   z.object({ id: z.undefined().optional(), listingId: z.uuid("Pick a property"), phone: z.string().trim().min(10, "Enter the buyer's number").max(20), ...facts }).refine(budgetInOrder, IN_ORDER),
 ]);
 

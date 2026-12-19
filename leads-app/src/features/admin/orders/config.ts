@@ -49,10 +49,12 @@ export const ordersConfig: ResourceConfig = {
     { key: "listingId", label: "Listing", kind: "select", createOnly: true, required: true, hint: "Only live listings can get a package" },
     { key: "planId", label: "Package", kind: "select", createOnly: true, required: true },
     { key: "endsOn", label: "Package ends on", kind: "date", editOnly: true, required: true, hint: "Gives us more or less time to deliver the leads" },
+    { key: "leadCount", label: "Leads in the package", kind: "number", editOnly: true, required: true, hint: "Add some as a gift, or after a deal on the phone. The price doesn't change" },
   ],
   addLabel: "Add order",
   formHref: "/admin/customers/orders",
-  perms: { create: "packages:create", update: "packages:update", delete: "packages:delete", export: "packages:export" },
+  perms: { create: "packages:create", update: "packages:update", move: "packages:update", delete: "packages:delete", export: "packages:export" },
+  moveColumn: "status",
   restorable: true,
   emptyHint: "Orders appear when customers buy a package.",
 };

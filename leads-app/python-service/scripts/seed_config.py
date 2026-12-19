@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seed the config schema: regions, localities, portals, city mappings, package plans (idempotent).
+"""Seed the config schema: regions, localities, portals, city mappings, package plans, message templates (idempotent).
 
 City ids below were read off each portal's own city URLs on 10 Nov 2026:
   zameen  /Homes/Islamabad-3-1.html            Rawalpindi-41
@@ -69,6 +69,31 @@ LOCALITIES = {
 }
 # name, lead count, price (PKR), delivery days, sort order. Starting values (OQ-15); the admin edits them.
 PLANS = [("Starter", 25, 12_500, 60, 1), ("Growth", 100, 40_000, 60, 2), ("Pro", 250, 87_500, 60, 3)]
+# key, purpose, language, body. First wordings; staff edit them in Outreach > Templates. They have no Cloud
+# API name and are not approved by Meta, so a person sends them from the send queue until they are.
+# The seller invite must say what a yes means: we list that property (DR-59, OQ-17).
+TEMPLATES = [
+    ("buyer_first_touch_ur", "BUYER_CAMPAIGN", "ROMAN_UR",
+     "Assalam o Alaikum {{buyer_name}}! LEADS se baat kar rahe hain. {{area}}, {{city}} mein {{listing_title}} sale par hai, "
+     "demand {{price}}.\n{{link}}\nKya aap dekhna chahenge? Aainda message na chahiye ho to STOP likh dein."),
+    ("buyer_first_touch_en", "BUYER_CAMPAIGN", "EN",
+     "Hello {{buyer_name}}! This is LEADS. {{listing_title}} is for sale in {{area}}, {{city}}, asking {{price}}.\n{{link}}\n"
+     "Would you like to see it? Reply STOP if you don't want messages from us."),
+    ("seller_invite_ur", "PROSPECT_SELLER", "ROMAN_UR",
+     "Assalam o Alaikum {{seller_name}}! Hum LEADS se hain. Humne aap ka ishtihar dekha: {{listing_title}}, {{area}}. "
+     "Hum is ke liye buyers dhoond sakte hain. Agar aap HAAN likhein to hum aap ke ishtihar ki tafseel aur tasveerein "
+     "LEADS par laga denge. Aainda message na chahiye ho to STOP likh dein."),
+    ("seller_invite_en", "PROSPECT_SELLER", "EN",
+     "Hello {{seller_name}}! This is LEADS. We saw your ad: {{listing_title}}, {{area}}. We can find buyers for it. If you "
+     "reply YES, we will put this property on LEADS with the details and photos of your ad. Reply STOP if you don't want "
+     "messages from us."),
+    ("follow_up_ur", "FOLLOW_UP", "ROMAN_UR",
+     "Assalam o Alaikum {{buyer_name}}! Humne pehle {{listing_title}}, {{area}} ke bare mein baat ki thi. Yeh abhi bhi "
+     "available hai, demand {{price}}.\n{{link}}\nKya ab aap dekhna chahenge? Message na chahiye ho to STOP likh dein."),
+    ("follow_up_en", "FOLLOW_UP", "EN",
+     "Hello {{buyer_name}}! We talked earlier about {{listing_title}} in {{area}}. It is still available, asking {{price}}.\n"
+     "{{link}}\nWould you like to see it now? Reply STOP if you don't want messages from us."),
+]
 MAPS = {  # portal -> region slug -> external city id
     "zameen": {"islamabad": "3", "rawalpindi": "41"},
     "olx": {"islamabad": "islamabad_g4060615", "rawalpindi": "rawalpindi_g4060681"},
@@ -108,11 +133,17 @@ def main():
                    SELECT %s, %s, %s, %s, %s
                    WHERE NOT EXISTS (SELECT 1 FROM config.package_plans WHERE name = %s)""",
                 (name, leads, price, days, order, name))
+        for key, purpose, language, body in TEMPLATES:
+            conn.execute(
+                """INSERT INTO config.message_templates (key, purpose, language, body)
+                   VALUES (%s, %s::config."TemplatePurpose", %s::config."TemplateLanguage", %s) ON CONFLICT (key) DO NOTHING""",
+                (key, purpose, language, body))
         counts = conn.execute(
             """SELECT (SELECT count(*) FROM config.portal_region_maps),
                       (SELECT count(*) FROM config.localities),
-                      (SELECT count(*) FROM config.package_plans)""").fetchone()
-    print(f"config seeded: {counts[0]} portal/city mappings, {counts[1]} localities, {counts[2]} package plans")
+                      (SELECT count(*) FROM config.package_plans),
+                      (SELECT count(*) FROM config.message_templates)""").fetchone()
+    print(f"config seeded: {counts[0]} portal/city mappings, {counts[1]} localities, {counts[2]} package plans, {counts[3]} message templates")
     close_pool()
 
 

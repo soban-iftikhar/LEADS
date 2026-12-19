@@ -13,7 +13,7 @@ import { slugify } from "@/lib/slug";
 import { saveArticleAction } from "./actions";
 import { BLOG_CATEGORIES, KEYWORD_MAX, KEYWORDS_MAX, META_MAX, META_MIN, type BlogInput } from "./schema";
 
-const LIST = "/admin/website/blog";
+const LIST = "/admin/blog";
 export type BlogDraft = Omit<BlogInput, "category"> & { category: BlogInput["category"] | "" };
 type TextKey = { [K in keyof BlogDraft]-?: BlogDraft[K] extends string ? K : never }[keyof BlogDraft];
 

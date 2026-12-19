@@ -3,18 +3,18 @@ import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { Fragment } from "react";
 import { AgencyTabs } from "@/components/marketing/AgencyTabs";
-import { FlowBar } from "@/components/marketing/FlowBar";
-import { HeroStory } from "@/components/marketing/HeroStory";
+import { AskGhar } from "@/components/marketing/AskGhar";
+import { LeadExplorer } from "@/components/marketing/LeadExplorer";
 import { MarketingFooter } from "@/components/marketing/MarketingFooter";
 import { MarketingHeader } from "@/components/marketing/MarketingHeader";
-import { PhoneMock } from "@/components/marketing/PhoneMock";
-import { PromiseSlider } from "@/components/marketing/PromiseSlider";
-import { Reveals } from "@/components/marketing/Reveals";
+import { PromiseCalculator } from "@/components/marketing/PromiseCalculator";
+import { ScrollMotion } from "@/components/marketing/ScrollMotion";
+import { StreetStory } from "@/components/marketing/StreetStory";
 import { faqJsonLd, orgJsonLd, serviceJsonLd } from "@/components/marketing/content";
 import { groupPk } from "@/lib/format";
-import { activePlans, activeRegions } from "@/server/modules/catalog/service";
 import { fill } from "@/lib/site-content/fields";
 import { siteUrl } from "@/lib/sites";
+import { activePlans, activeRegions } from "@/server/modules/catalog/service";
 import { siteContentOr } from "@/server/modules/site/content";
 import type { PackagePlan } from "@/types/api";
 
@@ -23,30 +23,20 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: { absolute: seo.title }, description: seo.description, alternates: { canonical: "/" }, openGraph: { title: seo.title, description: seo.description, type: "website" } };
 }
 
-const Check = ({ dark }: { dark?: boolean }) => (
-  <span style={{ width: dark ? 20 : 26, height: dark ? 20 : 26, borderRadius: dark ? 6 : 8, background: "var(--m)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
-    <svg width={dark ? 13 : 16} height={dark ? 13 : 16} viewBox="0 0 24 24" fill="none" stroke="var(--on-m)" strokeWidth={dark ? 3 : 2.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M5 12.5l4.5 4.5L19 7" />
-    </svg>
-  </span>
+const Tick = () => (
+  <svg className="lp-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 12.5l4.5 4.5L19 7" />
+  </svg>
 );
 
-const Arrow = () => (
-  <span className="ar">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M5 12h14M13 6l6 6-6 6" />
-    </svg>
-  </span>
+/** A section title with its marked words. */
+const Title = ({ id, text, marked, end }: { id: string; text: string; marked?: string; end?: string }) => (
+  <h2 id={id}>
+    {text}
+    {marked && <> <span className="mk">{marked}</span></>}
+    {end && ` ${end}`}
+  </h2>
 );
-
-/** Drawn beside the calls, steps and plans of Website Settings > Sell Page, by their place in the list. */
-const RING = [0, 650, 1300, 1950];
-const STEP_ART = [
-  { d: "", anim: "a-build", ad: 0, icon: "M3 10.5 12 3l9 7.5M5 9.5V20h14V9.5M12 11v6M9 14h6" },
-  { d: "d1", anim: "a-scan", ad: 300, icon: "M11 4a7 7 0 1 0 0 14 7 7 0 1 0 0-14zM20 20l-4-4" },
-  { d: "d2", anim: "a-msg", ad: 600, icon: "M4 20l1.3-3.9A8 8 0 1 1 8 19z" },
-  { d: "d3", anim: "a-ring", ad: 900, icon: "M5 4h3l1.5 4-2 1.2a11 11 0 0 0 5.3 5.3l1.2-2 4 1.5v3a2 2 0 0 1-2 2A13 13 0 0 1 3 6a2 2 0 0 1 2-2z" },
-];
 
 /** Active cities for the structured data; the page still renders if the database is down. */
 async function cities(): Promise<string[]> {
@@ -67,268 +57,189 @@ async function plans(): Promise<PackagePlan[]> {
   }
 }
 
+/**
+ * The seller site's home (DR-66). One idea per section, in the order a seller asks: what is this, how
+ * does it work, why not a portal, what do I get, what does it cost, what if it fails, is it for me.
+ * `data-topic` names the section for Ghar; `data-perch` is where he sits on wide screens.
+ */
 export default async function LandingPage() {
   const [planList, cityList, c] = await Promise.all([plans(), cities(), siteContentOr("sell")]);
   const names = { cities: cityList.join(" and ") || "Pakistan" };
   const questions = c.questions.items.map((f) => ({ q: f.q, a: fill(f.a, names) }));
-  const headline = c.hero.title.split(/\s+/);
   const startHref = siteUrl("panel", "/signup");
+  const packages = planList.map((plan) => {
+    const own = c.pricing.plans.find((x) => x.name.toLowerCase() === plan.name.toLowerCase());
+    return {
+      plan,
+      line: own?.line ?? "",
+      points: own ? own.points.split("\n").map((x) => x.trim()).filter(Boolean) : [`${plan.deliveryDays}-day delivery`, "Money back for missed leads"],
+      popular: own?.popular ?? false,
+    };
+  });
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify([orgJsonLd(cityList), serviceJsonLd(cityList), ...(c.questions.show ? [faqJsonLd(questions)] : [])]).replace(/</g, "\\u003c") }} />
-      <Reveals rootId="mkt-page" />
-      <div id="mkt-page">
+      <div id="mkt-page" className="lp">
+        <ScrollMotion rootId="mkt-page" />
         <MarketingHeader />
         <main>
-          <section aria-labelledby="h1" style={{ padding: "clamp(28px,4vw,56px) 0 clamp(48px,6vw,80px)" }}>
-            <div className="wrap" style={{ display: "flex", flexWrap: "wrap", gap: "clamp(24px,3vw,48px)", alignItems: "center" }}>
-              <div style={{ flex: "1 1 420px", minWidth: 0 }}>
-                <span className="chip rise" style={{ animationDelay: ".1s" }}>
-                  <i />
-                  {fill(c.hero.eyebrow, names)}
-                </span>
-                <h1 id="h1" style={{ margin: "24px 0 0", fontWeight: 900, fontSize: "clamp(46px,5.4vw,88px)", lineHeight: 0.94, letterSpacing: "-.06em" }}>
-                  {headline.map((w, i) => (
-                    <Fragment key={w + i}>
-                      {i > 0 && " "}
-                      <span className={w === c.hero.highlight ? "w mk go" : "w"} style={{ animationDelay: `${(0.2 + i * 0.07 + (i > 3 ? 0.02 : 0)).toFixed(2)}s` }}>
-                        {w}
-                      </span>
-                    </Fragment>
-                  ))}
-                </h1>
-                <p className="lead rise" style={{ marginTop: 24, animationDelay: ".9s" }}>
-                  {c.hero.text} <b style={{ color: "var(--ink)" }}>{c.hero.quote}</b>
+          <section className="hero" aria-labelledby="h1" data-topic="start">
+            <div className="wrap">
+              <p className="kicker rise">{fill(c.hero.eyebrow, names)}</p>
+              <h1 id="h1">
+                {c.hero.title.split(/\s+/).map((w, i) => (
+                  <Fragment key={w + i}>
+                    {i > 0 && " "}
+                    <span className={w === c.hero.highlight ? "w mk go" : "w"} style={{ animationDelay: `${(0.05 + i * 0.05).toFixed(2)}s` }}>
+                      {w}
+                    </span>
+                  </Fragment>
+                ))}
+              </h1>
+              <div className="hero-row rise">
+                <p>
+                  {c.hero.text} <b>{c.hero.quote}</b>
                 </p>
-                <div className="rise" style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 30, animationDelay: "1s" }}>
-                  <Link href={startHref} className="btn b-m">
+                <div className="hero-go">
+                  <Link href={startHref} className="btn b-m np">
                     {c.hero.primary}
-                    <Arrow />
                   </Link>
                   <a href="#pricing" className="btn np">
                     {c.hero.secondary}
                   </a>
                 </div>
-                <dl className="rise" style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 18, margin: "40px 0 0", paddingTop: 22, borderTop: "1px solid var(--line)", animationDelay: "1.1s" }}>
-                  {c.stats.items.map(({ title: t, text: d }) => (
-                    <div key={t}>
-                      <dt style={{ fontWeight: 800, fontSize: 15 }}>{t}</dt>
-                      <dd style={{ margin: "3px 0 0", fontSize: 13.5, color: "var(--ink-3)", lineHeight: 1.45 }}>{d}</dd>
-                    </div>
-                  ))}
-                </dl>
               </div>
-              <HeroStory />
+              <ul className="hero-points rise">
+                {c.stats.items.map((s) => (
+                  <li key={s.title}>
+                    <Tick />
+                    <span>
+                      <b>{s.title}</b> {s.text}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           </section>
 
-          <FlowBar />
+          {c.steps.show && <StreetStory kicker={c.steps.kicker} title={c.steps.title} highlight={c.steps.highlight} text={c.steps.text} steps={c.steps.items} />}
 
           {c.problem.show && (
-            <section className="sec" aria-labelledby="pain">
+            <section className="sec" aria-labelledby="pain" data-topic="problem">
               <div className="wrap">
-                <div data-rv="pain" data-rv-group="pain" className="rv" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: "24px 64px", marginBottom: "clamp(40px,5vw,64px)" }}>
-                  <div style={{ flex: "1 1 560px" }}>
-                    <p className="kicker">{c.problem.kicker}</p>
-                    <h2 id="pain" className="h2">
-                      {c.problem.title}{c.problem.highlight && <> <span className="mk">{c.problem.highlight}</span></>}
-                    </h2>
-                  </div>
-                  <p className="lead" style={{ flex: "0 1 420px" }}>
-                    {c.problem.text}
-                  </p>
+                <div className="head rv" data-rv="pain" data-rv-group="pain" data-perch="sell-problem">
+                  <p className="kicker">{c.problem.kicker}</p>
+                  <Title id="pain" text={c.problem.title} marked={c.problem.highlight} />
+                  <p>{c.problem.text}</p>
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 18 }}>
-                  <div data-rv-group="pain" className="card lift rv d1" style={{ padding: 28 }}>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div className="vs" data-zoom>
+                  <div className="vs-old">
+                    <ul>
                       {c.problem.calls.map((call, i) => (
-                        <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 13px", borderRadius: 14, background: "var(--bg)" }}>
-                          <svg className="ringi" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ink-3)" strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true" style={{ animationDelay: `${RING[i] ?? 0}ms` }}>
-                            <path d="M5 4h3l1.5 4-2 1.2a11 11 0 0 0 5.3 5.3l1.2-2 4 1.5v3a2 2 0 0 1-2 2A13 13 0 0 1 3 6a2 2 0 0 1 2-2z" />
-                          </svg>
-                          <span style={{ flex: 1, fontSize: 14.5 }}>{call.text}</span>
-                          <span className="mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>{call.time}</span>
-                        </div>
+                        <li key={i}>
+                          <span>{call.text}</span>
+                          <time>{call.time}</time>
+                        </li>
                       ))}
-                    </div>
-                    <p style={{ margin: "20px 0 0", fontWeight: 700, fontSize: 18 }}>{c.problem.oneTitle}</p>
-                    <p style={{ margin: "4px 0 0", color: "var(--ink-3)", fontSize: 15 }}>{c.problem.oneText}</p>
-                  </div>
-                  <div data-rv-group="pain" className="card lift rv d2" style={{ padding: 28, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 20 }}>
-                    <div style={{ display: "flex", alignItems: "flex-end", gap: 14, height: 160 }}>
-                      {[
-                        { h: 150, bg: "var(--line-2)", d: 300, l: "40 calls" },
-                        { h: 16, bg: "var(--ink-3)", d: 700, l: "2 visits" },
-                        { h: 4, bg: "var(--m)", d: 1100, l: "0 offers" },
-                      ].map((b) => (
-                        <div key={b.l} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-                          <div className="bar" style={{ width: "100%", height: b.h, borderRadius: 12, background: b.bg, transitionDelay: `${b.d}ms` }} />
-                          <span className="mono" style={{ fontSize: 13 }}>{b.l}</span>
-                        </div>
-                      ))}
-                    </div>
-                    <div>
-                      <p style={{ margin: 0, fontWeight: 700, fontSize: 18 }}>{c.problem.twoTitle}</p>
-                      <p style={{ margin: "4px 0 0", color: "var(--ink-3)", fontSize: 15 }}>{c.problem.twoText}</p>
+                    </ul>
+                    <div className="vs-say">
+                      <h3>{c.problem.oneTitle}</h3>
+                      <p>{c.problem.oneText}</p>
+                      <h3>{c.problem.twoTitle}</h3>
+                      <p>{c.problem.twoText}</p>
                     </div>
                   </div>
-                  <div data-rv-group="pain" className="card lift rv d3" style={{ padding: 28, background: "var(--panel)", color: "var(--on-panel)", borderColor: "var(--line)", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 20 }}>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                      <div style={{ alignSelf: "flex-start", maxWidth: "88%", padding: "11px 14px", borderRadius: "4px 16px 16px 16px", background: "var(--panel-2)", fontSize: 14.5, lineHeight: 1.45 }}>
-                        {c.problem.threeAsk}
-                      </div>
-                      <div style={{ alignSelf: "flex-end", maxWidth: "80%", padding: "11px 14px", borderRadius: "16px 4px 16px 16px", background: "var(--m)", color: "var(--hard)", fontSize: 15, fontWeight: 700 }}>
-                        {c.problem.threeReply}
-                      </div>
+                  <div className="vs-new">
+                    <div className="vs-chat">
+                      <p>{c.problem.threeAsk}</p>
+                      <p>{c.problem.threeReply}</p>
                     </div>
-                    <div>
-                      <p style={{ margin: 0, fontWeight: 800, fontSize: 20 }}>{c.problem.threeTitle}</p>
-                      <p style={{ margin: "4px 0 0", fontSize: 15, opacity: 0.8 }}>{c.problem.threeText}</p>
+                    <div className="vs-say">
+                      <h3>{c.problem.threeTitle}</h3>
+                      <p>{c.problem.threeText}</p>
                     </div>
                   </div>
                 </div>
-              </div>
-            </section>
-          )}
-
-          {c.steps.show && (
-            <section id="how" className="sec" style={{ paddingTop: 0 }} aria-labelledby="how-h">
-              <div className="wrap">
-                <div data-rv="how" data-rv-group="how" className="rv" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: "24px 64px", marginBottom: "clamp(40px,5vw,64px)" }}>
-                  <div style={{ flex: "1 1 560px" }}>
-                    <p className="kicker">{c.steps.kicker}</p>
-                    <h2 id="how-h" className="h2">
-                      {c.steps.title}{c.steps.highlight && <> <span className="mk">{c.steps.highlight}</span></>}
-                    </h2>
-                  </div>
-                  <p className="lead" style={{ flex: "0 1 420px" }}>
-                    {c.steps.text}
-                  </p>
-                </div>
-                <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: 18 }}>
-                  {c.steps.items.map((step, i) => ({ ...step, ...STEP_ART[i % STEP_ART.length]!, n: `0${i + 1}`, ink: step.who === "You" })).map((s) => (
-                    <li key={s.n} data-rv-group="how" className={`card lift rv ${s.d}`} style={{ padding: 28, display: "flex", flexDirection: "column", gap: 22, minHeight: 340 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                        <span style={{ fontSize: 64, fontWeight: 900, letterSpacing: "-.06em", lineHeight: 0.8, color: "var(--m-str)" }}>{s.n}</span>
-                        <span style={{ fontSize: 12.5, fontWeight: 700, padding: "6px 12px", borderRadius: 999, background: s.ink ? "var(--ink)" : "var(--m)", color: s.ink ? "var(--bg)" : "var(--on-m)" }}>{s.who}</span>
-                      </div>
-                      <div style={{ flex: 1 }} />
-                      <div style={{ width: 60, height: 60, borderRadius: 18, background: "var(--m-soft)", color: "var(--m-ink)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                        <svg className={`ico ${s.anim}`} width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ animationDelay: `${s.ad}ms` }}>
-                          <path d={s.icon} />
-                        </svg>
-                      </div>
-                      <div>
-                        <h3 style={{ margin: 0, fontSize: 22, fontWeight: 800, letterSpacing: "-.03em" }}>{s.title}</h3>
-                        {/* three lines reserved so the headings line up across the row */}
-                        <p style={{ margin: "8px 0 0", fontSize: 15.5, lineHeight: 1.6, color: "var(--ink-2)", minHeight: "4.8em" }}>{s.text}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
               </div>
             </section>
           )}
 
           {c.lead.show && (
-            <section className="sec" style={{ paddingTop: 0 }} aria-labelledby="lead-h">
-              <div className="wrap" style={{ display: "flex", flexWrap: "wrap", gap: "clamp(40px,6vw,96px)", alignItems: "center" }}>
-                <div data-rv="lead" data-rv-group="lead" className="rv" style={{ flex: "1 1 420px", display: "flex", flexDirection: "column", gap: 22 }}>
-                  <p className="kicker">{c.lead.kicker}</p>
-                  <h2 id="lead-h" className="h2" style={{ marginTop: 0 }}>
-                    {c.lead.title}{c.lead.highlight && <> <span className="mk">{c.lead.highlight}</span></>} {c.lead.end}
-                  </h2>
-                  <p className="lead">{c.lead.text}</p>
-                  <ul style={{ margin: "6px 0 0", padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 14 }}>
-                    {c.lead.points.map(({ text: g }) => (
-                      <li key={g} style={{ display: "flex", gap: 12, alignItems: "center", fontSize: 17, lineHeight: 1.5 }}>
-                        <Check />
-                        <span>{g}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <PhoneMock />
-              </div>
-            </section>
-          )}
-
-          {c.promise.show && (
-            <section className="sec" style={{ paddingTop: 0 }} aria-labelledby="promise-h">
+            <section className="sec tint" aria-labelledby="lead-h" data-topic="lead">
               <div className="wrap">
-                <div data-rv="promise" data-rv-group="promise" className="rv" style={{ borderRadius: 32, background: "var(--panel)", color: "var(--on-panel)", border: "1px solid var(--line)", padding: "clamp(28px,5vw,72px)", display: "flex", flexWrap: "wrap", gap: "clamp(32px,5vw,72px)", alignItems: "center" }}>
-                  <div style={{ flex: "1 1 380px", display: "flex", flexDirection: "column", gap: 18 }}>
-                    <p className="kicker" style={{ color: "var(--m)" }}>
-                      {c.promise.kicker}
-                    </p>
-                    <h2 id="promise-h" className="h2" style={{ marginTop: 0 }}>
-                      {c.promise.title}
-                    </h2>
-                    <p style={{ margin: 0, fontSize: 18, lineHeight: 1.6, opacity: 0.8, maxWidth: 520 }}>
-                      {c.promise.text}
-                    </p>
+                <LeadExplorer points={c.lead.points}>
+                  <div className="head rv" data-rv="lead" data-rv-group="lead">
+                    <p className="kicker">{c.lead.kicker}</p>
+                    <Title id="lead-h" text={c.lead.title} marked={c.lead.highlight} end={c.lead.end} />
+                    <p>{c.lead.text}</p>
                   </div>
-                  <PromiseSlider />
-                </div>
+                </LeadExplorer>
               </div>
             </section>
           )}
 
-          <section id="pricing" className="sec" style={{ paddingTop: 0 }} aria-labelledby="price-h">
+          <section id="pricing" className="sec" aria-labelledby="price-h" data-topic="pricing">
             <div className="wrap">
-              <div data-rv="price" data-rv-group="price" className="rv" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: "24px 64px", marginBottom: "clamp(40px,5vw,56px)" }}>
-                <div style={{ flex: "1 1 560px" }}>
-                  <p className="kicker">{c.pricing.kicker}</p>
-                  <h2 id="price-h" className="h2">
-                    {c.pricing.title}{c.pricing.highlight && <> <span className="mk">{c.pricing.highlight}</span></>}
-                  </h2>
-                </div>
-                <p className="lead" style={{ flex: "0 1 420px" }}>
-                  {c.pricing.text}
-                </p>
+              <div className="head rv" data-rv="price" data-rv-group="price" data-perch="sell-pricing">
+                <p className="kicker">{c.pricing.kicker}</p>
+                <Title id="price-h" text={c.pricing.title} marked={c.pricing.highlight} />
+                <p>{c.pricing.text}</p>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 18, alignItems: "stretch" }}>
-                {planList.map((pl, i) => {
-                  const own = c.pricing.plans.find((x) => x.name.toLowerCase() === pl.name.toLowerCase());
-                  const copy = own ? { for: own.line, feats: own.points.split("\n").map((x) => x.trim()).filter(Boolean), pop: own.popular } : { for: `${pl.leadCount} leads`, feats: ["60-day delivery", "Money back for missed leads"], pop: false };
-                  return (
-                    <div key={pl.id} data-rv-group="price" className={`card lift rv ${i ? `d${i}` : ""} ${copy.pop ? "plan-pop" : ""}`} style={{ padding: 32, display: "flex", flexDirection: "column", gap: 22, position: "relative" }}>
-                      {copy.pop && (
-                        <span className="pop-b" style={{ position: "absolute", top: -14, left: 32, fontSize: 12.5, fontWeight: 800, padding: "6px 14px", borderRadius: 999, background: "var(--m)", color: "var(--on-m)" }}>
-                          {c.pricing.badge}
-                        </span>
-                      )}
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: 20 }}>{pl.name}</div>
-                        <div style={{ fontSize: 15, opacity: 0.7, marginTop: 2 }}>{copy.for}</div>
-                      </div>
-                      <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                        <span style={{ fontSize: 68, fontWeight: 900, letterSpacing: "-.06em", lineHeight: 1 }}>{pl.leadCount}</span>
-                        <span style={{ opacity: 0.75 }}>leads</span>
-                      </div>
-                      <div className="mono" style={{ fontSize: 17 }}>
-                        PKR {groupPk(pl.pricePkr)}
-                      </div>
-                      <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 12, flex: 1 }}>
-                        {copy.feats.map((f) => (
-                          <li key={f} style={{ display: "flex", gap: 10, fontSize: 15, alignItems: "center" }}>
-                            <Check dark />
-                            {f}
+              {packages.length === 0 ? (
+                <div className="no-plans">
+                  <p>We couldn&apos;t load the packages just now. Refresh the page in a minute to see the prices.</p>
+                </div>
+              ) : (
+                <ul className="plans" data-zoom>
+                  {packages.map(({ plan, line, points, popular }) => (
+                    <li key={plan.id} className={popular ? "plan pop" : "plan"}>
+                      <h3>
+                        {plan.name}
+                        {popular && <span>{c.pricing.badge}</span>}
+                      </h3>
+                      {line && <p className="for">{line}</p>}
+                      <p className="many">
+                        <b>{plan.leadCount}</b> leads
+                      </p>
+                      <p className="cost">
+                        <b>PKR {groupPk(plan.pricePkr)}</b>
+                        <span>PKR {groupPk(plan.pricePerLeadPkr)} per lead</span>
+                      </p>
+                      <ul>
+                        {points.map((p) => (
+                          <li key={p}>
+                            <Tick />
+                            {p}
                           </li>
                         ))}
                       </ul>
-                      <Link href={siteUrl("panel", "/signup")} className={`btn np ${copy.pop ? "b-m" : ""}`}>
-                        {fill(c.pricing.button, { package: pl.name })}
+                      <Link href={startHref} className={popular ? "btn np b-m" : "btn np"}>
+                        {fill(c.pricing.button, { package: plan.name })}
                       </Link>
-                    </div>
-                  );
-                })}
-              </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </section>
 
+          {c.promise.show && (
+            <section className="promise" aria-labelledby="promise-h" data-topic="promise" data-zoom>
+              <div className="promise-in">
+                <div className="wrap">
+                  <div className="head">
+                    <p className="kicker">{c.promise.kicker}</p>
+                    <Title id="promise-h" text={c.promise.title} />
+                    <p>{c.promise.text}</p>
+                  </div>
+                  {planList.length > 0 && <PromiseCalculator plans={planList} start={Math.max(0, packages.findIndex((p) => p.popular))} />}
+                </div>
+              </div>
+            </section>
+          )}
+
           {c.agencies.show && (
-            <section id="agencies" className="sec" style={{ paddingTop: 0 }} aria-labelledby="ag-h">
+            <section id="agencies" className="sec" aria-labelledby="ag-h" data-topic="agencies">
               <div className="wrap">
                 <AgencyTabs text={c.agencies} />
               </div>
@@ -336,15 +247,14 @@ export default async function LandingPage() {
           )}
 
           {c.questions.show && (
-            <section id="faq" className="sec" style={{ paddingTop: 0 }} aria-labelledby="faq-h">
-              <div className="wrap" style={{ display: "flex", flexWrap: "wrap", gap: "clamp(24px,5vw,80px)", alignItems: "flex-start" }}>
-                <div data-rv="faq" data-rv-group="faq" className="rv" style={{ flex: "1 1 300px" }}>
+            <section id="faq" className="sec faq" aria-labelledby="faq-h" data-topic="questions">
+              <div className="wrap">
+                <div className="head rv" data-rv="faq" data-rv-group="faq" data-perch="sell-questions">
                   <p className="kicker">{c.questions.kicker}</p>
-                  <h2 id="faq-h" className="h2">
-                    {c.questions.title}
-                  </h2>
+                  <Title id="faq-h" text={c.questions.title} />
+                  <AskGhar>Ask your own question</AskGhar>
                 </div>
-                <div style={{ flex: "999 1 560px", minWidth: 0 }}>
+                <div>
                   {questions.map((f) => (
                     <details key={f.q}>
                       <summary>
@@ -364,21 +274,14 @@ export default async function LandingPage() {
           )}
 
           {c.cta.show && (
-            <section style={{ padding: "0 0 clamp(64px,8vw,112px)" }} aria-labelledby="end-h">
-              <div className="wrap">
-                <div data-rv="end" data-rv-group="end" className="rv" style={{ background: "var(--m)", color: "var(--on-m)", borderRadius: 36, padding: "clamp(36px,6vw,88px)", display: "flex", flexWrap: "wrap", gap: 32, alignItems: "center", justifyContent: "space-between", position: "relative", overflow: "hidden" }}>
-                  <div style={{ flex: "1 1 480px", position: "relative" }}>
-                    <h2 id="end-h" className="h2" style={{ margin: 0 }}>
-                      {c.cta.title}
-                    </h2>
-                    <p style={{ margin: "16px 0 0", fontSize: 18, maxWidth: 520, opacity: 0.9 }}>{c.cta.text}</p>
-                    <Link href={startHref} className="btn" style={{ marginTop: 30, background: "var(--surface)", color: "var(--ink)", borderColor: "var(--surface)" }}>
+            <section className="end" aria-labelledby="end-h" data-topic="start" data-zoom>
+              <div className="end-in">
+                <div className="wrap">
+                  <div>
+                    <h2 id="end-h">{c.cta.title}</h2>
+                    <p>{c.cta.text}</p>
+                    <Link href={startHref} className="btn np">
                       {c.cta.button}
-                      <span className="ar" style={{ background: "var(--m)", color: "var(--on-m)" }}>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M5 12h14M13 6l6 6-6 6" />
-                        </svg>
-                      </span>
                     </Link>
                   </div>
                   <div className="post" aria-hidden="true">
@@ -389,20 +292,8 @@ export default async function LandingPage() {
                       <span className="chain" style={{ right: 20 }} />
                       <div className="board">
                         <div className="flip">
-                          <div className="face front">
-                            <span className="eyes">
-                              <i />
-                              <i />
-                            </span>
-                            <span style={{ fontSize: 27, lineHeight: 1.1 }}>FOR SALE</span>
-                            <span className="mono" style={{ fontSize: 11.5, letterSpacing: ".02em", fontWeight: 600 }}>
-                              10 Marla · G-13/2
-                            </span>
-                          </div>
-                          <div className="face back">
-                            <span style={{ fontSize: 38, lineHeight: 1 }}>SOLD!</span>
-                            <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: 0, marginTop: 6 }}>in 23 days</span>
-                          </div>
+                          <div className="face front">FOR SALE</div>
+                          <div className="face back">SOLD!</div>
                         </div>
                       </div>
                     </div>

@@ -2,18 +2,19 @@ import "server-only";
 import type { OrderStatus, Prisma } from "@prisma/client";
 import { listingRef } from "@/features/buyer/format";
 import { daysLeft, isBehind } from "@/lib/admin/orders";
-import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet } from "@/lib/admin/resource";
+import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet, type StatusMove } from "@/lib/admin/resource";
 import { formatDay, formatPkr, formatPkrFull } from "@/lib/format";
 import { orderFor } from "@/lib/sort";
 import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
-import { badInput, conflict, notFound } from "@/server/http/errors";
+import { badInput, conflict, isUniqueViolation, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
 import { notifyUser } from "@/server/modules/notifications/service";
 import { days, filterWhere, has, oneOf, range, refSearch, when, type FilterMap } from "./filters";
 import { awaitTransfer } from "@/server/modules/orders/payments";
-import { createOrder } from "@/server/modules/orders/service";
+import { createOrder, endOrder } from "@/server/modules/orders/service";
 import type { AdminActor } from "./guard";
+import { recordPayment } from "./payments";
 import { big, CUSTOMER, customerHas, customerName, onOff, startOfMonth, tabCounts } from "./lists";
 
 /** Orders (ADMIN_BUILD 6.7): 60-day lead packages; missed leads are paid back as cashback. */
@@ -120,7 +121,8 @@ export async function listOrders(p: ListParams, take?: number): Promise<ListResu
           left: r.status === "ACTIVE" ? daysLeft(r.windowEndsAt) : null,
           status: owed(r.cashback) ? { label: "Cashback due", tone: "warn" } : r.status === "ACTIVE" && behind.includes(r.id) ? { label: "Behind", tone: "warn" } : STATUS[r.status],
         },
-        // only a running package has an end date to move
+        moves: ORDER_MOVES[r.status],
+        // only a running package has an end date and leads to change
         values: r.status === "ACTIVE" ? { endsOn: dayValue(r.windowEndsAt) } : undefined,
         // what Cashback paid says before it is marked
         meta: owed(r.cashback) ? { cashback: formatPkrFull(r.cashback.amountPkr), missed: String(r.cashback.undeliveredCount), customer: customerName(r.customer) } : undefined,
@@ -179,17 +181,72 @@ export async function orderDetails(id: string): Promise<RecordDetails> {
   };
 }
 
-/** Moves the end of a running package (give the customer more time). The 60-day cashback rule then counts from the new day. */
-export async function editOrderEnd(actor: AdminActor, id: string, endsOn: string): Promise<void> {
+/**
+ * Changes a running package: its last day (the 60-day cashback rule then counts from the new day)
+ * and how many leads it owes (a gift, or a deal made on the phone). The price stays what was paid.
+ */
+export async function editOrder(actor: AdminActor, id: string, endsOn: string, leadCount: number): Promise<void> {
   const end = new Date(`${endsOn}T23:59:59+05:00`);
   if (end.getTime() <= Date.now()) throw badInput({ endsOn: "Pick a day that hasn't passed" });
   await prisma.$transaction(async (tx) => {
-    const o = await tx.order.findUnique({ where: { id }, select: { windowStartsAt: true, windowEndsAt: true, status: true } });
+    const o = await tx.order.findUnique({ where: { id }, select: { windowEndsAt: true, status: true, leadCount: true, deliveredCount: true } });
     if (!o) throw notFound("We couldn't find that order.");
-    if (o.status !== "ACTIVE") throw conflict("Only a running package has an end date to change.");
-    await tx.order.update({ where: { id }, data: { windowEndsAt: end } });
-    await audit(tx, { actorId: actor.id, action: "order.updated", entity: "order", entityId: id, before: { endsOn: dayValue(o.windowEndsAt) }, after: { endsOn }, summary: `Package end moved to ${formatDay(end)}`, ip: actor.ip });
+    if (o.status !== "ACTIVE") throw conflict("Only a running package can be changed.");
+    if (leadCount < o.deliveredCount) throw badInput({ leadCount: `${o.deliveredCount} are already delivered` });
+    await tx.order.update({ where: { id }, data: { windowEndsAt: end, leadCount } });
+    const said = [dayValue(o.windowEndsAt) !== endsOn && `ends ${formatDay(end)}`, o.leadCount !== leadCount && `${leadCount} leads`].filter(Boolean).join(", ");
+    await audit(tx, { actorId: actor.id, action: "order.updated", entity: "order", entityId: id, before: { endsOn: dayValue(o.windowEndsAt), leadCount: o.leadCount }, after: { endsOn, leadCount }, summary: said ? `Changed a package: ${said}` : "Saved a package", ip: actor.ip });
   });
+}
+
+// ---------------------------------------------------------------- status by hand (DR-64)
+
+const ORDER_MOVES: Partial<Record<OrderStatus, StatusMove[]>> = {
+  PENDING_PAYMENT: [
+    { value: "paid", label: "Paid", text: "Only if the money is in the account. The package starts and the customer is told." },
+    { value: "cancelled", label: "Cancelled", text: "The customer can buy a package for this listing again." },
+  ],
+  ACTIVE: [{ value: "ended", label: "Ended", text: "The package ends today and its campaign stops. Leads we still owe are paid back as cashback. This can't be undone." }],
+  CANCELLED: [{ value: "unpaid", label: "Awaiting payment", text: "The customer can pay for it again." }],
+};
+
+export async function setOrderState(actor: AdminActor, id: string, to: string): Promise<string> {
+  const o = await prisma.order.findFirst({ where: { id, ...notArchived() } });
+  if (!o) throw notFound("We couldn't find that order.");
+  const move = ORDER_MOVES[o.status]?.find((m) => m.value === to);
+  if (!move) throw conflict("This order can't be set to that from where it is now.");
+  if (to === "paid") {
+    await recordPayment(actor, id, "");
+    return "Payment recorded · the package has started";
+  }
+  try {
+    return await prisma.$transaction(async (tx) => {
+      let said = `Order set to ${move.label}`;
+      if (to === "ended") {
+        // locked first, so a lead delivered at this moment is counted before the missing ones are
+        await tx.$queryRaw`SELECT 1 FROM app.orders WHERE id = ${id}::uuid FOR UPDATE`;
+        const fresh = await tx.order.findUniqueOrThrow({ where: { id } });
+        if (fresh.status !== "ACTIVE") throw conflict("This package has already ended.");
+        const missing = await endOrder(tx, fresh, new Date());
+        said = missing ? `Package ended · ${missing} missed ${missing === 1 ? "lead is" : "leads are"} due as cashback` : "Package ended";
+      } else {
+        const { count } = await tx.order.updateMany({ where: { id, status: o.status }, data: { status: to === "cancelled" ? "CANCELLED" : "PENDING_PAYMENT" } });
+        if (!count) throw conflict("Someone changed this order a moment ago. Reload the page and try again.");
+        // the transfer nobody will make, and the one that may come after all
+        if (to === "cancelled") await tx.payment.updateMany({ where: { orderId: id, status: "PENDING" }, data: { status: "FAILED" } });
+        else {
+          const last = await tx.payment.findFirst({ where: { orderId: id, provider: "BANK_TRANSFER", status: "FAILED" }, orderBy: { createdAt: "desc" }, select: { id: true } });
+          if (last) await tx.payment.update({ where: { id: last.id }, data: { status: "PENDING" } });
+          else await awaitTransfer(tx, o);
+        }
+      }
+      await audit(tx, { actorId: actor.id, action: "order.updated", entity: "order", entityId: id, before: { status: o.status }, after: { to }, summary: said, ip: actor.ip });
+      return said;
+    });
+  } catch (e) {
+    if (isUniqueViolation(e)) throw conflict("This listing already has another order waiting for payment.");
+    throw e;
+  }
 }
 
 /** Buys a package for a customer by bank transfer; it starts when the payment is confirmed. */
@@ -224,8 +281,8 @@ export async function payCashback(actor: AdminActor, orderId: string, reference:
   });
 }
 
-/** The edit page's values; only a running package has an end day to move. */
+/** The edit page's values; only a running package can be changed. */
 export async function orderForm(id: string): Promise<Record<string, string> | null> {
-  const r = await prisma.order.findFirst({ where: { id, ...notArchived(), status: "ACTIVE" }, select: { windowEndsAt: true } });
-  return r && { endsOn: dayValue(r.windowEndsAt) };
+  const r = await prisma.order.findFirst({ where: { id, ...notArchived(), status: "ACTIVE" }, select: { windowEndsAt: true, leadCount: true } });
+  return r && { endsOn: dayValue(r.windowEndsAt), leadCount: String(r.leadCount) };
 }

@@ -11,7 +11,7 @@ import { logReply, markSent, REPLY_MAX } from "@/server/modules/admin/send-queue
 export const markSentAction = adminAction(z.object({ ids: z.array(z.uuid()).min(1).max(BULK_MAX) }), "sendQueue:send", async ({ ids }, actor) => {
   const n = await markSent(actor, ids);
   refreshAdminViews();
-  if (!n) return failed("Already sent, or the person asked us to stop.");
+  if (!n) return failed("Already sent, or it shouldn't go out any more. Reload the page.");
   return done(n === 1 ? "Marked sent" : `${n} messages marked sent`);
 });
 

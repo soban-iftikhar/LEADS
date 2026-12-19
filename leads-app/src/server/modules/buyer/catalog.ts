@@ -4,6 +4,7 @@ import { unstable_cache } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { ON_SITE } from "@/server/db/soft-delete";
+import { FURNISHING, floorText, hasFact, type TypedFact } from "@/lib/listing-facts";
 import { propertyType, typeFilter, typeOfListing, typesInGroup } from "@/lib/property-types";
 import { CATEGORIES, categoryBySlug, kindBySlug, kindOf, soldBySqft, type CategorySlug } from "@/features/buyer/catalog";
 import { listingRef, marlaOf, perMarlaText, perSqftText, plural, priceLong, priceShort, sizeText, sizeWithSqft, type SizeFacts } from "@/features/buyer/format";
@@ -370,6 +371,18 @@ const DETAIL = {
   description: true,
   addressText: true,
   amenities: true,
+  parkingSpaces: true,
+  storeys: true,
+  floor: true,
+  totalFloors: true,
+  yearBuilt: true,
+  furnishing: true,
+  approvedBy: true,
+  possession: true,
+  installments: true,
+  isCorner: true,
+  isParkFacing: true,
+  isBoulevard: true,
   status: true,
   soldAt: true,
   updatedAt: true,
@@ -405,14 +418,25 @@ function detailOf(r: DetailRow, benchmark: Benchmark | null): PropertyDetail {
   const price = Number(r.pricePkr);
   const locality = r.locality ? { name: r.locality.name, slug: r.locality.slug } : { name: r.region.name, slug: "" };
   const address = [r.addressText, locality.name, r.region.name].filter(Boolean).join(", ");
-  const rooms = category.slug === "residential";
+  const fact = <T,>(key: TypedFact, value: T): T | null => (hasFact(r.category, key) ? value : null);
+  const yesNo = (v: boolean | null) => (v === null ? null : v ? "Yes" : "No");
+  const extras = [r.isCorner && "Corner", r.isParkFacing && "Park facing", r.isBoulevard && "On a boulevard"].filter(Boolean).join(", ");
   const rows: [string, string | number | null][] = [
     ["Type", card.kindLabel],
     ["Size", sizeWithSqft(size)],
     ["Price", priceLong(price)],
     [soldBySqft(kind.slug) ? "Price per sq ft" : "Price per marla", card.perUnit],
-    ["Bedrooms", rooms ? r.bedrooms : null],
-    ["Bathrooms", rooms ? r.bathrooms : null],
+    ["Bedrooms", fact("bedrooms", r.bedrooms)],
+    [r.category === "COMMERCIAL" ? "Washrooms" : "Bathrooms", fact("bathrooms", r.bathrooms)],
+    ["Parking", fact("parkingSpaces", r.parkingSpaces ? `${r.parkingSpaces} ${r.parkingSpaces === 1 ? "car" : "cars"}` : null)],
+    ["Storeys", fact("storeys", r.storeys)],
+    ["Floor", fact("floor", r.floor === null ? null : `${floorText(r.floor)}${r.totalFloors ? ` of ${r.totalFloors}` : ""}`)],
+    ["Year built", fact("yearBuilt", r.yearBuilt)],
+    ["Furnishing", fact("furnishing", r.furnishing ? (FURNISHING[r.furnishing] ?? null) : null)],
+    ["Approved by", r.approvedBy],
+    ["Possession", yesNo(r.possession)],
+    ["Installments", yesNo(r.installments)],
+    ["Position", extras || null],
     ["Area", locality.name],
     ["City", r.region.name],
     ["Address", r.addressText],

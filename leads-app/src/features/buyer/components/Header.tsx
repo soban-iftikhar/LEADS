@@ -19,7 +19,7 @@ import { useCity } from "./useCity";
 /** True on a city's search page (/<city>). */
 const onSearch = (cities: City[], path: string) => cities.some((c) => path === `/${c.slug}`);
 
-/** Top bar: how to reach us, the city switch and our social pages. All of it comes from Website Settings > Home Page > Header. */
+/** Top bar: how to reach us, the city switch and our social pages. All of it comes from Website > Buyer site > Home Page > Header. */
 export function TopBar({ cities, contact: c, social, message }: { cities: City[]; contact: FooterData["contact"]; social: FooterData["social"]; message: string }) {
   const city = useCity(cities);
   const path = usePathname();

@@ -2,15 +2,17 @@ import "server-only";
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { env } from "@/server/env";
+import { storedKey } from "./stored-key";
 
-let client: GoogleGenAI | undefined;
+let client: { key: string; ai: GoogleGenAI } | undefined;
 
-// Created on first use, so importing this module needs no API key (build, tests).
-function gemini(): GoogleGenAI | null {
-  const { GEMINI_API_KEY } = env();
-  if (!GEMINI_API_KEY) return null;
-  client ??= new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-  return client;
+// The key saved in the admin panel first, else the environment's. Created on first use, so importing
+// this module needs no key (build, tests).
+async function gemini(): Promise<GoogleGenAI | null> {
+  const key = (await storedKey("gemini")) ?? env().GEMINI_API_KEY;
+  if (!key) return null;
+  if (client?.key !== key) client = { key, ai: new GoogleGenAI({ apiKey: key }) };
+  return client.ai;
 }
 
 const reply = z.object({ description: z.string().min(1).max(4000), category: z.enum(["HOUSE", "PLOT", "FLAT", "COMMERCIAL"]) });
@@ -22,7 +24,7 @@ export type DescriptionSuggestion = z.infer<typeof reply>;
  * owner's own text.
  */
 export async function suggestDescription(input: { title: string; category: string; locality: string; description: string }): Promise<DescriptionSuggestion | null> {
-  const ai = gemini();
+  const ai = await gemini();
   if (!ai) return null;
   const prompt = `You improve property listings on a Pakistani real estate site.
 
@@ -74,7 +76,7 @@ export type AdFacts = {
  * not configured or the answer is unusable; the caller then uses the ad's own text, cleaned.
  */
 export async function draftFromAd(facts: AdFacts): Promise<AdDraft | null> {
-  const ai = gemini();
+  const ai = await gemini();
   if (!ai) return null;
   const prompt = `You turn a property ad from a Pakistani portal into a listing on our property site.
 
@@ -108,8 +110,8 @@ const CHAT_BACKUP_MODEL = "gemini-3.1-flash-lite";
  * fails or stalls before its first word is skipped, so one overloaded model never shows as an
  * error. Once words have gone out, a failure just ends the stream and the caller keeps what arrived.
  */
-export function streamChat(system: string, turns: { role: "user" | "model"; text: string }[]): AsyncIterable<string> | null {
-  const ai = gemini();
+export async function streamChat(system: string, turns: { role: "user" | "model"; text: string }[]): Promise<AsyncIterable<string> | null> {
+  const ai = await gemini();
   if (!ai || !turns.length) return null;
   const contents = turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] }));
   const { GEMINI_CHAT_MODEL, GEMINI_MODEL } = env();

@@ -1,14 +1,12 @@
 import type { Field, Filter, ResourceConfig } from "@/lib/admin/resource";
 import { CATEGORY, SIZE_UNIT } from "@/lib/labels";
+import { APPROVED_BY, FACT_TYPES, FURNISHING, type TypedFact } from "@/lib/listing-facts";
 import { YES_NO } from "@/lib/options";
 import { PROPERTY_TYPES } from "@/lib/property-types";
 
 /** Property types (DR-57), each named with its form type so the right one is easy to pick. */
 const TYPE_OPTIONS = PROPERTY_TYPES.map((t) => ({ value: t.slug, label: `${t.label} (${CATEGORY[t.form] ?? t.form})` }));
 const BEDS = Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
-
-export const FURNISHING = { FURNISHED: "Furnished", SEMI: "Semi furnished", UNFURNISHED: "Unfurnished" };
-export const APPROVED_BY = { CDA: "CDA", RDA: "RDA", NOC: "NOC" };
 
 const LISTING_STATE = { APPROVED: "Live", NEEDS_INFO: "Needs info", PAUSED: "Paused", REJECTED: "Rejected", ARCHIVED: "Removed by customer", SOLD: "Sold", UNDER_REVIEW: "Waiting" };
 
@@ -37,10 +35,8 @@ export const listingFilters: Filter[] = [
 
 const choices = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
 
-/** Facts a plot doesn't have: rooms, floors, furnishing. */
-const BUILT = { key: "category", in: ["HOUSE", "FLAT", "COMMERCIAL"] };
-const ROOMS = { key: "category", in: ["HOUSE", "FLAT"] };
-const STACKED = { key: "category", in: ["FLAT", "COMMERCIAL"] };
+/** Shown only for the types that have the fact: a plot has no rooms, floors or furnishing. */
+const has = (fact: TypedFact) => ({ key: "category", in: [...FACT_TYPES[fact]] });
 const YES_OR_NO = [
   { value: "yes", label: "Yes" },
   { value: "no", label: "No" },
@@ -50,7 +46,8 @@ const YES_OR_NO = [
 export const listingFields: Field[] = [
   { key: "customerId", label: "Customer", kind: "select", createOnly: true, required: true, hint: "Who the listing belongs to", section: "Owner" },
   { key: "ownerName", label: "Owner's name", kind: "text", hint: "When an agent or agency lists for someone. Only our team sees this" },
-  { key: "state", label: "Approval", kind: "select", editOnly: true, hint: "A live listing can be paused or sold. Waiting ones are decided with Review", options: choices(LISTING_STATE) },
+  { key: "state", label: "Approval", kind: "select", editOnly: true, hint: "The customer is told when it changes", options: choices(LISTING_STATE) },
+  { key: "stateNote", label: "Reason", kind: "textarea", editOnly: true, when: { key: "state", in: ["NEEDS_INFO", "REJECTED"] }, hint: "Needed when you change it to this. The customer reads it" },
 
   { key: "category", label: "Type", kind: "select", required: true, options: choices(CATEGORY), section: "Property" },
   { key: "subType", label: "Property type", kind: "select", options: TYPE_OPTIONS, placeholder: "Not set", hint: "Shop, office, upper portion…; it must belong to the Type" },
@@ -61,13 +58,14 @@ export const listingFields: Field[] = [
   { key: "localityId", label: "Area", kind: "select", required: true, hint: "Its city comes with the area", section: "Location" },
   { key: "addressText", label: "Address", kind: "text", placeholder: "House 12, Street 4" },
 
-  { key: "bedrooms", label: "Beds", kind: "number", when: ROOMS, section: "Features" },
-  { key: "bathrooms", label: "Baths", kind: "number", when: ROOMS },
-  { key: "storeys", label: "Storeys", kind: "number", when: { key: "category", in: ["HOUSE", "COMMERCIAL"] }, hint: "How many floors the building has" },
-  { key: "floor", label: "Floor", kind: "number", when: STACKED, hint: "The floor it is on; 0 is the ground floor" },
-  { key: "totalFloors", label: "Floors in the building", kind: "number", when: STACKED },
-  { key: "yearBuilt", label: "Year built", kind: "number", when: BUILT, placeholder: "2018" },
-  { key: "furnishing", label: "Furnishing", kind: "select", when: BUILT, placeholder: "Not set", options: choices(FURNISHING) },
+  { key: "bedrooms", label: "Beds", kind: "number", when: has("bedrooms"), section: "Features" },
+  { key: "bathrooms", label: "Baths", kind: "number", when: has("bathrooms"), hint: "Washrooms, for a shop or office" },
+  { key: "parkingSpaces", label: "Parking", kind: "number", when: has("parkingSpaces"), hint: "How many cars fit in the garage or porch" },
+  { key: "storeys", label: "Storeys", kind: "number", when: has("storeys"), hint: "How many floors the building has" },
+  { key: "floor", label: "Floor", kind: "number", when: has("floor"), hint: "The floor it is on; 0 is the ground floor" },
+  { key: "totalFloors", label: "Floors in the building", kind: "number", when: has("totalFloors") },
+  { key: "yearBuilt", label: "Year built", kind: "number", when: has("yearBuilt"), placeholder: "2018" },
+  { key: "furnishing", label: "Furnishing", kind: "select", when: has("furnishing"), placeholder: "Not set", options: choices(FURNISHING) },
   { key: "approvedBy", label: "Approved by", kind: "select", placeholder: "Not set", options: choices(APPROVED_BY) },
   { key: "possession", label: "Possession", kind: "select", placeholder: "Not set", options: YES_OR_NO, hint: "Can the buyer move in or build now" },
   { key: "installments", label: "On installments", kind: "select", placeholder: "Not set", options: YES_OR_NO },
@@ -126,9 +124,10 @@ export const listingsConfig: ResourceConfig = {
   addLabel: "Add listing",
   formHref: "/admin/listings",
   formSub: "A property a customer is selling. It goes to Review once added",
-  perms: { create: "listings:create", update: "listings:update", delete: "listings:delete", export: "listings:export", toggle: "listings:update", run: "listings:approve" },
+  perms: { create: "listings:create", update: "listings:update", delete: "listings:delete", export: "listings:export", toggle: "listings:update", move: "listings:approve", run: "listings:approve" },
   restorable: true,
   toggle: { on: "Active", off: "Blocked" },
+  moveColumn: "approval",
   rowAction: { label: "Review", icon: "task" },
   emptyHint: "Listings appear here when customers add them.",
 };

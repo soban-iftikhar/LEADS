@@ -3,6 +3,7 @@ import type { CustomerStage, LeadStatus as DbLeadStatus, Prisma } from "@prisma/
 import { normalizePhone, phoneHashOf, revealPhone } from "@/server/crypto/phone";
 import { prisma } from "@/server/db";
 import { AppError, conflict, notFound } from "@/server/http/errors";
+import { spoken } from "@/server/modules/messaging/rules";
 import { setting } from "@/server/modules/settings/service";
 import { firstName, toE164 } from "@/lib/format";
 import { CUSTOMER_STAGE } from "@/lib/labels";
@@ -135,7 +136,7 @@ export async function getLead(customerId: string, id: string): Promise<LeadDetai
   if (!l) throw notFound("We couldn't find that lead.");
   const [messages, windowDays] = await Promise.all([
     prisma.message.findMany({
-      where: { contactId: l.contactId, campaignTarget: { campaign: { listingId: l.listingId } }, status: { not: "PENDING_STAFF" } },
+      where: { contactId: l.contactId, campaignTarget: { campaign: { listingId: l.listingId } }, ...spoken },
       orderBy: { createdAt: "asc" },
       select: { direction: true, body: true, createdAt: true, sentAt: true },
     }),

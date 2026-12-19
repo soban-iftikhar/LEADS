@@ -454,6 +454,7 @@ model Listing {
   // finer type (shop, villa, plot file); not in the form, so buyers never see it (DR-54)
   subType         String?              @map("sub_type")
   yearBuilt       Int?                 @map("year_built")
+  parkingSpaces   Int?                 @map("parking_spaces")
   storeys         Int?
   floor           Int? // flats and shops: the floor it is on (0 = ground)
   totalFloors     Int?                 @map("total_floors")

@@ -1,7 +1,8 @@
 import "server-only";
 import type { WebsiteChanges } from "@/features/admin/website/schema";
+import { isDefaultTheme, type BrandTheme } from "@/lib/brand-theme";
 import { sectionSchema, type SitePage } from "@/lib/site-content/fields";
-import { SITE, SITE_KEYS, type SitePageKey } from "@/lib/site-content/pages";
+import { pagesOf, SITE, SITE_NAME, type PublicSite, type SitePageKey } from "@/lib/site-content/pages";
 import { prisma } from "@/server/db";
 import { badInput, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
@@ -9,12 +10,12 @@ import { setting, writeSettings, type StoredContent } from "@/server/modules/set
 import { CONTACT_KEYS, siteContent, socialSchema } from "@/server/modules/site/content";
 import type { AdminActor } from "./guard";
 
-/** Website Settings (DR-55): every text of the buyer and seller sites, by page and section. */
+/** Website (DR-55, DR-65): every text of the buyer and seller sites, by page and section, and the colours of all sites. */
 
-export type WebsiteValues = Record<SitePageKey, Record<string, Record<string, unknown>>>;
+export type WebsiteValues = Partial<Record<SitePageKey, Record<string, Record<string, unknown>>>>;
 
-export async function websiteValues(): Promise<WebsiteValues> {
-  return Object.fromEntries(await Promise.all(SITE_KEYS.map(async (k) => [k, await siteContent(k)]))) as WebsiteValues;
+export async function websiteValues(site: PublicSite): Promise<WebsiteValues> {
+  return Object.fromEntries(await Promise.all(pagesOf(site).map(async (k) => [k, await siteContent(k)]))) as WebsiteValues;
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -26,7 +27,7 @@ export async function saveWebsite(actor: AdminActor, changes: WebsiteChanges): P
     if (!s) throw notFound("We couldn't find that part of the website.");
     const r = sectionSchema(s).safeParse(values);
     if (!r.success) throw badInput(Object.fromEntries(r.error.issues.map((i) => [[page, section, ...i.path].join("."), i.message])));
-    return { page, section, fields: s.fields, label: `${SITE[page].label} > ${s.label}`, values: r.data as Record<string, unknown> };
+    return { page, section, fields: s.fields, label: `${SITE_NAME[SITE[page].site]} > ${SITE[page].label} > ${s.label}`, values: r.data as Record<string, unknown> };
   });
 
   await prisma.$transaction(async (tx) => {
@@ -49,5 +50,15 @@ export async function saveWebsite(actor: AdminActor, changes: WebsiteChanges): P
     await writeSettings(tx, { "site.content": content }, actor.id);
     const labels = checked.map((c) => c.label);
     await audit(tx, { actorId: actor.id, action: "settings.updated", entity: "appSetting", after: { sections: labels }, summary: `Website changed: ${labels.join(", ")}`, ip: actor.ip });
+  });
+}
+
+/** The two colours every site and the panel follow. */
+export async function saveTheme(actor: AdminActor, theme: BrandTheme): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const before = await setting("site.theme", tx);
+    await writeSettings(tx, { "site.theme": theme }, actor.id);
+    const name = (t: BrandTheme) => (isDefaultTheme(t) ? "original colours" : `${t.primary} and ${t.secondary}`);
+    await audit(tx, { actorId: actor.id, action: "settings.updated", entity: "appSetting", before: { theme: before }, after: { theme }, summary: `Website theme: ${name(before)} → ${name(theme)}`, ip: actor.ip });
   });
 }

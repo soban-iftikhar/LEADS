@@ -314,7 +314,7 @@ def test_web_job_request_starts_manual_run(db, monkeypatch):
     from leads.jobs import tasks as job_tasks
     started = []
     monkeypatch.setattr(job_tasks, "get_pool", lambda: db)
-    monkeypatch.setattr(job_tasks, "start_run", lambda trigger: started.append(trigger) or "run-1")
+    monkeypatch.setattr(job_tasks, "start_run", lambda trigger, **_: started.append(trigger) or "run-1")
     with db.connection() as conn:
         conn.execute("INSERT INTO ops.job_requests (type, payload) VALUES ('CRAWL_MANUAL', '{\"by\": \"admin\"}')")
     assert job_tasks.dispatch_requests() == 1 and started == ["manual"]

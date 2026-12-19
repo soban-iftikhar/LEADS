@@ -1,0 +1,10 @@
+{
+    "python.defaultInterpreterPath": "${workspaceFolder}/leads-app/python-service/venv/bin/python",
+    "python.testing.cwd": "${workspaceFolder}/leads-app/python-service",
+    "python.testing.pytestArgs": [
+        "tests"
+    ],
+    "python.testing.unittestEnabled": false,
+    "python.testing.pytestEnabled": true,
+    "vitest.rootConfig": "leads-app/vitest.config.ts"
+}

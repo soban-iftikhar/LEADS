@@ -1,11 +1,13 @@
 import "server-only";
-import type { Prisma, ReviewDecision, UserKind, UserStatus } from "@prisma/client";
+import type { ListingStatus, Prisma, ReviewDecision, UserKind, UserStatus } from "@prisma/client";
+import { linkForPeople } from "@/server/people-link";
 import { revokeAllSessions } from "@/server/auth/session";
 import { prisma } from "@/server/db";
 import { conflict, forbidden, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
 import { notifyUser } from "@/server/modules/notifications/service";
 import { confirmPayment } from "@/server/modules/orders/service";
+import { isUnclaimedSeller } from "@/server/modules/prospects/account";
 
 /**
  * The operations team's work queue (DR-14, SPEC_02 5.11-5.12): listing review, bank-transfer
@@ -54,21 +56,27 @@ const DECISION = {
   NEED_INFO: { status: "NEEDS_INFO", notice: "LISTING_NEEDS_INFO" },
 } as const;
 
-export async function reviewListing(actor: Actor, listingId: string, decision: ReviewDecision, note: string | undefined) {
+/** `from`: the statuses it may be decided in. Review decides waiting ones; the status dropdown passes the one it saw. */
+export async function reviewListing(actor: Actor, listingId: string, decision: ReviewDecision, note: string | undefined, from: readonly ListingStatus[] = ["UNDER_REVIEW"]) {
   return prisma.$transaction(async (tx) => {
-    const l = await tx.listing.findUnique({ where: { id: listingId }, include: { locality: { select: { name: true } } } });
+    const l = await tx.listing.findUnique({ where: { id: listingId }, include: { locality: { select: { name: true } }, customer: { select: { email: true, source: true, lastLoginAt: true, status: true } } } });
     if (!l) throw notFound("We couldn't find that listing.");
-    if (l.status !== "UNDER_REVIEW") throw conflict("This listing isn't waiting for review.");
+    if (!from.includes(l.status)) throw conflict(from.includes("UNDER_REVIEW") ? "This listing isn't waiting for review." : "Someone changed this listing a moment ago. Reload the page and try again.");
     const d = DECISION[decision];
     await tx.listing.update({
       where: { id: l.id },
-      data: { status: d.status, rejectionReason: decision === "REJECT" ? note ?? null : null, ...(decision === "APPROVE" && !l.publishedAt ? { publishedAt: new Date() } : {}) },
+      data: { status: d.status, soldAt: null, rejectionReason: decision === "REJECT" ? note ?? null : null, ...(decision === "APPROVE" && !l.publishedAt ? { publishedAt: new Date() } : {}) },
     });
     await tx.listingReview.create({ data: { listingId: l.id, adminId: actor.id, decision, note: note ?? null } });
     await tx.listingStatusEvent.create({ data: { listingId: l.id, status: d.status } });
     const payload = { listingId: l.id, listingTitle: l.title, localityName: l.locality?.name ?? "" };
     if (d.notice === "LISTING_APPROVED") await notifyUser(tx, l.customerId, "LISTING_APPROVED", payload);
     else await notifyUser(tx, l.customerId, d.notice, { ...payload, note: note ?? null });
+    // a seller whose listing we made (DR-59) can't see that notice until they sign up: WhatsApp tells them (DR-62)
+    if (decision === "APPROVE" && l.source === "PROSPECT_CONVERTED" && isUnclaimedSeller(l.customer)) {
+      const dedupeKey = `listing-live:${l.id}`;
+      await tx.jobRequest.upsert({ where: { dedupeKey }, create: { type: "SEND_MESSAGE", payload: { kind: "listing_live", listingId: l.id, signupUrl: linkForPeople("panel", "/signup") }, requestedById: actor.id, dedupeKey }, update: {} });
+    }
     await audit(tx, { actorId: actor.id, action: "listing.reviewed", entity: "listing", entityId: l.id, before: { status: l.status }, after: { status: d.status, decision }, ip: actor.ip });
     return { status: d.status };
   });

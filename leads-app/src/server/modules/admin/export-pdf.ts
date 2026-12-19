@@ -1,22 +1,27 @@
 import "server-only";
 import PDFDocument from "pdfkit";
+import { palette, type BrandTheme } from "@/lib/brand-theme";
 
 /** A list as a printed table: logo and title on top, the heading row on every page, page numbers below. */
 
 type PdfColumn = { label: string; right?: boolean };
-type Input = { title: string; /** Small lines under the title: the filters used, the date, the count. */ lines: string[]; columns: PdfColumn[]; rows: string[][] };
+type Input = { title: string; /** Small lines under the title: the filters used, the date, the count. */ lines: string[]; columns: PdfColumn[]; rows: string[][]; theme: BrandTheme };
 
 const MARGIN = 32;
 const FONT = 8;
 const PAD = 6;
 const MAX_LINES = 3;
-// the brand colours of the light theme (tokens.css), on white paper
-const C = { yellow: "#F2C230", ink: "#17150F", soft: "#6B675E", line: "#DDD9D0", head: "#F3F1EC", zebra: "#FAF9F6", dot: "#FFF3D6" };
+/** The light theme on white paper. */
+function inkOf(theme: BrandTheme) {
+  const { light } = palette(theme);
+  return { brand: light["--m"]!, onBrand: light["--on-m"]!, ink: light["--ink"]!, soft: light["--ink-3"]!, dot: light["--bot-face"]!, line: "#DDD9D0", head: "#F3F1EC", zebra: "#FAF9F6" };
+}
 
 /** The built-in PDF fonts only hold Latin text: anything else would print as noise. */
 const printable = (s: string) => s.replace(/[^\x20-\x7E -ÿ–—‘’“”•…\n]/g, "").trim();
 
-export function tablePdf({ title, lines, columns, rows }: Input): Promise<Buffer> {
+export function tablePdf({ title, lines, columns, rows, theme }: Input): Promise<Buffer> {
+  const C = inkOf(theme);
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", layout: "landscape", margin: MARGIN, bufferPages: true, info: { Title: `LEADS ${title}`, Author: "LEADS" } });
     const chunks: Buffer[] = [];
@@ -31,8 +36,8 @@ export function tablePdf({ title, lines, columns, rows }: Input): Promise<Buffer
 
     // logo: the same mark as the site header
     doc.save().translate(MARGIN, MARGIN).scale(34 / 48);
-    doc.roundedRect(0, 0, 48, 48, 13).fill(C.yellow);
-    doc.path("M11 19.5 17.5 13 24 19.5V31h13v6H11z").fill(C.ink);
+    doc.roundedRect(0, 0, 48, 48, 13).fill(C.brand);
+    doc.path("M11 19.5 17.5 13 24 19.5V31h13v6H11z").fill(C.onBrand);
     doc.circle(32, 20, 5).fill(C.dot);
     doc.restore();
     doc.font("Helvetica-Bold").fontSize(16).fillColor(C.ink).text("leads", MARGIN + 42, MARGIN + 9, { lineBreak: false });

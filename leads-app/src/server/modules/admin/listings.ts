@@ -1,22 +1,25 @@
 import "server-only";
 import type { IconName } from "@/components/ui/icons";
-import type { ListingStatus, Prisma } from "@prisma/client";
+import type { ListingStatus, Prisma, ReviewDecision } from "@prisma/client";
 import { listingRef, sizeText } from "@/features/buyer/format";
-import { pageWindow, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet } from "@/lib/admin/resource";
+import { pageWindow, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet, type StatusMove } from "@/lib/admin/resource";
 import { formatDay } from "@/lib/format";
+import { FURNISHING } from "@/lib/listing-facts";
 import { CATEGORY } from "@/lib/labels";
 import { fitsForm, propertyType, typeFilter } from "@/lib/property-types";
 import { orderFor } from "@/lib/sort";
 import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
-import { badInput, notFound } from "@/server/http/errors";
+import { badInput, conflict, forbidden, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
 import { INT_MAX, days, filterWhere, has, oneOf, range, refSearch, when, yesNo, type FilterMap } from "./filters";
-import { KIND_LABEL, type PanelKind } from "@/lib/access/modules";
+import { KIND_LABEL, can, type PanelKind } from "@/lib/access/modules";
+import { notifyUser } from "@/server/modules/notifications/service";
+import { reviewListing } from "./service";
 import { ownerOf } from "@/server/modules/account/service";
 import { mediaStore } from "@/server/integrations/media";
 import { prepareMedia, safeFileName } from "@/server/modules/listings/uploads";
-import { OWNER_ACTIONS, type OwnerAction } from "@/server/modules/listings/rules";
+import { factsFor, type Facts } from "@/server/modules/listings/facts";
 import { addPhoto, applyOwnerAction, createListing, deletePhoto, listingSlug, updateListing, type Owner } from "@/server/modules/listings/service";
 import type { ListingCategory, SizeUnit } from "@/types/api";
 import type { AdminActor } from "./guard";
@@ -147,6 +150,7 @@ async function list(p: ListParams, queue: boolean, take?: number): Promise<ListR
         },
         toggle: { on: !r.blockedAt, confirm: { title: "Block this listing?", text: "Buyers stop seeing it and no package can be bought for it until you set it to Active again.", label: "Block" } },
         action: r.status === "UNDER_REVIEW" ? {} : null,
+        moves: listingMoves(r.status),
         values: {
           category: r.category,
           subType: r.subType ?? "",
@@ -224,6 +228,8 @@ export async function listingDetails(id: string): Promise<RecordDetails> {
       description: true,
       ownerName: true,
       amenities: true,
+      parkingSpaces: true,
+      storeys: true,
       yearBuilt: true,
       floor: true,
       furnishing: true,
@@ -241,9 +247,11 @@ export async function listingDetails(id: string): Promise<RecordDetails> {
   const lines: [string, string | null][] = [
     ["Address", l.addressText],
     ["Owner's name", l.ownerName],
+    ["Parking", l.parkingSpaces === null ? null : String(l.parkingSpaces)],
+    ["Storeys", l.storeys === null ? null : String(l.storeys)],
     ["Year built", l.yearBuilt === null ? null : String(l.yearBuilt)],
     ["Floor", l.floor === null ? null : String(l.floor)],
-    ["Furnishing", l.furnishing && l.furnishing.charAt(0) + l.furnishing.slice(1).toLowerCase()],
+    ["Furnishing", l.furnishing && (FURNISHING[l.furnishing] ?? null)],
     ["Approved by", l.approvedBy],
     ["Possession", yn(l.possession)],
     ["Installments", yn(l.installments)],
@@ -256,6 +264,60 @@ export async function listingDetails(id: string): Promise<RecordDetails> {
     body: l.description ? { label: "Description", text: l.description } : undefined,
     images: l.images.map((i) => i.url),
   };
+}
+
+// ---------------------------------------------------------------- approval status by hand (DR-64)
+
+const MOVE: Partial<Record<ListingStatus, StatusMove>> = {
+  APPROVED: { value: "APPROVED", label: "Live", text: "Buyers can find it, and the customer is told." },
+  UNDER_REVIEW: { value: "UNDER_REVIEW", label: "Waiting", text: "It leaves the buyer site and waits in the Review queue again. The customer is told." },
+  NEEDS_INFO: { value: "NEEDS_INFO", label: "Needs info", text: "It leaves the buyer site until the customer sends it again.", ask: "What should the customer add?" },
+  REJECTED: { value: "REJECTED", label: "Rejected", text: "It leaves the buyer site.", ask: "Why is it rejected? The customer reads this." },
+  PAUSED: { value: "PAUSED", label: "Paused", text: "Buyers stop finding it until it is Live again." },
+  SOLD: { value: "SOLD", label: "Sold", text: "Its packages end today, and leads we still owe are paid back as cashback. Setting it to Live again doesn't restart them." },
+};
+/** Not yet submitted, and removed by its owner: theirs alone. */
+const THEIRS: ListingStatus[] = ["DRAFT", "ARCHIVED"];
+const FROM: Partial<Record<ListingStatus, ListingStatus[]>> = { PAUSED: ["APPROVED"], SOLD: ["APPROVED", "PAUSED"] };
+
+/** Where our team can set a listing from its status now. */
+export const listingMoves = (now: ListingStatus): StatusMove[] =>
+  THEIRS.includes(now) ? [] : (Object.keys(MOVE) as ListingStatus[]).filter((to) => to !== now && (FROM[to]?.includes(now) ?? true)).map((to) => MOVE[to]!);
+
+const REVIEW: Partial<Record<ListingStatus, ReviewDecision>> = { APPROVED: "APPROVE", NEEDS_INFO: "NEED_INFO", REJECTED: "REJECT" };
+
+/** The checks of a move, before anything is written. */
+function checkedMove(actor: AdminActor, now: ListingStatus, to: string, note: string, field: string): StatusMove {
+  const move = listingMoves(now).find((m) => m.value === to);
+  if (!move) throw conflict(`A listing that is ${LISTING_PILL[now].label.toLowerCase()} can't be set to this.`);
+  // pausing, resuming and selling are the owner's own actions; the rest is a review
+  const ownersAction = to === "PAUSED" || to === "SOLD" || (to === "APPROVED" && now === "PAUSED");
+  if (!ownersAction && !can(actor.grants, "listings", "approve")) throw forbidden();
+  if (move.ask && note.length < 3) throw badInput({ [field]: "Write a short reason" });
+  return move;
+}
+
+/** Sets a listing's approval by hand, with everything that status means: notices, cashback, the review log. */
+export async function setListingState(actor: AdminActor, id: string, to: string, note: string): Promise<string> {
+  const l = await listingOf(id);
+  const move = checkedMove(actor, l.status, to, note, "note");
+  const status = move.value as ListingStatus;
+  const decision = REVIEW[status];
+  if (status === "PAUSED" || status === "SOLD" || (status === "APPROVED" && l.status === "PAUSED")) {
+    await applyOwnerAction(await ownerFor(l.customerId), id, status === "PAUSED" ? "pause" : status === "SOLD" ? "mark-sold" : "resume");
+    await audit(prisma, { actorId: actor.id, action: "listing.updated", entity: "listing", entityId: id, before: { status: l.status }, after: { status }, summary: `Set ${l.title} to ${move.label}`, ip: actor.ip });
+  } else if (decision) {
+    await reviewListing(actor, id, decision, note || undefined, [l.status]);
+  } else {
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.listing.updateMany({ where: { id, status: l.status }, data: { status, soldAt: null } });
+      if (!count) throw conflict("Someone changed this listing a moment ago. Reload the page and try again.");
+      await tx.listingStatusEvent.create({ data: { listingId: id, status } });
+      await notifyUser(tx, l.customerId, "LISTING_IN_REVIEW", { listingId: id, listingTitle: l.title, localityName: l.locality?.name ?? "" });
+      await audit(tx, { actorId: actor.id, action: "listing.updated", entity: "listing", entityId: id, before: { status: l.status }, after: { status }, summary: `Set ${l.title} to ${move.label}`, ip: actor.ip });
+    });
+  }
+  return `${l.title} set to ${move.label}`;
 }
 
 /** Active or Blocked: a blocked listing is off the buyer site. */
@@ -277,49 +339,13 @@ export type ListingInput = {
   sizeUnit: SizeUnit;
   localityId: string;
   pricePkr: number;
-  bedrooms: number | null;
-  bathrooms: number | null;
   addressText?: string;
   ownerName?: string;
   description?: string;
-  /** Live, paused or sold; anything else is decided with Review. */
+  /** Its approval status (listingMoves), and why when it needs a reason. */
   state?: string;
-} & Partial<ListingExtras>;
-
-/** Columns only staff fill in (the owner's form has no place for them). */
-type ListingExtras = {
-  storeys: number | null;
-  floor: number | null;
-  totalFloors: number | null;
-  yearBuilt: number | null;
-  furnishing: string | null;
-  approvedBy: string | null;
-  possession: boolean | null;
-  installments: boolean | null;
-  isCorner: boolean;
-  isParkFacing: boolean;
-  isBoulevard: boolean;
-};
-
-/** A plot has no rooms or floors: what doesn't fit the type is cleared, so stale facts never show. */
-function extrasFor(category: ListingCategory, given: Partial<ListingExtras>): Prisma.ListingUncheckedUpdateInput {
-  const x: ListingExtras = { storeys: null, floor: null, totalFloors: null, yearBuilt: null, furnishing: null, approvedBy: null, possession: null, installments: null, isCorner: false, isParkFacing: false, isBoulevard: false, ...given };
-  const built = category !== "PLOT";
-  const stacked = category === "FLAT" || category === "COMMERCIAL";
-  return {
-    storeys: category === "HOUSE" || category === "COMMERCIAL" ? x.storeys : null,
-    floor: stacked ? x.floor : null,
-    totalFloors: stacked ? x.totalFloors : null,
-    yearBuilt: built ? x.yearBuilt : null,
-    furnishing: built ? x.furnishing : null,
-    approvedBy: x.approvedBy,
-    possession: x.possession,
-    installments: x.installments,
-    isCorner: x.isCorner,
-    isParkFacing: x.isParkFacing,
-    isBoulevard: x.isBoulevard,
-  };
-}
+  stateNote?: string;
+} & Partial<Facts>;
 
 /** The customer behind a listing, for the customer's own listing service with our team's rights. */
 async function ownerFor(customerId: string): Promise<Owner> {
@@ -329,15 +355,16 @@ async function ownerFor(customerId: string): Promise<Owner> {
 }
 
 async function listingOf(id: string) {
-  const l = await prisma.listing.findUnique({ where: { id }, select: { customerId: true, title: true, status: true, pricePkr: true } });
+  const l = await prisma.listing.findUnique({ where: { id }, select: { customerId: true, title: true, status: true, pricePkr: true, locality: { select: { name: true } } } });
   if (!l) throw notFound("We couldn't find that listing.");
   return l;
 }
 
 /** Everything a customer can do with a listing, done for them. A new one waits in the review queue like any other. */
 export async function saveListing(actor: AdminActor, input: ListingInput): Promise<void> {
-  const { id, customerId, state, localityId, pricePkr, storeys, floor, totalFloors, yearBuilt, furnishing, approvedBy, possession, installments, isCorner, isParkFacing, isBoulevard, ...facts } = input;
-  const extras = extrasFor(facts.category, { storeys, floor, totalFloors, yearBuilt, furnishing, approvedBy, possession, installments, isCorner, isParkFacing, isBoulevard });
+  const { id, customerId, state, stateNote = "", category, subType, sizeValue, sizeUnit, localityId, pricePkr, addressText, ownerName, description, ...given } = input;
+  const facts = { category, subType, sizeValue, sizeUnit, addressText, ownerName, description };
+  const extras = factsFor(category, given);
   // checked before anything is written, so a mistake never leaves a half-made listing behind
   if (facts.subType && !fitsForm(facts.subType, facts.category)) throw badInput({ subType: "Pick a property type that fits the Type chosen" });
   const area = await prisma.locality.findFirst({ where: { id: localityId, archivedAt: null, region: { active: true } }, select: { regionId: true, name: true } });
@@ -364,12 +391,12 @@ export async function saveListing(actor: AdminActor, input: ListingInput): Promi
 
   const before = await listingOf(id);
   const owner = await ownerFor(before.customerId);
-  const move = state && state !== before.status ? (Object.keys(OWNER_ACTIONS) as OwnerAction[]).find((a) => OWNER_ACTIONS[a].to === state && OWNER_ACTIONS[a].from.includes(before.status)) : undefined;
-  if (state && state !== before.status && !move) throw badInput({ state: before.status === "UNDER_REVIEW" ? "Use Review to approve or reject it" : "A listing can't go from its current state to this one" });
+  // a note that isn't right is found before anything is saved
+  const moving = state && state !== before.status ? checkedMove(actor, before.status, state, stateNote, "stateNote") : null;
   const { title } = await updateListing(owner, id, patch);
   await prisma.listing.update({ where: { id }, data: extras });
-  if (move) await applyOwnerAction(owner, id, move);
-  await audit(prisma, { actorId: actor.id, action: "listing.updated", entity: "listing", entityId: id, before: { pricePkr: big(before.pricePkr), status: before.status }, after: { pricePkr, status: state || before.status }, summary: `Edited ${title}`, ip: actor.ip });
+  await audit(prisma, { actorId: actor.id, action: "listing.updated", entity: "listing", entityId: id, before: { pricePkr: big(before.pricePkr) }, after: { pricePkr }, summary: `Edited ${title}`, ip: actor.ip });
+  if (moving) await setListingState(actor, id, moving.value, stateNote);
 }
 
 /** The edit page's values. */
@@ -381,6 +408,7 @@ export async function listingForm(id: string): Promise<Record<string, string> | 
   return {
     ownerName: r.ownerName ?? "",
     state: r.status,
+    stateNote: r.rejectionReason ?? "",
     category: r.category,
     subType: r.subType ?? "",
     pricePkr: n(r.pricePkr),
@@ -390,6 +418,7 @@ export async function listingForm(id: string): Promise<Record<string, string> | 
     addressText: r.addressText ?? "",
     bedrooms: n(r.bedrooms),
     bathrooms: n(r.bathrooms),
+    parkingSpaces: n(r.parkingSpaces),
     storeys: n(r.storeys),
     floor: n(r.floor),
     totalFloors: n(r.totalFloors),

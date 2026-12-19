@@ -22,6 +22,10 @@ const LINES: Record<string, string[]> = {
   land: ["Plots! Want the size in kanal? Ask me 📐", "Dreaming of building your own? 🏗️"],
   reasons: ["Questions before you buy? I'm right here 🙋", "Ask me anything, I don't bite 👻"],
   blog: ["Homework before house-hunting? Smart 🤓", "Stuck on transfer or tax? Ask me"],
+  // the seller landing page
+  "sell-problem": ["Tired of \"is it still available?\" Ask me how we do it 👋", "Keep your portal ad too. Ask me why 💬"],
+  "sell-pricing": ["Listing is free. You only pay for leads 👍", "Not sure which package? Tell me what you're selling"],
+  "sell-questions": ["Yours isn't here? Ask me 🙋", "Still deciding? I'm happy to explain"],
   contact: ["Or skip the form and just ask me 👋", "I reply faster than email 😉"],
 };
 /** Lines for sections he found himself, by site. */

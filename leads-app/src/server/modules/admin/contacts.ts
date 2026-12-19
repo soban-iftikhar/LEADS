@@ -8,6 +8,8 @@ import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
 import { badInput, conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
+import { SENT } from "@/server/modules/messaging/rules";
+import { allowContact, stopContact } from "@/server/modules/messaging/stop";
 import { setting } from "@/server/modules/settings/service";
 import { days, filterWhere, has, oneOf, refSearch, when, yesNo, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
@@ -21,10 +23,12 @@ import { onOff, startOfMonth, tabCounts } from "./lists";
 
 const isBuyer: Prisma.ContactWhereInput = { OR: [{ buyerProfile: { isNot: null } }, { campaignTargets: { some: {} } }, { firstSource: { in: ["BUYER_SIGNUP", "INQUIRY", "FORM"] } }] };
 
+const wentOut = { direction: "OUT", status: { in: SENT } } satisfies Prisma.MessageWhereInput;
+
 const TABS: Record<string, Prisma.ContactWhereInput> = {
   lead: { dnc: false, leads: { some: {} } },
   replied: { dnc: false, leads: { none: {} }, messages: { some: { direction: "IN" } } },
-  invited: { dnc: false, leads: { none: {} }, messages: { none: { direction: "IN" } }, OR: [{ campaignTargets: { some: {} } }, { prospectOutreach: { some: {} } }] },
+  invited: { dnc: false, leads: { none: {} }, messages: { none: { direction: "IN" }, some: wentOut } },
   dnc: { dnc: true },
 };
 
@@ -78,7 +82,8 @@ export async function listContacts(p: ListParams, take?: number): Promise<ListRe
         capCounters: { where: { periodStart: { gte: monthStart() } }, select: { listingsSent: true } },
         campaignTargets: { take: 1, orderBy: { createdAt: "desc" }, select: { campaign: { select: { listing: { select: { title: true } } } } } },
         masterListings: { take: 1, select: { title: true } },
-        _count: { select: { leads: true, messages: { where: { direction: "IN" } }, campaignTargets: true, prospectOutreach: true, masterListings: true } },
+        messages: { where: wentOut, take: 1, select: { id: true } },
+        _count: { select: { leads: true, messages: { where: { direction: "IN" } }, campaignTargets: true, masterListings: true } },
       },
     }),
     prisma.contact.count({ where: where(p) }),
@@ -115,7 +120,7 @@ export async function listContacts(p: ListParams, take?: number): Promise<ListRe
             ? { label: "Lead", tone: "ok" }
             : r._count.messages
               ? { label: "Replied", tone: "info" }
-              : r._count.campaignTargets || r._count.prospectOutreach
+              : r.messages.length
                 ? { label: "Invited", tone: "acc" }
                 : { label: "New", tone: "neutral" },
           why: r.dncReason ? DNC[r.dncReason] : null,
@@ -137,7 +142,7 @@ export async function contactStats(): Promise<StatSet> {
       { label: "Buyers", value: buyers, icon: "user", tone: "acc" },
       { label: "Sellers", value: all - buyers, icon: "house" },
     ],
-    ends: onOff(all - dnc, dnc),
+    ends: onOff(all - dnc, dnc, "Can message", "Do not contact"),
     more: [
       { label: "Became leads", value: leads, icon: "tray", tone: "ok" },
       { label: "Replied", value: replied, icon: "chat", tone: "info" },
@@ -148,13 +153,18 @@ export async function contactStats(): Promise<StatSet> {
   };
 }
 
+/** Up to BULK_MAX people at once, a few statements each. */
+const BULK_TX = { timeout: 60_000 };
+
 /** Can message / Do not contact. Every send checks this first. */
 export async function setContactsAllowed(actor: AdminActor, ids: string[], on: boolean): Promise<number> {
   return prisma.$transaction(async (tx) => {
-    const { count } = await tx.contact.updateMany({ where: { id: { in: ids }, dnc: on }, data: on ? { dnc: false, dncReason: null, dncAt: null } : { dnc: true, dncReason: "ADMIN", dncAt: new Date() } });
+    const rows = await tx.contact.findMany({ where: { id: { in: ids }, dnc: on }, select: { id: true } });
+    for (const { id } of rows) await (on ? allowContact(tx, id, actor.id) : stopContact(tx, id, "ADMIN"));
+    const count = rows.length;
     if (count) await audit(tx, { actorId: actor.id, action: "contact.updated", entity: "contact", entityId: ids.length === 1 ? ids[0] : null, after: { ids, dnc: !on }, summary: `${on ? "Can message again" : "Do not contact"}: ${count === 1 ? "a contact" : `${count} contacts`}`, ip: actor.ip });
     return count;
-  });
+  }, BULK_TX);
 }
 
 export type ContactInput = { id?: string; name: string; phone?: string; type?: "buyer" | "seller"; status: "ok" | "dnc" };
@@ -166,10 +176,8 @@ export async function saveContact(actor: AdminActor, input: ContactInput): Promi
     if (input.id) {
       const before = await tx.contact.findUnique({ where: { id: input.id }, select: { name: true, dnc: true } });
       if (!before) throw notFound("We couldn't find that contact.");
-      await tx.contact.update({
-        where: { id: input.id },
-        data: { name: input.name, ...(dnc !== before.dnc ? (dnc ? { dnc: true, dncReason: "ADMIN", dncAt: new Date() } : { dnc: false, dncReason: null, dncAt: null }) : {}) },
-      });
+      await tx.contact.update({ where: { id: input.id }, data: { name: input.name } });
+      if (dnc !== before.dnc) await (dnc ? stopContact(tx, input.id, "ADMIN") : allowContact(tx, input.id, actor.id));
       await audit(tx, { actorId: actor.id, action: "contact.updated", entity: "contact", entityId: input.id, before, after: { name: input.name, dnc }, summary: dnc && !before.dnc ? `Do not contact: ${input.name}` : `Edited contact ${input.name}`, ip: actor.ip });
       return { created: false };
     }

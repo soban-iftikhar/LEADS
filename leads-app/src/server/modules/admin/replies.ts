@@ -3,25 +3,29 @@ import type { Intent, Prisma, ProspectStatus, TargetStatus } from "@prisma/clien
 import { prisma } from "@/server/db";
 import { conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
+import { requestSellerForm } from "@/server/modules/forms/seller";
+import { allowContact, stopContact } from "@/server/modules/messaging/stop";
 import { notifyUser } from "@/server/modules/notifications/service";
 import type { AdminActor } from "./guard";
+import { returnLeadToPackage } from "./reports";
 
 /**
  * Replies the AI wasn't sure about (ADMIN_BUILD 6.5). A person reads the reply and says what it
  * means; the decision is applied at once and can be undone from the toast.
  *
- * Replies come from buyers in a campaign and from sellers we invited (prospects). A seller's yes is
- * decided with "Make listing" (prospect-listing.ts); a seller's question is answered by a person on
+ * Replies come from buyers in a campaign and from sellers we invited (prospects). A seller's yes
+ * sends them our form ("form", DR-63) or makes the listing at once (prospect-listing.ts); a seller's question is answered by a person on
  * WhatsApp, so it is only marked handled.
  */
 
-export const MEANINGS = ["interested", "question", "later", "not_interested", "stop"] as const;
+export const MEANINGS = ["interested", "form", "question", "later", "not_interested", "stop"] as const;
 export type Meaning = (typeof MEANINGS)[number];
 
 const FOLLOW_UP_DAYS = 30;
 
 const effect: Record<Meaning, { intent: Intent; target: TargetStatus }> = {
   interested: { intent: "INTERESTED", target: "CONVERTED" },
+  form: { intent: "INTERESTED", target: "REPLIED" },
   question: { intent: "QUESTION", target: "REPLIED" },
   later: { intent: "OTHER", target: "NO_REPLY" },
   not_interested: { intent: "NOT_INTERESTED", target: "NOT_INTERESTED" },
@@ -33,7 +37,7 @@ const GUESS: Record<Intent, string> = { INTERESTED: "Interested", QUESTION: "Que
 const waiting = { direction: "IN", needsReview: true } satisfies Prisma.MessageWhereInput;
 
 /** What a seller's prospect becomes for each reading (STOP also sets do-not-contact). */
-const SELLER_STATUS: Partial<Record<Meaning, ProspectStatus>> = { question: "REPLIED", not_interested: "DECLINED", stop: "STOPPED" };
+const SELLER_STATUS: Partial<Record<Meaning, ProspectStatus>> = { form: "INTERESTED", question: "REPLIED", not_interested: "DECLINED", stop: "STOPPED" };
 
 const unknown = (seller: boolean) => (seller ? "Unknown seller" : "Unknown buyer");
 
@@ -109,8 +113,11 @@ export async function decideReply(actor: AdminActor, messageId: string, meaning:
       // a seller's yes makes their listing (prospect-listing.ts); "not now" has no follow-up for sellers
       if (meaning === "interested") throw conflict("Use Make listing for a seller who said yes.");
       if (meaning === "later") throw conflict("For a seller, answer them yourself on WhatsApp, then mark it handled.");
+      if (meaning === "form") applied.jobId = await requestSellerForm(tx, actor.id, seller.id);
       const next = SELLER_STATUS[meaning];
       if (next && seller.status !== "CONVERTED") await tx.prospectOutreach.update({ where: { id: seller.id }, data: { status: next } });
+    } else if (meaning === "form") {
+      throw conflict("Only sellers we invited get the form.");
     } else if (meaning === "interested") {
       if (!c) throw conflict("This reply isn't from a campaign, so there's no listing to send it to.");
       applied.leadId = await deliverLead(tx, m.contactId, m.contact.name, c, m.id);
@@ -127,9 +134,9 @@ export async function decideReply(actor: AdminActor, messageId: string, meaning:
       });
       applied.jobId = job.id;
     }
-    if (meaning === "stop" && !m.contact.dnc) {
-      await tx.contact.update({ where: { id: m.contactId }, data: { dnc: true, dncReason: "STOP_REQUEST", dncAt: new Date() } });
-      applied.dnc = true;
+    if (meaning === "stop") {
+      await stopContact(tx, m.contactId, "STOP_REQUEST");
+      applied.dnc = !m.contact.dnc;
     }
     await tx.message.update({ where: { id: m.id }, data: { needsReview: false, intent: e.intent } });
     if (m.campaignTarget) await tx.campaignTarget.update({ where: { id: m.campaignTarget.id }, data: { status: e.target } });
@@ -149,6 +156,7 @@ export async function decideReply(actor: AdminActor, messageId: string, meaning:
 const summaryFor = (meaning: Meaning, who: string, listing?: string) =>
   ({
     interested: `Delivered ${who} as a lead${listing ? ` for ${listing}` : ""}`,
+    form: `Sent ${who} the form`,
     question: `Asked the AI to answer ${who}`,
     later: `Follow up with ${who} in ${FOLLOW_UP_DAYS} days`,
     not_interested: `Marked ${who} not interested`,
@@ -158,6 +166,7 @@ const summaryFor = (meaning: Meaning, who: string, listing?: string) =>
 const sellerSummary = (meaning: Meaning, who: string) =>
   ({
     interested: `Made ${who}'s listing`,
+    form: `Sent the details form to ${who}`,
     question: `Answering ${who}'s question by hand`,
     later: `Follow up with ${who}`,
     not_interested: `Marked seller ${who} not interested`,
@@ -196,13 +205,17 @@ export async function undoReply(actor: AdminActor, messageId: string): Promise<v
       if (lead && lead.customerStage !== "NEW") throw conflict("The customer has already worked this lead, so it can't be taken back.");
       if (lead) {
         await tx.lead.delete({ where: { id: applied.leadId } });
-        if (lead.orderId && lead.countsTowardOrder) await tx.order.update({ where: { id: lead.orderId }, data: { deliveredCount: { decrement: 1 } } });
+        if (lead.orderId && lead.countsTowardOrder) {
+          await tx.order.update({ where: { id: lead.orderId }, data: { deliveredCount: { decrement: 1 } } });
+          // it may have filled the package, and the worker closed it since
+          await returnLeadToPackage(tx, lead.orderId, actor.id);
+        }
         // and the "new lead" notice it sent, if the customer hasn't opened it yet
         if (applied.deliveredTo) await tx.notification.deleteMany({ where: { userId: applied.deliveredTo, type: "LEAD_DELIVERED", readAt: null, payload: { path: ["leadId"], equals: applied.leadId } } });
       }
     }
     if (applied.jobId) await tx.jobRequest.deleteMany({ where: { id: applied.jobId, status: "PENDING" } });
-    if (applied.dnc) await tx.contact.update({ where: { id: m.contactId }, data: { dnc: false, dncReason: null, dncAt: null } });
+    if (applied.dnc) await allowContact(tx, m.contactId, actor.id);
     await tx.message.update({ where: { id: messageId }, data: { needsReview: true, intent: before.intent ?? null } });
     if (m.campaignTargetId && before.targetStatus) await tx.campaignTarget.update({ where: { id: m.campaignTargetId }, data: { status: before.targetStatus } });
     // a listing made from this seller's ad stays: it is decided in Review

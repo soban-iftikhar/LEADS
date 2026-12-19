@@ -33,9 +33,9 @@ export const located = (c: CardListing): c is Located =>
   c.lat !== null && c.lng !== null;
 
 export const shape = {
-  color: "#141413",
+  color: "var(--b-mark)",
   weight: 1.5,
-  fillColor: "#141413",
+  fillColor: "var(--b-mark)",
   fillOpacity: 0.06,
   interactive: false,
 } as const;

@@ -4,7 +4,7 @@ import { isOwnImage, isSiteLink } from "@/lib/media-url";
 
 /**
  * What one piece of website content can be. `value` is today's text: it is what the site shows
- * until somebody changes it in Website Settings, and what "Back to original" returns to.
+ * until somebody changes it in Website, and what "Back to original" returns to.
  */
 
 type Base = {

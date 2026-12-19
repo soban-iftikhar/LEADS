@@ -19,8 +19,9 @@ os.environ["PHONE_HASH_PEPPER"] = TEST_PEPPER
 os.environ["PHONE_ENC_KEY"] = TEST_ENC_KEY
 os.environ["CELERY_BROKER_URL"] = os.getenv("TEST_REDIS_URL", "redis://127.0.0.1:6379/15")
 os.environ["CELERY_RESULT_BACKEND"] = os.environ["CELERY_BROKER_URL"]
-for _k in ("RESEND_API_KEY", "EMAIL_FROM", "ADMIN_ALERT_EMAIL"):
-    os.environ[_k] = ""  # tests never send email
+for _k in ("RESEND_API_KEY", "EMAIL_FROM", "ADMIN_ALERT_EMAIL", "GEMINI_API_KEY", "SECRETS_ENC_KEY",
+           "WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID"):
+    os.environ[_k] = ""  # tests never send email or WhatsApp messages, and never call the AI
 os.environ["DATABASE_URL"] = os.getenv(
     "TEST_DATABASE_URL", "postgresql://leads_user:leads_password@localhost:5432/leads_test"
 )

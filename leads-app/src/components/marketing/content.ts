@@ -11,7 +11,7 @@ export function orgJsonLd(cities: string[]) {
     "@type": "Organization",
     name: "LEADS",
     url: ORIGIN,
-    logo: `${ORIGIN}/icon.svg`,
+    logo: `${ORIGIN}/logo.svg`,
     areaServed: cities,
     address: { "@type": "PostalAddress", addressLocality: "Islamabad", addressCountry: "PK" },
   };

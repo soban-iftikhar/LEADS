@@ -2,10 +2,11 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BlogInput } from "@/features/admin/blog/schema";
 import { dateAndTime } from "@/features/admin/blog/publish";
 import { ALL_GRANTS, type Grants } from "@/lib/access/modules";
+import { DEFAULT_THEME } from "@/lib/brand-theme";
 import { SITE } from "@/lib/site-content/pages";
 import { prisma } from "@/server/db";
 import { blogForm, saveArticle } from "@/server/modules/admin/blog";
-import { saveWebsite } from "@/server/modules/admin/website";
+import { saveTheme, saveWebsite, websiteValues } from "@/server/modules/admin/website";
 import { postBySlug } from "@/server/modules/buyer/blog";
 import { setting } from "@/server/modules/settings/service";
 import { officeDetails, siteContent } from "@/server/modules/site/content";
@@ -17,7 +18,7 @@ const actor = async (grants: Grants = ALL_GRANTS) => ({ id: await insertUser({ k
 
 beforeEach(async () => {
   await resetIdentity();
-  await prisma.appSetting.deleteMany({ where: { key: { in: ["site.content", "site.contact", "site.social"] } } });
+  await prisma.appSetting.deleteMany({ where: { key: { in: ["site.content", "site.contact", "site.social", "site.theme"] } } });
   await prisma.blogPost.deleteMany();
 });
 afterAll(() => prisma.$disconnect());
@@ -51,6 +52,22 @@ describe("website settings", () => {
   });
 });
 
+describe("sites and theme", () => {
+  it("loads one site at a time", async () => {
+    expect(Object.keys(await websiteValues("sell"))).toEqual(["sell"]);
+    expect(Object.keys(await websiteValues("buyer"))).not.toContain("sell");
+  });
+
+  it("saves the two colours, logs them, and falls back when the stored pair would break a page", async () => {
+    const theme = { primary: "#2563EB", secondary: "#0F172A" };
+    await saveTheme(await actor(), theme);
+    expect(await setting("site.theme")).toEqual(theme);
+    expect((await prisma.auditLog.findFirstOrThrow({ orderBy: { createdAt: "desc" } })).summary).toBe("Website theme: original colours → #2563EB and #0F172A");
+    await prisma.appSetting.update({ where: { key: "site.theme" }, data: { value: { primary: "#FFFFFF", secondary: "#FFFFFF" } } });
+    expect(await setting("site.theme")).toEqual(DEFAULT_THEME);
+  });
+});
+
 describe("blog", () => {
   const later = new Date(Date.now() + 86_400_000);
   const input = (change: Partial<BlogInput> = {}): BlogInput => ({
@@ -75,7 +92,7 @@ describe("blog", () => {
   });
 
   it("stays a draft for someone who may not publish", async () => {
-    await saveArticle(await actor({ website: ["view", "create"] }), input());
+    await saveArticle(await actor({ blog: ["view", "create"] }), input());
     expect((await saved()).published).toBe(false);
   });
 });

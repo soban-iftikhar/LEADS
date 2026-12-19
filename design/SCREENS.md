@@ -21,8 +21,7 @@ Reference files in `design/screens/` are rendered HTML (open in a browser) and `
 ## A. Marketing
 
 ### A1. Landing — `/` — `screens/landing.html`, source `source/Sell.dc.html`
-Already designed and approved. Sections in order: header (logo, How it works, Pricing, For agencies, FAQ, lamp, Log in, List your property) → hero (headline + isometric neighbourhood story, 6 steps, auto-loop) → **inbox tray** under the scene (2 dashed slots that fill at step 4) → van flow bar → pain → how it works (4 steps) → lead phone mock → 60-day promise slider → pricing (3 plans) → for agencies (Owner/Agency tabs) → FAQ → final CTA with flipping FOR SALE → SOLD sign → footer with SEO area links → Ghar.
-Rebuild as React (not the dc runtime). Geometry + timings are in the source file (`buildScene`, `durations`, `loopHomes`, `keepIn`). Pricing numbers come from `GET /api/package-plans`.
+Redesigned 20 Dec 2026 (DR-66); `screens/landing.html` is the old version. Code: `app/(sell)/sell/page.tsx`, `src/components/marketing`, `src/styles/landing.css`. Sections in order: header → hero → pinned street story (How it works) → portal next to LEADS → lead on a phone → pricing → money-back calculator → owner/agency switch → FAQ → yellow end with the FOR SALE sign → footer → Ghar.
 SEO: metadata (title "Sell your property in Islamabad and Rawalpindi | LEADS"), JSON-LD Organization + Service + FAQPage, sitemap, robots, area links to `/sell/[city]/[area]`.
 
 ## B. Auth (layout: logo, "← Back to site", lamp; centred card max 470px; Ghar bottom-right)

@@ -1,13 +1,13 @@
 // Demo pairs for Properties > Duplicates. Each starts from a real OLX ad that was live in December 2026
 // (title, price, size, area and its photo gallery, up to 12) and adds a copy of it as another portal would
-// carry it: other wording, a slightly different price, a missing map pin or another agent's number, and some
-// of the same photos in another order.
+// carry it: other wording, a slightly different price, a missing map pin or another agent's number, and the
+// same photos in another order.
 // Copies link to the real ad, since that is the only place the property is listed.
 //
 // Scores and evidence are what the detector's trained default model (python-service/leads/dedup)
-// gives each pair; all six land in the "ask a person" band (0 to 4 bits).
+// gives each pair; all five land in the "ask a person" band (0 to 4 bits).
 //
-// It clears every open pair and the groups merged from the seeded sample ads, so the screen shows these six.
+// It clears every open pair and the groups merged from the seeded sample ads, so the screen shows these five.
 // No phone numbers are stored, so none of these ads can be picked for outreach.
 // The detector replaces open pairs on its next run; run this again to bring them back.
 //
@@ -30,8 +30,8 @@ const MAX_PHOTOS = 12;
  *  belong to another ad (checked by eye against the gallery). */
 const gallery = (from: number, to: number, skip: number[] = []) =>
   img(...Array.from({ length: to - from + 1 }, (_, i) => from + i).filter((id) => !skip.includes(id))).slice(0, MAX_PHOTOS);
-/** A repost carries some of the same photos in another order. */
-const repost = (photos: string[]) => [...photos.slice(2, 8), photos[0]!, photos[1]!].filter(Boolean);
+/** A repost carries the same photos, starting from another one. */
+const repost = (photos: string[]) => [...photos.slice(2), ...photos.slice(0, 2)];
 
 type Side = {
   platform: "olx" | "ilaan" | "zameen" | "graana";
@@ -62,7 +62,6 @@ type Demo = {
 
 const G11 = gallery(665494008, 665494022);
 const G10 = gallery(664725584, 664725593);
-const TC = gallery(665408266, 665408269);
 const MPCHS = gallery(665176263, 665176287, [665176271, 665176273, 665176274, 665176275, 665176277]);
 const E18 = gallery(660209314, 660209365, [660209333, 660209335, 660209336]);
 const GHAURI = gallery(661603336, 661603346);
@@ -84,15 +83,6 @@ const DEMOS: Demo[] = [
       description: "Corner office on the main service road, open on two sides. Rental value 155,000. Clear title, registry available.", photos: G10 },
     b: { platform: "zameen", externalId: "demo-g10-office", title: "1,000 Square Feet Office for Sale in G-10 Markaz", price: 25_500_000, sqft: 1000, sizeRaw: "1,000 Sq. Ft.", lat: 33.6775, lng: 73.0148,
       description: "Corner office in G-10 Markaz with a double-side view, rented. Registry transfer.", photos: repost(G10) },
-  },
-  {
-    key: "tc-flat", url: "https://www.olx.com.pk/item/ideal-flat-for-sale-in-transformer-chowk-iid-1122590368",
-    category: "flat", city: "Rawalpindi", locality: "Transformer Chowk", daysAgo: 2,
-    score: 2.21, evidence: { price: -0.97, size: 1.47, geo: 4.64, beds: 1.09, baths: 1.47 },
-    a: { platform: "olx", externalId: "1122590368", title: "Ideal Flat For Sale In Transformer Chowk", price: 4_000_000, sqft: 2 * MARLA, sizeRaw: "2 Marla", beds: 2, baths: 1, lat: 33.6155, lng: 73.07,
-      description: "First-floor flat, 2 bedrooms, 1 bathroom, near Transformer Chowk.", photos: TC },
-    b: { platform: "ilaan", externalId: "demo-tc-flat", title: "2 Bed Flat for Sale in Transformer Chowk, Rawalpindi", price: 3_600_000, sqft: 2 * MARLA, sizeRaw: "2 Marla", beds: 2, baths: 1, lat: 33.6158, lng: 73.0702,
-      description: "2 bed flat on the first floor, Transformer Chowk. Demand 36 lac.", photos: repost(TC) },
   },
   {
     key: "mpchs-house", url: "https://www.olx.com.pk/item/main-double-road-house-in-mpchs-block-e-for-sale-iid-1122511651",

@@ -195,3 +195,8 @@ export const addListingMediaAsAdmin = (listingId: string, file: File) => upload<
 export const getLiveCrawl = () => get<LiveCrawl>("/api/admin/crawlers/live");
 export const addSiteImage = (file: File) => upload<{ url: string }>("/api/admin/website/images", { file });
 export const addListingPhotoAsAdmin = (listingId: string, file: File) => upload<{ image: { id: string; url: string } }>(`/api/admin/listings/${listingId}/images`, { file });
+
+// ---------------------------------------------------------------- forms we send a link to
+
+/** The details a seller fills in from our WhatsApp message (DR-63). No account: the link is the key. */
+export const sendSellerForm = (token: string, values: Record<string, string>) => request<{ received: true }>(`/api/forms/${encodeURIComponent(token)}`, { method: "POST", body: JSON.stringify(values) });

@@ -2,6 +2,7 @@
 export const SECTION_OF: Record<string, string> = {
   masterListing: "Properties",
   locality: "Properties",
+  duplicate_pair: "Properties",
   listing: "Listings",
   campaign: "Outreach",
   message: "Outreach",
@@ -16,7 +17,7 @@ export const SECTION_OF: Record<string, string> = {
   payment: "Customers",
   portal: "Crawlers",
   crawlSchedule: "Crawlers",
-  blogPost: "Website",
+  blogPost: "Blog",
   appSetting: "Settings",
   packagePlan: "Settings",
   apiCredential: "Settings",

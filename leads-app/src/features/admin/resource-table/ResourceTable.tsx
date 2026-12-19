@@ -9,14 +9,16 @@ import { Empty } from "@/components/ui/Empty";
 import { cx } from "@/components/ui/cx";
 import { useToast } from "@/components/ui/Toast";
 import type { ActionResult } from "@/lib/admin/action-result";
-import { listQuery, type Confirm, type ListAbilities, type ListParams, type ListResult, type Option, type ResourceConfig, type Row, type StatSet } from "@/lib/admin/resource";
+import { listQuery, type Confirm, type ListAbilities, type ListParams, type ListResult, type Option, type ResourceConfig, type Row, type StatSet, type StatusMove } from "@/lib/admin/resource";
 import { useOnline } from "@/lib/hooks/useOnline";
-import { deleteRecords, restoreRecords, toggleRecords } from "./actions";
+import { deleteRecords, moveRecord, restoreRecords, toggleRecords } from "./actions";
 import { BulkBar } from "./BulkBar";
 import { Cell } from "./Cell";
 import { DetailsDialog } from "./DetailsDialog";
 import { FilterBar } from "./FilterBar";
 import { Menu } from "./Menu";
+import { MoveDialog } from "./MoveDialog";
+import { MoveSelect } from "./MoveSelect";
 import { Pager } from "./Pager";
 import { ReviewDialog, type Decision } from "./ReviewDialog";
 import { RowButton } from "./RowButton";
@@ -71,6 +73,7 @@ export function ResourceTable({ config, result, params, can, stats, options = {}
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Open | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [moving, setMoving] = useState<{ id: string; move: StatusMove } | null>(null);
   const [gone, hide] = useOptimistic<Set<string>, string[]>(new Set(), (s, ids) => new Set([...s, ...ids]));
 
   const inDeleted = !!config.restorable && params.tab === DELETED_TAB.value;
@@ -126,6 +129,12 @@ export function ResourceTable({ config, result, params, can, stats, options = {}
     const run = (to: boolean) => change(async () => report(await toggleRecords({ resource: config.resource, ids: [row.id], on: to }), () => run(!to)));
     // only switching off asks first
     askFirst(on ? undefined : row.toggle?.confirm, () => run(on));
+  };
+  /** A change that needs no words is made at once; the others open a dialog. */
+  const moveTo = (row: Row, move: StatusMove) => {
+    if (!online) return toast(OFFLINE);
+    if (move.text || move.ask) return setMoving({ id: row.id, move });
+    change(async () => report(await moveRecord({ resource: config.resource, id: row.id, to: move.value })));
   };
   const act = (row: Row) => {
     if (review) return setOpen({ what: "review", row });
@@ -238,7 +247,13 @@ export function ResourceTable({ config, result, params, can, stats, options = {}
                     <td className="num">{first + i}</td>
                     {columns.visible.map((c) => (
                       <td key={c.key}>
-                        {c.type === "status" && config.toggle && row.toggle && can.toggle && live ? <StatusSelect labels={config.toggle} on={row.toggle.on} onChange={(on) => switchTo(row, on)} /> : <Cell col={c} v={row.cells[c.key]} />}
+                        {c.type === "status" && config.toggle && row.toggle && can.toggle && live ? (
+                          <StatusSelect labels={config.toggle} on={row.toggle.on} onChange={(on) => switchTo(row, on)} />
+                        ) : c.key === config.moveColumn && row.moves?.length && can.move && live ? (
+                          <MoveSelect now={row.cells[c.key]} moves={row.moves} label={c.label} onPick={(m) => moveTo(row, m)} />
+                        ) : (
+                          <Cell col={c} v={row.cells[c.key]} />
+                        )}
                       </td>
                     ))}
                     <td className="end">
@@ -268,6 +283,7 @@ export function ResourceTable({ config, result, params, can, stats, options = {}
         <DetailsDialog config={config} row={open.row} onClose={close} onEdit={!offFor(open.row).edit ? () => openForm(open.row) : undefined} />
       )}
       {open?.what === "review" && review && <ReviewDialog config={config} row={open.row} title={review.title} decisions={review.decisions} onClose={close} />}
+      {moving && <MoveDialog resource={config.resource} id={moving.id} move={moving.move} onClose={() => setMoving(null)} />}
       {ask && (
         <ConfirmDialog
           title={ask.title}

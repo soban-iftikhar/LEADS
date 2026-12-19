@@ -1,7 +1,7 @@
 import { area, link, pick, rows, show, text, type ContentOf, type SitePage } from "./fields";
 
 /**
- * Everything on the two public sites that staff can change (Website Settings, DR-55): page by page,
+ * Everything on the two public sites that staff can change (Website in the admin, DR-55, DR-65): page by page,
  * section by section, in the order a visitor sees it. The form, the checks and the pages all read
  * this one list, so a new field here is all it takes to make another text changeable.
  */
@@ -119,7 +119,7 @@ const home = {
     blog: {
       label: "Blog",
       title: "Blog",
-      sub: "The newest blogs on the home page. The blogs themselves are under Website > Blog",
+      sub: "The newest blogs on the home page. The blogs themselves are in the menu under Blog",
       fields: {
         show: show(),
         title: text("Title", "From our blog"),
@@ -284,7 +284,7 @@ const questions = {
 } satisfies SitePage;
 
 const blog = {
-  label: "Blog",
+  label: "Blog Page",
   icon: "doc",
   site: "buyer",
   path: "/blog",
@@ -385,31 +385,31 @@ const sell = {
     problem: {
       label: "Problem",
       title: "Problem",
-      sub: "The three cards about selling on a portal",
+      sub: "Selling on a portal, next to selling with LEADS",
       fields: {
         show: show(),
         ...heading("Sound familiar?", "Listing on a portal usually goes", "like this."),
         text: area("Text", "Lots of calls, very few visits. Most people are only checking prices, and your number ends up everywhere."),
-        calls: rows("First card: calls", "Add call", { text: text("Text", "", { max: 40 }), time: text("Time", "", { max: 8 }) }, [
+        calls: rows("Portal: Calls", "Add call", { text: text("Text", "", { max: 40 }), time: text("Time", "", { max: 8 }) }, [
           { text: "Is it still available?", time: "09:12" },
           { text: "Final price kya hai?", time: "11:40" },
           { text: "Missed call", time: "13:05" },
           { text: "Just checking, thanks", time: "16:22" },
-        ], { max: 4, group: "Cards" }),
-        oneTitle: text("First Card: Title", "\"Is it still available?\"", { max: 60 }),
-        oneText: text("First Card: Text", "The same question, all day.", { max: 90 }),
-        twoTitle: text("Second Card: Title", "A busy month. Nothing sold.", { max: 60 }),
-        twoText: text("Second Card: Text", "Your time goes to people who were never going to buy.", { max: 90 }),
-        threeAsk: text("Third Card: Our Message", "A 10 Marla house in G-13/2 matches what you're looking for. Interested?", { max: 120 }),
-        threeReply: text("Third Card: Reply", "Ji, interested. Kab dekh sakte hain?", { max: 80 }),
-        threeTitle: text("Third Card: Title", "LEADS turns it around.", { max: 60 }),
-        threeText: text("Third Card: Text", "You don't wait for calls. You get people who already said yes.", { max: 120 }),
+        ], { max: 4, group: "Side by side" }),
+        oneTitle: text("Portal: First Title", "\"Is it still available?\"", { max: 60 }),
+        oneText: text("Portal: First Text", "The same question, all day.", { max: 90 }),
+        twoTitle: text("Portal: Second Title", "A busy month. Nothing sold.", { max: 60 }),
+        twoText: text("Portal: Second Text", "Your time goes to people who were never going to buy.", { max: 90 }),
+        threeAsk: text("LEADS: Our Message", "A 10 Marla house in G-13/2 matches what you're looking for. Interested?", { max: 120 }),
+        threeReply: text("LEADS: Reply", "Ji, interested. Kab dekh sakte hain?", { max: 80 }),
+        threeTitle: text("LEADS: Title", "LEADS turns it around.", { max: 60 }),
+        threeText: text("LEADS: Text", "You don't wait for calls. You get people who already said yes.", { max: 120 }),
       },
     },
     steps: {
       label: "How It Works",
       title: "How It Works",
-      sub: "The four steps",
+      sub: "The street that plays as visitors scroll",
       fields: {
         show: show(),
         ...heading("How it works", "Four steps. You only do", "the first."),
@@ -437,7 +437,7 @@ const sell = {
     promise: {
       label: "Promise",
       title: "Our Promise",
-      sub: "The dark box with the slider",
+      sub: "The dark section with the money-back calculator",
       fields: { show: show(), kicker: text("Small Line", "Our promise", { max: 40 }), title: text("Title", "60 days. Or we pay you back."), text: area("Text", "Every package runs for 60 days. If we can't bring you all the buyers you paid for, you get money back for the ones we missed.") },
     },
     pricing: {
@@ -459,7 +459,7 @@ const sell = {
     agencies: {
       label: "Agencies",
       title: "Agencies",
-      sub: "The box with the Owner and Agency switch",
+      sub: "With the Owner and Agency switch",
       fields: {
         show: show(),
         ...heading("For agencies", "Many listings?", "One account."),
@@ -488,7 +488,7 @@ const sell = {
     cta: {
       label: "CTA",
       title: "CTA",
-      sub: "The yellow box at the end",
+      sub: "The yellow section at the end",
       fields: { show: show(), title: text("Title", "Your buyer might live one street away."), text: area("Text", "List your property today. Listing is free. You only pay when you want buyers."), button: text("Button", "List your property", { max: 30 }) },
     },
     footer: {
@@ -505,3 +505,9 @@ export const SITE = { home, listings, about, questions, blog, contact, sell };
 export type SitePageKey = keyof typeof SITE;
 export type SiteContent<K extends SitePageKey> = ContentOf<(typeof SITE)[K]>;
 export const SITE_KEYS = Object.keys(SITE) as [SitePageKey, ...SitePageKey[]];
+
+/** The two public sites, each with a screen of its own in the admin: /admin/website/buyer and /seller. */
+export type PublicSite = SitePage["site"];
+export const SITE_NAME: Record<PublicSite, string> = { buyer: "Buyer site", sell: "Seller site" };
+export const siteOfSlug = (slug: string): PublicSite | null => (slug === "buyer" ? "buyer" : slug === "seller" ? "sell" : null);
+export const pagesOf = (site: PublicSite): SitePageKey[] => SITE_KEYS.filter((k) => SITE[k].site === site);

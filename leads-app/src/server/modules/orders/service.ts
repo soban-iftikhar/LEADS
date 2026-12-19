@@ -66,7 +66,7 @@ export async function listOrders(customerId: string, scope: "active" | "past") {
 export const hasActivePackage = async (customerId: string) => (await prisma.order.count({ where: { customerId, status: "ACTIVE" } })) > 0;
 
 export async function createOrder(customerId: string, listingId: string, planId: string): Promise<{ orderId: string }> {
-  const [listing, plan] = await Promise.all([prisma.listing.findFirst({ where: { id: listingId, customerId, status: { not: "ARCHIVED" } }, select: { id: true, status: true, blockedAt: true } }), activePlanById(planId)]);
+  const [listing, plan] = await Promise.all([prisma.listing.findFirst({ where: { id: listingId, customerId, status: { not: "ARCHIVED" }, archivedAt: null }, select: { id: true, status: true, blockedAt: true } }), activePlanById(planId)]);
   if (!listing) throw notFound("We couldn't find that listing.");
   if (listing.status !== "APPROVED" || listing.blockedAt) throw conflict("Only live listings can get a package.");
   if (!plan) throw badInput({ packagePlanId: "Pick a package." }, "Pick a package.");
@@ -106,6 +106,21 @@ export async function payOrder(customerId: string, id: string, method: PaymentMe
   if (confirmNow) await confirmPayment(confirmNow);
   return result;
 }
+
+/**
+ * Ends a running package today (its listing sold, or our team ended it): leads still owed become
+ * cashback (DR-11). Its campaign is closed by the outreach worker on its next round.
+ */
+export async function endOrder(tx: Prisma.TransactionClient, o: Pick<Order, "id" | "leadCount" | "deliveredCount" | "pricePerLeadPkr">, now: Date): Promise<number> {
+  const missing = Math.max(0, o.leadCount - o.deliveredCount);
+  await tx.order.update({ where: { id: o.id }, data: { status: missing > 0 ? "EXPIRED" : "COMPLETED", windowEndsAt: now } });
+  if (missing > 0) await tx.cashback.upsert({ where: { orderId: o.id }, create: { orderId: o.id, undeliveredCount: missing, amountPkr: o.pricePerLeadPkr * BigInt(missing) }, update: {} });
+  await dropUnstarted(tx, o.id);
+  return missing;
+}
+
+/** A package that hasn't started yet must not start a campaign later. */
+export const dropUnstarted = (tx: Prisma.TransactionClient, orderId: string) => tx.jobRequest.deleteMany({ where: { status: "PENDING", dedupeKey: `campaign-start:${orderId}` } });
 
 /** When a new package on this listing would start: after the one running now, or now. */
 async function queueStart(db: Prisma.TransactionClient, listingId: string, exceptOrderId: string): Promise<Date> {

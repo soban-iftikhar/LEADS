@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHAT_AREAS } from "@/lib/chatbot";
+import { CHAT_AREAS, CHAT_TOPICS } from "@/lib/chatbot";
 import { systemPrompt } from "./prompt";
 
 const facts = { cities: ["Islamabad", "Rawalpindi"], plans: [{ name: "Starter", leads: 25, pricePkr: "50,000", days: 60 }] };
@@ -25,7 +25,30 @@ describe("systemPrompt", () => {
   });
 });
 
-import { splitFollowUps } from "@/components/brand/ghar-faq";
+describe("the seller landing page", () => {
+  it("gets the seller guide, and no other site does", () => {
+    expect(systemPrompt("marketing", facts)).toContain("What sellers need to know");
+    for (const area of CHAT_AREAS.filter((a) => a !== "marketing")) expect(systemPrompt(area, facts, "pricing")).not.toMatch(/What sellers need to know|Right now they are reading/);
+  });
+  it("says which section is being read, differently for each", () => {
+    const reading = CHAT_TOPICS.map((t) => /Right now they are reading (.*)/.exec(systemPrompt("marketing", facts, t))?.[1]);
+    expect(reading.every(Boolean)).toBe(true);
+    expect(new Set(reading).size).toBe(CHAT_TOPICS.length);
+    expect(systemPrompt("marketing", facts)).not.toContain("Right now they are reading");
+  });
+  it("has a built-in answer for every button, for when the AI is off", () => {
+    const unknown = answerFor("marketing", "qwerty");
+    const asked = [...QUICK_CHIPS.marketing, ...DOORS.marketing.map((d) => d.ask), ...Object.values(TOPIC_CHIPS).flat()];
+    expect(asked.filter((q) => answerFor("marketing", q) === unknown)).toEqual([]);
+    expect(answerFor("marketing", "What if a lead is fake?")).toMatch(/Report it/);
+    expect(answerFor("marketing", "Is my number safe?")).toMatch(/encrypted/);
+    expect(answerFor("marketing", "Will other sellers get the same buyer?")).toMatch(/one seller/);
+    expect(answerFor("marketing", "Can an agency list many properties?")).toMatch(/One account/);
+    expect(answerFor("marketing", "Do they call me?")).not.toMatch(/salam/);
+  });
+});
+
+import { answerFor, DOORS, QUICK_CHIPS, splitFollowUps, TOPIC_CHIPS } from "@/components/brand/ghar-faq";
 
 describe("splitFollowUps", () => {
   it("separates the answer from the suggested questions", () => {

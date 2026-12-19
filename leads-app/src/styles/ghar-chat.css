@@ -14,6 +14,8 @@
 .bot .gx-conv-in button.on{background:var(--m);border-color:var(--m);color:var(--on-m)}
 .bot .gx-conv-out{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:9px;font:600 13.5px var(--font-mono),monospace}
 .bot .gx-conv small{display:block;margin-top:8px;font-size:11.5px;color:var(--ink-3);line-height:1.35}
+.bot .gx-start{margin:10px 12px 0;padding:11px 14px;border-radius:999px;background:var(--m);color:var(--on-m);font-size:14.5px;font-weight:700;text-align:center;text-decoration:none}
+.bot .gx-start:hover{background:var(--m-h)}
 /* Ghar the ghost (GharSvg), on every site: the roof cap wobbles, and he glows softly at night. */
 .ghar .hat{transform-box:fill-box;transform-origin:50% 100%;animation:gh-hat 3.4s ease-in-out infinite}
 @keyframes gh-hat{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(5deg)}}

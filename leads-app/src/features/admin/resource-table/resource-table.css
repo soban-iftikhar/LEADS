@@ -74,6 +74,9 @@
 .adm .st-sel{height:30px;padding:0 6px 0 10px;border:1px solid transparent;border-radius:4px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .adm .st-sel.ok{background:var(--ok-soft);color:var(--ok)}
 .adm .st-sel.warn{background:var(--warn-soft);color:var(--warn)}
+.adm .st-sel.info{background:var(--info-soft);color:var(--info)}
+.adm .st-sel.acc{background:var(--m-soft);color:var(--m-ink)}
+.adm .st-sel.neutral{background:var(--surface-2);color:var(--ink-2)}
 .adm .st-sel option{background:var(--surface);color:var(--ink)}
 
 /* page controls */

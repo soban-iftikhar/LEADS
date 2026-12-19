@@ -3,7 +3,8 @@
 CLASSIFY_MESSAGE jobs come from the WhatsApp webhook (payload waMessageId) and from replies a person
 logs in the send queue (payload messageId). A sure reading acts at once:
   STOP / ANGRY     do-not-contact, and their unsent messages are taken back
-  INTERESTED       buyer: delivered as a lead; seller: marked interested for the team
+  INTERESTED       buyer: delivered as a lead; seller: gets our form for what their ad
+                   left out when PANEL_SITE_URL is set, else waits for the team
   NOT_INTERESTED   closed
   QUESTION         a buyer's question is answered by the AI from the listing's facts (SEND_MESSAGE job)
 Anything else, a reading below the threshold, or no AI configured: the reply waits in the Replies
@@ -24,6 +25,7 @@ from leads.agents.delivery import Delivered, deliver_from_target
 from leads.jobs.errors import JobSkipped
 from leads.messaging.outbox import give_back_cap
 from leads.messaging.rules import is_stop_request
+from leads.settings import get_settings
 
 log = logging.getLogger(__name__)
 
@@ -120,6 +122,28 @@ def stop_contact(conn: Connection, contact_id: str, reason: str, now: datetime) 
     return len(gone)
 
 
+def _seller_yes(conn: Connection, r: Reply, now: datetime) -> dict:
+    """The first yes sends our form (DR-63). A yes after that, or without a panel address to link to, is
+    for a person. Someone whose listing is already made keeps that status."""
+    status = conn.execute("SELECT status::text FROM app.prospect_outreach WHERE id = %s FOR UPDATE", (r.prospect_id,)).fetchone()[0]
+    if status in ("CONVERTED", "STOPPED"):
+        return _review(conn, r, f"seller already {status.lower()}")
+    s = get_settings()
+    form_url = s.link_for_people(s.panel_site_url, "/f")
+    if status == "FORM_SENT" or not form_url:
+        if status != "FORM_SENT":
+            conn.execute("UPDATE app.prospect_outreach SET status = 'INTERESTED', updated_at = %s WHERE id = %s", (now, r.prospect_id))
+        return _review(conn, r, "seller interested: the team follows up")
+    conn.execute("UPDATE app.prospect_outreach SET status = 'INTERESTED', updated_at = %s WHERE id = %s", (now, r.prospect_id))
+    queued = conn.execute(
+        """INSERT INTO ops.job_requests (type, payload, dedupe_key) VALUES ('SEND_MESSAGE', %s, %s)
+           ON CONFLICT (dedupe_key) DO NOTHING RETURNING id""",
+        (Jsonb({"kind": "seller_form", "prospectOutreachId": r.prospect_id, "formUrl": form_url}), f"seller-form:{r.prospect_id}")).fetchone()
+    if not queued:
+        return _review(conn, r, "the form was already sent once")
+    return {"message": r.id, "intent": "INTERESTED", "form": "queued"}
+
+
 def apply(conn: Connection, r: Reply, reading: ai.Reading | None, model: str, threshold: float, now: datetime) -> dict:
     if reading is None:
         return _review(conn, r, "no AI reading")
@@ -138,8 +162,7 @@ def apply(conn: Connection, r: Reply, reading: ai.Reading | None, model: str, th
                 return _review(conn, r, "customer not active")
             return {"message": r.id, "intent": intent, "lead": res.lead_id, "outcome": res.outcome.value}
         if r.prospect_id:
-            conn.execute("UPDATE app.prospect_outreach SET status = 'INTERESTED', updated_at = %s WHERE id = %s", (now, r.prospect_id))
-            return _review(conn, r, "seller interested: the team follows up")
+            return _seller_yes(conn, r, now)
         return _review(conn, r, "interested, but in no campaign")
     if intent == "NOT_INTERESTED":
         if r.target_id:

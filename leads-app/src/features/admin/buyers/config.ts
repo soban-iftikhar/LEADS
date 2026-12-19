@@ -95,7 +95,8 @@ export const visitsConfig: ResourceConfig = {
     },
   ],
   formHref: "/admin/buyers/visits",
-  perms: { update: "buyers:update", delete: "buyers:delete", export: "buyers:export" },
+  perms: { update: "buyers:update", move: "buyers:update", delete: "buyers:delete", export: "buyers:export" },
+  moveColumn: "status",
   deleteText: "The visit is removed for the buyer and the seller. This can't be undone.",
   emptyHint: "No visits yet.",
 };

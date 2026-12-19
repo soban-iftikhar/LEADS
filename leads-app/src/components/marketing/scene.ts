@@ -239,5 +239,37 @@ export function keepIn(x: number, y: number, home: House, prev: { x: number; y: 
 }
 
 export const SCENE = buildScene();
-export const LOOP_HOMES = ["2-1", "5-3", "1-3", "4-1", "6-3", "0-1"];
-export const DURATIONS: Record<number, number> = { 1: 3800, 2: 4200, 3: 5600, 4: 5000, 5: 5000, 6: 6000 };
+/** Who the story messages when this house is for sale: six homes, nearest first, and the two that say yes. */
+export function buyersFor(homeId: string): { cands: string[]; yes: string[] } {
+  const home = SCENE.byId[homeId];
+  const cands = SCENE.houses
+    .filter((h) => h.id !== homeId)
+    .map((h) => ({ id: h.id, d: Math.hypot(h.gx - home.gx, h.gy - home.gy), r: (h.i * 7 + h.j * 11 + home.i * 3 + home.j * 5) % 13 }))
+    .sort((p, q) => p.r - q.r)
+    .slice(0, 6)
+    .sort((p, q) => p.d - q.d)
+    .map((h) => h.id);
+  return { cands, yes: cands.slice(-2) };
+}
+
+/**
+ * The story follows the scroll: how far through the pinned section (0 to 1) each scene step starts.
+ * 0 quiet street, 1 listed, 2 searching, 3 messaging, 4 replies, 5 leads arrive, 6 sold.
+ */
+const STARTS = [0, 0.03, 0.25, 0.48, 0.7, 0.79, 0.94];
+/** Which of the four written steps each scene step belongs to. */
+const CAPTION = [0, 0, 1, 2, 3, 3, 3];
+
+export function sceneStep(progress: number): number {
+  let step = 0;
+  STARTS.forEach((from, i) => {
+    if (progress >= from) step = i;
+  });
+  return step;
+}
+
+/** The written step to show. Staff can keep fewer than four, and then the last one stays. */
+export const captionAt = (step: number, count: number) => Math.min(CAPTION[step] ?? 0, count - 1);
+
+/** Where to scroll to so that written step `i` plays. */
+export const progressOf = (i: number) => [0.1, 0.32, 0.55, 0.84][i] ?? 0.84;

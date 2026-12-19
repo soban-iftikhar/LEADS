@@ -46,19 +46,19 @@ import { countActivity, activityDetails, activityPeople, activityStats, listActi
 import { apiKeyForm, countApiKeys, apiKeyStats, listApiKeys } from "@/server/modules/admin/api-keys";
 import { areaForm, countAreas, areaStats, listAreas, regionOptions, setAreasActive } from "@/server/modules/admin/areas";
 import { blogStats, countBlog, articleDetails, listArticles, setArticlesPublished } from "@/server/modules/admin/blog";
-import { buyerForm, visitForm, countBuyers, countSupport, countVisits, buyerDetails, buyerStats, deleteBuyers, deleteSupport, deleteVisits, listBuyers, listBuyerVisits, listSupport, setBuyersActive, setSupportOpen, supportDetails, supportStats, supportTopics, visitStats } from "@/server/modules/admin/buyers";
-import { campaignForm, campaignOrderOptions, countCampaigns, campaignStats, listCampaigns, setCampaignsRunning } from "@/server/modules/admin/campaigns";
+import { buyerForm, visitForm, countBuyers, countSupport, countVisits, buyerDetails, buyerStats, deleteBuyers, deleteSupport, deleteVisits, listBuyers, listBuyerVisits, listSupport, setBuyersActive, setSupportOpen, setVisitState, supportDetails, supportStats, supportTopics, visitStats } from "@/server/modules/admin/buyers";
+import { campaignDetails, campaignForm, campaignOrderOptions, countCampaigns, campaignStats, listCampaigns, setCampaignsRunning } from "@/server/modules/admin/campaigns";
 import { contactForm, countContacts, contactStats, listContacts, setContactsAllowed } from "@/server/modules/admin/contacts";
 import type { AdminActor } from "@/server/modules/admin/guard";
-import { leadForm, countLeads, leadDetails, leadStats, listLeads } from "@/server/modules/admin/leads";
-import { listingForm, countListings, countReviewQueue, listAllListings, listingDetails, listingStats, listReviewQueue, reviewStats, setListingsActive } from "@/server/modules/admin/listings";
+import { leadForm, countLeads, leadDetails, leadStats, listLeads, setLeadStage } from "@/server/modules/admin/leads";
+import { listingForm, countListings, countReviewQueue, listAllListings, listingDetails, listingStats, listReviewQueue, reviewStats, setListingsActive, setListingState } from "@/server/modules/admin/listings";
 import { areaFilter, areaOptions, cityFilter, customerOptions, liveListingOptions, planFilter, planOnSaleOptions, portalFilter } from "@/server/modules/admin/options";
-import { orderForm, listOrders, orderDetails, orderStats } from "@/server/modules/admin/orders";
+import { orderForm, listOrders, orderDetails, orderStats, setOrderState } from "@/server/modules/admin/orders";
 import { packageForm, countPackages, listPackages, packageStats, setPackagesOnSale } from "@/server/modules/admin/packages";
-import { paymentForm, countPayments, listPayments, methodOptions, paymentStats, unpaidOrderOptions } from "@/server/modules/admin/payments";
-import { countReports, listReports, reportDetails, reportStats } from "@/server/modules/admin/reports";
+import { paymentForm, countPayments, listPayments, methodOptions, paymentStats, setPaymentState, unpaidOrderOptions } from "@/server/modules/admin/payments";
+import { countReports, listReports, reportDetails, reportStats, setReportState } from "@/server/modules/admin/reports";
 import { cityChoices, scheduleForm, countSchedules, listSchedules, setSchedulesOn, sourceChoices } from "@/server/modules/admin/schedules";
-import { countSelection, listSelection, scrapedTypes, selectionDetails, selectionStats } from "@/server/modules/admin/selection";
+import { countSelection, listSelection, scrapedTypes, selectionDetails, selectionStats, setSellerState } from "@/server/modules/admin/selection";
 import { countSendQueue, listSendQueue, sendQueueStats } from "@/server/modules/admin/send-queue";
 import { sourceForm, listSources, setSourcesOn } from "@/server/modules/admin/sources";
 import { templateForm, countTemplates, listTemplates, setTemplatesActive, templateStats } from "@/server/modules/admin/templates";
@@ -85,6 +85,8 @@ type Resource = {
   details?: (id: string) => Promise<RecordDetails>;
   /** On/off in the status column. Returns how many changed. */
   toggle?: (actor: AdminActor, ids: string[], on: boolean) => Promise<number>;
+  /** Sets a record's status by hand (its row says which it can go to). Returns what the toast says. */
+  move?: (actor: AdminActor, id: string, to: string, note: string) => Promise<string>;
   /** Soft delete: the table whose archived_at is stamped… */
   model?: ArchivableModel;
   /** …or a real delete. */
@@ -99,22 +101,22 @@ const place = { city: cityFilter, area: areaFilter };
 
 const RESOURCES: Record<string, Resource> = {
   users: { config: usersConfig, path: "/admin/users", view: "users:view", list: listUsers, count: countUsers, stats: userStats, counted: ["type", "email", "whatsapp"], options: { city: cityFilter }, details: userDetails, toggle: setUsersActive, remove: deleteUsers, form: form(userForm, saveUserAction) },
-  selection: { config: selectionConfig, path: "/admin/properties/selection", view: "selection:view", list: listSelection, count: countSelection, stats: selectionStats, counted: ["type", "number"], options: { ...place, type: scrapedTypes, portal: portalFilter }, details: selectionDetails, model: "masterListing" },
+  selection: { config: selectionConfig, path: "/admin/properties/selection", view: "selection:view", list: listSelection, count: countSelection, stats: selectionStats, counted: ["type", "number"], options: { ...place, type: scrapedTypes, portal: portalFilter }, details: selectionDetails, move: setSellerState, model: "masterListing" },
   areas: { config: areasConfig, path: "/admin/properties/areas", view: "settings:view", list: listAreas, count: countAreas, stats: areaStats, counted: ["kind", "hasListings"], options: { city: cityFilter, regionId: regionOptions }, toggle: setAreasActive, model: "locality", form: form(areaForm, saveAreaAction) },
-  listings: { config: listingsConfig, path: "/admin/listings", view: "listings:viewAll", list: listAllListings, count: countListings, stats: listingStats, counted: ["blocked"], options: { ...place, customerId: customerOptions, localityId: areaOptions }, details: listingDetails, toggle: setListingsActive, model: "listing", form: form(listingForm, saveListingAction) },
+  listings: { config: listingsConfig, path: "/admin/listings", view: "listings:viewAll", list: listAllListings, count: countListings, stats: listingStats, counted: ["blocked"], options: { ...place, customerId: customerOptions, localityId: areaOptions }, details: listingDetails, toggle: setListingsActive, move: setListingState, model: "listing", form: form(listingForm, saveListingAction) },
   review: { config: reviewConfig, path: "/admin/listings/review", view: "listings:viewAll", list: listReviewQueue, count: countReviewQueue, stats: reviewStats, options: { ...place, customerId: customerOptions, localityId: areaOptions }, details: listingDetails, model: "listing" },
-  campaigns: { config: campaignsConfig, path: "/admin/outreach/campaigns", view: "campaigns:view", list: listCampaigns, count: countCampaigns, stats: campaignStats, options: { ...place, orderId: campaignOrderOptions }, toggle: setCampaignsRunning, model: "campaign", form: form(campaignForm, saveCampaignAction) },
+  campaigns: { config: campaignsConfig, path: "/admin/outreach/campaigns", view: "campaigns:view", list: listCampaigns, count: countCampaigns, stats: campaignStats, options: { ...place, orderId: campaignOrderOptions }, details: campaignDetails, toggle: setCampaignsRunning, model: "campaign", form: form(campaignForm, saveCampaignAction) },
   queue: { config: sendQueueConfig, path: "/admin/outreach/queue", view: "sendQueue:view", list: listSendQueue, count: countSendQueue, stats: sendQueueStats },
   templates: { config: templatesConfig, path: "/admin/outreach/templates", view: "campaigns:view", list: listTemplates, count: countTemplates, stats: templateStats, counted: ["purpose", "active"], toggle: setTemplatesActive, model: "messageTemplate", form: form(templateForm, saveTemplateAction) },
   contacts: { config: contactsConfig, path: "/admin/outreach/contacts", view: "prospects:view", list: listContacts, count: countContacts, stats: contactStats, counted: ["type", "dnc"], toggle: setContactsAllowed, model: "contact", form: form(contactForm, saveContactAction) },
-  leads: { config: leadsConfig, path: "/admin/leads", view: "leads:viewAll", list: listLeads, count: countLeads, stats: leadStats, counted: ["stage", "counts"], options: { ...place, listingId: liveListingOptions }, details: leadDetails, model: "lead", form: form(leadForm, saveLeadAction) },
-  reports: { config: reportsConfig, path: "/admin/leads/reports", view: "reports:viewAll", list: listReports, count: countReports, stats: reportStats, counted: ["reason"], options: { city: cityFilter }, details: reportDetails, model: "leadReport" },
+  leads: { config: leadsConfig, path: "/admin/leads", view: "leads:viewAll", list: listLeads, count: countLeads, stats: leadStats, counted: ["stage", "counts"], options: { ...place, listingId: liveListingOptions }, details: leadDetails, move: setLeadStage, model: "lead", form: form(leadForm, saveLeadAction) },
+  reports: { config: reportsConfig, path: "/admin/leads/reports", view: "reports:viewAll", list: listReports, count: countReports, stats: reportStats, counted: ["reason"], options: { city: cityFilter }, details: reportDetails, move: setReportState, model: "leadReport" },
   buyers: { config: buyersConfig, path: "/admin/buyers", view: "buyers:view", list: listBuyers, count: countBuyers, stats: buyerStats, counted: ["visits", "contacted", "saved"], details: buyerDetails, toggle: setBuyersActive, remove: deleteBuyers, form: form(buyerForm, saveBuyerAction) },
-  visits: { config: visitsConfig, path: "/admin/buyers/visits", view: "buyers:view", list: listBuyerVisits, count: countVisits, stats: visitStats, counted: ["time"], options: place, remove: deleteVisits, form: form(visitForm, saveVisitAction) },
+  visits: { config: visitsConfig, path: "/admin/buyers/visits", view: "buyers:view", list: listBuyerVisits, count: countVisits, stats: visitStats, counted: ["time"], options: place, move: setVisitState, remove: deleteVisits, form: form(visitForm, saveVisitAction) },
   support: { config: supportConfig, path: "/admin/buyers/messages", view: "buyers:view", list: listSupport, count: countSupport, stats: supportStats, counted: ["kind", "type"], options: { topic: supportTopics }, details: supportDetails, toggle: setSupportOpen, remove: deleteSupport },
-  blog: { config: blogConfig, path: "/admin/website/blog", view: "website:view", list: listArticles, count: countBlog, stats: blogStats, counted: ["category"], details: articleDetails, toggle: setArticlesPublished, model: "blogPost" },
-  orders: { config: ordersConfig, path: "/admin/customers/orders", view: "packages:viewAll", list: listOrders, stats: orderStats, options: { city: cityFilter, plan: planFilter, listingId: liveListingOptions, planId: planOnSaleOptions }, details: orderDetails, model: "order", form: form(orderForm, saveOrderAction) },
-  payments: { config: paymentsConfig, path: "/admin/customers/payments", view: "packages:viewAll", list: listPayments, count: countPayments, stats: paymentStats, options: { method: methodOptions, plan: planFilter, orderId: unpaidOrderOptions }, model: "payment", form: form(paymentForm, savePaymentAction) },
+  blog: { config: blogConfig, path: "/admin/blog", view: "blog:view", list: listArticles, count: countBlog, stats: blogStats, counted: ["category"], details: articleDetails, toggle: setArticlesPublished, model: "blogPost" },
+  orders: { config: ordersConfig, path: "/admin/customers/orders", view: "packages:viewAll", list: listOrders, stats: orderStats, options: { city: cityFilter, plan: planFilter, listingId: liveListingOptions, planId: planOnSaleOptions }, details: orderDetails, move: setOrderState, model: "order", form: form(orderForm, saveOrderAction) },
+  payments: { config: paymentsConfig, path: "/admin/customers/payments", view: "packages:viewAll", list: listPayments, count: countPayments, stats: paymentStats, options: { method: methodOptions, plan: planFilter, orderId: unpaidOrderOptions }, move: setPaymentState, model: "payment", form: form(paymentForm, savePaymentAction) },
   sources: { config: sourcesConfig, path: "/admin/crawlers/sources", view: "crawl:view", list: listSources, toggle: setSourcesOn, form: form(sourceForm, saveSourceAction) },
   schedules: { config: schedulesConfig, path: "/admin/crawlers/schedules", view: "crawl:view", list: listSchedules, count: countSchedules, options: { source: portalFilter, portals: sourceChoices, city: cityChoices }, toggle: setSchedulesOn, model: "crawlSchedule", form: form(scheduleForm, saveScheduleAction) },
   packages: { config: packagesConfig, path: "/admin/settings/packages", view: "settings:view", list: listPackages, count: countPackages, stats: packageStats, counted: ["sold"], toggle: setPackagesOnSale, model: "packagePlan", form: form(packageForm, savePackageAction) },

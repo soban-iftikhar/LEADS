@@ -50,8 +50,17 @@ export const ADMIN_NAV: NavGroup[] = [
       { href: "/admin/customers/payments", perm: "packages:viewAll", label: "Payments" },
     ],
   },
-  { label: "Website", icon: "doc", items: [{ href: "/admin/website", perm: "website:view", label: "Website Settings" }, { href: "/admin/website/blog", perm: "website:view", label: "Blog" }] },
+  { label: "Blog", icon: "pen", items: [{ href: "/admin/blog", perm: "blog:view", label: "All blogs" }] },
   { label: "Crawlers", icon: "globe", items: [{ href: "/admin/crawlers/sources", perm: "crawl:view", label: "Sources" }, { href: "/admin/crawlers/schedules", perm: "crawl:view", label: "Schedules" }] },
+  {
+    label: "Website",
+    icon: "doc",
+    items: [
+      { href: "/admin/website/buyer", perm: "website:view", label: "Buyer site" },
+      { href: "/admin/website/seller", perm: "website:view", label: "Seller site" },
+      { href: "/admin/website/theme", perm: "website:view", label: "Theme" },
+    ],
+  },
   {
     label: "Settings",
     icon: "sliders",

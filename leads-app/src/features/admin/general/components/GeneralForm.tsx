@@ -21,11 +21,17 @@ const RULES: { key: NumKey; title: string; hint: string; unit?: string }[] = [
   { key: "dailyTarget", title: "Lead target", hint: "Leads a day across all cities, for the overview", unit: "a day" },
 ];
 
+const BANK = [
+  { key: "bankName", title: "Bank", hint: "Shown to customers when they pay for a package" },
+  { key: "accountTitle", title: "Account title", hint: "The name on the account" },
+  { key: "iban", title: "IBAN", hint: "Starts with PK, 24 characters" },
+] as const;
+
 export function GeneralForm({ initial }: { initial: GeneralSettings }) {
   const toast = useToast();
   const online = useOnline();
   // number inputs hold text while typing; the server action coerces and validates
-  const [v, setV] = useState<Record<string, string | boolean>>(() => ({ channel: initial.channel, quietHours: initial.quietHours, ...Object.fromEntries(RULES.map((r) => [r.key, String(initial[r.key])])) }));
+  const [v, setV] = useState<Record<string, string | boolean>>(() => ({ channel: initial.channel, quietHours: initial.quietHours, bankName: initial.bank?.bank ?? "", accountTitle: initial.bank?.accountTitle ?? "", iban: initial.bank?.iban ?? "", ...Object.fromEntries(RULES.map((r) => [r.key, String(initial[r.key])])) }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
 
@@ -96,6 +102,30 @@ export function GeneralForm({ initial }: { initial: GeneralSettings }) {
           </div>
           <button type="button" className="sw2" role="switch" aria-checked={v.quietHours === true} aria-labelledby="l-quiet" onClick={() => setV((s) => ({ ...s, quietHours: !s.quietHours }))} />
         </div>
+        <button type="submit" hidden />
+      </form>
+      <form className="card" onSubmit={submit} noValidate>
+        <div className="ch">
+          <h2>Bank account for payments</h2>
+          {!initial.bank && <span className="muted">Not set: customers can&apos;t pay yet</span>}
+        </div>
+        {BANK.map((r) => (
+          <div key={r.key} className="set">
+            <div>
+              <b id={`l-${r.key}`}>{r.title}</b>
+              <small>{r.hint}</small>
+              {errors[r.key] && (
+                <span className="fmsg" role="alert">
+                  <Icon name="alert" size={14} />
+                  {errors[r.key]}
+                </span>
+              )}
+            </div>
+            <div className={cx("inp", errors[r.key] && "bad")}>
+              <input aria-labelledby={`l-${r.key}`} maxLength={80} value={String(v[r.key])} onChange={(e) => setV((s) => ({ ...s, [r.key]: e.target.value }))} />
+            </div>
+          </div>
+        ))}
         <button type="submit" hidden />
       </form>
     </>

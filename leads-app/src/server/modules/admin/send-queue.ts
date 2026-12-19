@@ -4,8 +4,10 @@ import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, 
 import { formatPhone, formatStamp, toE164, waDigits } from "@/lib/format";
 import { revealPhone } from "@/server/crypto/phone";
 import { prisma } from "@/server/db";
+import { ON_SITE } from "@/server/db/soft-delete";
 import { conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
+import { SENT } from "@/server/modules/messaging/rules";
 import { has, oneOf, refSearch } from "./filters";
 import type { AdminActor } from "./guard";
 import { tabCounts } from "./lists";
@@ -17,26 +19,32 @@ import { tabCounts } from "./lists";
  * The number is decrypted only for this screen (SPEC_00 4.3).
  */
 
-export const KINDS = ["first", "answer", "follow_up", "invite"] as const;
+export const KINDS = ["first", "answer", "follow_up", "invite", "live"] as const;
 export type MessageKind = (typeof KINDS)[number];
-const KIND_LABEL: Record<MessageKind, string> = { first: "First message", answer: "Answer", follow_up: "Follow-up", invite: "Seller invite" };
+const KIND_LABEL: Record<MessageKind, string> = { first: "First message", answer: "Answer", follow_up: "Follow-up", invite: "Seller invite", live: "Message to a seller" };
 const SENT_DAYS = 14; // the Sent tab: wa.me messages of the last two weeks, for logging replies
 
-/** Unsent wa.me messages of campaigns that are running (or of no campaign: seller invites). */
-const toSend: Prisma.MessageWhereInput = {
+/**
+ * Unsent wa.me messages a person may send now: to someone who can still be messaged, and about a
+ * live listing whose campaign is running (or of no campaign: seller invites). The worker's sender
+ * uses the same rule (python-service leads/messaging/sender.py).
+ */
+export const toSend = {
   direction: "OUT",
   status: "PENDING_STAFF",
-  OR: [{ campaignTargetId: null }, { campaignTarget: { campaign: { status: "RUNNING", archivedAt: null } } }],
-};
+  contact: { dnc: false, archivedAt: null },
+  OR: [{ campaignTargetId: null }, { campaignTarget: { campaign: { status: "RUNNING", archivedAt: null, listing: { ...ON_SITE, status: "APPROVED" } } } }],
+} satisfies Prisma.MessageWhereInput;
 const sentRecently = (): Prisma.MessageWhereInput => ({
   direction: "OUT",
   channel: "WA_LINK",
-  status: { in: ["SENT", "DELIVERED", "READ"] },
+  status: { in: SENT },
   sentAt: { gte: new Date(Date.now() - SENT_DAYS * 86_400_000) },
 });
 
 const kindWhere = async (k: MessageKind): Promise<Prisma.MessageWhereInput> => {
-  if (k === "invite") return { prospectOutreachId: { not: null } };
+  if (k === "invite") return { prospectOutreachId: { not: null }, templateId: { not: null } };
+  if (k === "live") return { prospectOutreachId: { not: null }, templateId: null };
   if (k === "answer") return { prospectOutreachId: null, templateId: null };
   const purpose: TemplatePurpose = k === "follow_up" ? "FOLLOW_UP" : "BUYER_CAMPAIGN";
   const ids = (await prisma.messageTemplate.findMany({ where: { purpose }, select: { id: true } })).map((t) => t.id);
@@ -56,7 +64,7 @@ async function where(p: ListParams, tab = p.tab): Promise<Prisma.MessageWhereInp
 
 type Purposes = Map<string, TemplatePurpose>;
 const kindOf = (m: { prospectOutreachId: string | null; templateId: string | null }, purposes: Purposes): MessageKind =>
-  m.prospectOutreachId ? "invite" : !m.templateId ? "answer" : purposes.get(m.templateId) === "FOLLOW_UP" ? "follow_up" : "first";
+  m.prospectOutreachId ? (m.templateId ? "invite" : "live") : !m.templateId ? "answer" : purposes.get(m.templateId) === "FOLLOW_UP" ? "follow_up" : "first";
 
 /** "https://wa.me/923001234567?text=…" from a stored 03XXXXXXXXX number. */
 export const waLink = (local: string, text: string) => `https://wa.me/${waDigits(toE164(local))}?text=${encodeURIComponent(text)}`;
@@ -83,7 +91,7 @@ export async function listSendQueue(p: ListParams, take?: number): Promise<ListR
         sentAt: true,
         templateId: true,
         prospectOutreachId: true,
-        contact: { select: { name: true, phoneEnc: true, dnc: true } },
+        contact: { select: { name: true, phoneEnc: true } },
         campaignTarget: { select: { campaign: { select: { listing: { select: { title: true } } } } } },
         prospectOutreach: { select: { masterListing: { select: { title: true } } } },
       },
@@ -111,11 +119,11 @@ export async function listSendQueue(p: ListParams, take?: number): Promise<ListR
           message: r.body,
           queued: formatStamp(r.createdAt.toISOString(), now),
           sent: r.sentAt ? formatStamp(r.sentAt.toISOString(), now) : null,
-          status: r.contact.dnc && waiting ? { label: "Do not contact", tone: "neutral" } : (STATUS[r.status] ?? { label: r.status, tone: "neutral" }),
+          status: STATUS[r.status] ?? { label: r.status, tone: "neutral" },
         },
-        // a number that was purged or someone who asked us to stop: nothing to send
-        action: waiting && phone && !r.contact.dnc ? {} : null,
-        meta: { ...(waiting && phone && !r.contact.dnc ? { wa: waLink(phone, r.body) } : {}), ...(waiting ? {} : { reply: "1" }) },
+        // a number that was purged: nothing to send
+        action: waiting && phone ? {} : null,
+        meta: { ...(waiting && phone ? { wa: waLink(phone, r.body) } : {}), ...(waiting ? {} : { reply: "1" }) },
       };
     }),
   };
@@ -124,7 +132,7 @@ export async function listSendQueue(p: ListParams, take?: number): Promise<ListR
 export async function sendQueueStats(): Promise<StatSet> {
   const [waiting, invites, answers, sentToday, logged] = await Promise.all([
     prisma.message.count({ where: toSend }),
-    prisma.message.count({ where: { ...toSend, prospectOutreachId: { not: null } } }),
+    prisma.message.count({ where: { ...toSend, prospectOutreachId: { not: null }, templateId: { not: null } } }),
     prisma.message.count({ where: { ...toSend, prospectOutreachId: null, templateId: null } }),
     prisma.message.count({ where: { direction: "OUT", channel: "WA_LINK", sentAt: { gte: new Date(Date.now() - 86_400_000) } } }),
     prisma.message.count({ where: { direction: "IN", channel: "WA_LINK", createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } } }),
@@ -145,7 +153,7 @@ export async function sendQueueStats(): Promise<StatSet> {
 /** "Mark sent": the person sent these from their own WhatsApp. */
 export async function markSent(actor: AdminActor, ids: string[]): Promise<number> {
   return prisma.$transaction(async (tx) => {
-    const rows = await tx.message.findMany({ where: { id: { in: ids }, ...toSend, contact: { dnc: false } }, select: { id: true, campaignTargetId: true, prospectOutreachId: true } });
+    const rows = await tx.message.findMany({ where: { id: { in: ids }, ...toSend }, select: { id: true, campaignTargetId: true, prospectOutreachId: true } });
     if (!rows.length) return 0;
     const now = new Date();
     await tx.message.updateMany({ where: { id: { in: rows.map((r) => r.id) }, status: "PENDING_STAFF" }, data: { status: "SENT", sentAt: now, sentByUserId: actor.id } });

@@ -71,7 +71,7 @@ export type Field = {
 };
 
 /** What a person may do on a list, worked out from their grants (configFor). */
-export type ListAbilities = { create: boolean; update: boolean; delete: boolean; export: boolean; toggle: boolean; run: boolean };
+export type ListAbilities = { create: boolean; update: boolean; delete: boolean; export: boolean; toggle: boolean; move: boolean; run: boolean };
 
 export type ResourceConfig = {
   /** Key for delete/restore, details and export. */
@@ -98,6 +98,8 @@ export type ResourceConfig = {
   deleteText?: string;
   /** Labels of the on/off dropdown in the status column. */
   toggle?: { on: string; off: string };
+  /** The pill column that becomes a dropdown on rows with `moves` (DR-64). */
+  moveColumn?: string;
   /** The list's own action (Approve, Invite…). */
   rowAction?: { label: string; icon: IconName; bulk?: boolean };
   emptyHint?: string;
@@ -105,12 +107,24 @@ export type ResourceConfig = {
 
 export type Confirm = { title: string; text: string; label: string };
 
+/** A status a record can be set to from where it is now. */
+export type StatusMove = {
+  value: string;
+  label: string;
+  /** What happens, said before the change. Without it (and without `ask`) the change is made at once. */
+  text?: string;
+  /** It needs a reason first; this is the question. */
+  ask?: string;
+};
+
 export type Row = {
   id: string;
   cells: Record<string, CellValue>;
   deleted?: boolean;
   /** The status dropdown of this row; missing = it shows as a plain pill. */
   toggle?: { on: boolean; confirm?: Confirm };
+  /** Statuses this row can be set to by hand; missing = its status is a plain pill. */
+  moves?: StatusMove[];
   /** This row can take the list's action now. */
   action?: { confirm?: Confirm } | null;
   /** false: no edit or delete on this row (your own account). */
@@ -135,7 +149,7 @@ export type StatSet = { total: Stat; types: Stat[]; ends: Stat[]; more?: Stat[] 
 /** What View shows besides the columns: longer text, photos and facts that have no column. */
 export type RecordDetails = { lines?: { label: string; value: string }[]; body?: { label: string; text: string }; images?: string[]; link?: { label: string; href: string } };
 
-const NOTHING: ListAbilities = { create: false, update: false, delete: false, export: false, toggle: false, run: false };
+const NOTHING: ListAbilities = { create: false, update: false, delete: false, export: false, toggle: false, move: false, run: false };
 
 /** The buttons one person gets on a list. */
 export function abilitiesFor(config: ResourceConfig, grants: Grants): ListAbilities {

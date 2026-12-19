@@ -1,7 +1,7 @@
 import "server-only";
 import type { CustomerStage, LeadSource, LeadStatus, Prisma } from "@prisma/client";
 import { listingRef } from "@/features/buyer/format";
-import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet } from "@/lib/admin/resource";
+import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet, type StatusMove } from "@/lib/admin/resource";
 import { formatBudget, formatDateTime, formatDay, maskPhone } from "@/lib/format";
 import { LEAD_SOURCE } from "@/lib/labels";
 import { orderFor } from "@/lib/sort";
@@ -30,6 +30,7 @@ const REPORT: Record<LeadStatus, { label: string; tone: PillTone }> = {
   REPORT_UPHELD: { label: "Taken back", tone: "neutral" },
   REPORT_REJECTED: { label: "Report rejected", tone: "neutral" },
 };
+const STAGE_MOVES: StatusMove[] = Object.entries(STAGE).map(([value, { label }]) => ({ value, label }));
 const TABS: Record<string, CustomerStage> = { new: "NEW", contacted: "CONTACTED", viewing: "VIEWING", won: "CLOSED_WON", lost: "CLOSED_LOST" };
 const SOURCES: Record<string, LeadSource> = { reply: "CAMPAIGN_REPLY", form: "CAMPAIGN_FORM", enquiry: "BUYER_INQUIRY" };
 const DELIVERY: Record<string, LeadStatus> = { delivered: "DELIVERED", reported: "REPORTED", upheld: "REPORT_UPHELD", rejected: "REPORT_REJECTED" };
@@ -118,6 +119,7 @@ export async function listLeads(p: ListParams, take?: number): Promise<ListResul
           delivery: REPORT[r.status],
           stage: STAGE[r.customerStage],
         },
+        moves: STAGE_MOVES.filter((m) => m.value !== r.customerStage),
         values: { buyerName: r.buyerName ?? r.contact.name ?? "", stage: r.customerStage, timeline: r.timeline ?? "", note: r.note ?? "" },
       };
     }),
@@ -165,15 +167,38 @@ export async function leadDetails(id: string): Promise<RecordDetails> {
   return { lines: lines.filter((x): x is [string, string] => !!x[1]).map(([label, value]) => ({ label, value })), body: l.note ? { label: "Note", text: l.note } : undefined };
 }
 
-export type LeadEdit = { id: string; buyerName: string; stage: CustomerStage; budgetMin?: number | null; budgetMax?: number | null; timeline?: string; note?: string };
+export type LeadEdit = { id: string; buyerName: string; stage: CustomerStage; budgetMin?: number | null; budgetMax?: number | null; timeline?: string; note?: string; /** A day ("2026-12-24"), empty for none. */ followUpOn?: string };
 
 export async function editLead(actor: AdminActor, input: LeadEdit): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    const l = await tx.lead.findUnique({ where: { id: input.id }, select: { buyerName: true, customerStage: true } });
+    const l = await tx.lead.findUnique({ where: { id: input.id }, select: { buyerName: true, customerStage: true, followUpAt: true } });
     if (!l) throw notFound("We couldn't find that lead.");
-    await tx.lead.update({ where: { id: input.id }, data: { buyerName: input.buyerName, customerStage: input.stage, ...budget(input), timeline: input.timeline || null, note: input.note || null } });
+    await tx.lead.update({ where: { id: input.id }, data: { buyerName: input.buyerName, customerStage: input.stage, ...budget(input), timeline: input.timeline || null, note: input.note || null, ...followUp(l.followUpAt, input.followUpOn) } });
     if (l.customerStage !== input.stage) await tx.leadEvent.create({ data: { leadId: input.id, kind: "STAGE_CHANGED", data: { from: l.customerStage, to: input.stage, byStaff: true } } });
-    await audit(tx, { actorId: actor.id, action: "lead.updated", entity: "lead", entityId: input.id, before: l, after: { buyerName: input.buyerName, customerStage: input.stage }, summary: `Edited lead ${input.buyerName}`, ip: actor.ip });
+    await audit(tx, { actorId: actor.id, action: "lead.updated", entity: "lead", entityId: input.id, before: { buyerName: l.buyerName, customerStage: l.customerStage }, after: { buyerName: input.buyerName, customerStage: input.stage }, summary: `Edited lead ${input.buyerName}`, ip: actor.ip });
+  });
+}
+
+/** Morning of the day in Karachi; the time the customer chose stays when the day didn't change. */
+function followUp(now: Date | null, day: string | undefined): Prisma.LeadUpdateInput {
+  if (day === undefined || day === dayOf(now)) return {};
+  return day ? { followUpAt: new Date(`${day}T10:00:00+05:00`), followUpKind: "CALL" } : { followUpAt: null, followUpKind: null };
+}
+const dayOf = (d: Date | null) => (d ? new Date(d.getTime() + 5 * 3_600_000).toISOString().slice(0, 10) : "");
+
+/** The customer's own stage, set by our team (they phoned us). */
+export async function setLeadStage(actor: AdminActor, id: string, to: string): Promise<string> {
+  if (!Object.hasOwn(STAGE, to)) throw conflict("A lead has no such stage.");
+  const stage = to as CustomerStage;
+  return prisma.$transaction(async (tx) => {
+    const l = await tx.lead.findFirst({ where: { id, ...notArchived() }, select: { buyerName: true, customerStage: true } });
+    if (!l) throw notFound("We couldn't find that lead.");
+    const said = `${l.buyerName ?? "Lead"} set to ${STAGE[stage].label}`;
+    if (l.customerStage === stage) return said;
+    await tx.lead.update({ where: { id }, data: { customerStage: stage } });
+    await tx.leadEvent.create({ data: { leadId: id, kind: "STAGE_CHANGED", data: { from: l.customerStage, to: stage, byStaff: true } } });
+    await audit(tx, { actorId: actor.id, action: "lead.updated", entity: "lead", entityId: id, before: { customerStage: l.customerStage }, after: { customerStage: stage }, summary: said, ip: actor.ip });
+    return said;
   });
 }
 
@@ -226,7 +251,7 @@ export const countLeads = (p: ListParams) => prisma.lead.count({ where: where(p)
 
 /** The edit page's values. */
 export async function leadForm(id: string): Promise<Record<string, string> | null> {
-  const r = await prisma.lead.findFirst({ where: { id, ...notArchived() }, select: { buyerName: true, customerStage: true, budgetMinPkr: true, budgetMaxPkr: true, timeline: true, note: true, contact: { select: { name: true } } } });
+  const r = await prisma.lead.findFirst({ where: { id, ...notArchived() }, select: { buyerName: true, customerStage: true, budgetMinPkr: true, budgetMaxPkr: true, timeline: true, note: true, followUpAt: true, contact: { select: { name: true } } } });
   return (
     r && {
       buyerName: r.buyerName ?? r.contact.name ?? "",
@@ -234,6 +259,7 @@ export async function leadForm(id: string): Promise<Record<string, string> | nul
       budgetMin: r.budgetMinPkr?.toString() ?? "",
       budgetMax: r.budgetMaxPkr?.toString() ?? "",
       timeline: r.timeline ?? "",
+      followUpOn: dayOf(r.followUpAt),
       note: r.note ?? "",
     }
   );

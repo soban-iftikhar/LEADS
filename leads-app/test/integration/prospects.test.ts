@@ -4,7 +4,11 @@ import { ALL_GRANTS } from "@/lib/access/modules";
 import { protectPhone } from "@/server/crypto/phone";
 import { prisma } from "@/server/db";
 import { makeProspectListing } from "@/server/modules/admin/prospect-listing";
+import { decideReply, undoReply } from "@/server/modules/admin/replies";
+import { setSellerState } from "@/server/modules/admin/selection";
 import { startPhone, verifyPhone } from "@/server/modules/auth/phone";
+import { sellerFormSchema } from "@/server/modules/forms/schema";
+import { buildFromForm, hashFormToken, openSellerForm, sendSellerForm, submitSellerForm } from "@/server/modules/forms/seller";
 import { insertUser, resetIdentity } from "./db";
 
 // the keys come before anything reads the environment; the WhatsApp codes are caught here instead of sent
@@ -74,6 +78,10 @@ async function world(opts: { status?: ProspectStatus; dnc?: boolean } = {}) {
 
 async function clean() {
   await resetIdentity(); // listings first: they point at the ads
+  await prisma.formSubmission.deleteMany({ where: { formLink: { contactId: { in: made.contacts } } } });
+  await prisma.formLink.deleteMany({ where: { contactId: { in: made.contacts } } });
+  await prisma.message.deleteMany({ where: { contactId: { in: made.contacts } } });
+  await prisma.jobRequest.deleteMany({ where: { type: "SEND_MESSAGE" } });
   await prisma.prospectOutreach.deleteMany({ where: { masterListingId: { in: made.ads } } });
   await prisma.masterListing.deleteMany({ where: { id: { in: made.ads } } });
   await prisma.contact.deleteMany({ where: { id: { in: made.contacts } } });
@@ -154,5 +162,70 @@ describe("claiming the listing", () => {
     await prisma.user.update({ where: { id: placeholder }, data: { lastLoginAt: new Date() } });
     const me = await prisma.user.findUniqueOrThrow({ where: { id: await insertUser({ kind: "OWNER" }) } });
     await expect(startPhone(me, PHONE)).rejects.toMatchObject({ message: "This number is already on another account." });
+  });
+});
+
+describe("the form a seller fills in (DR-63)", () => {
+  const TOKEN = "itest-token-0123456789-abcdefghij";
+  const sent = (w: Awaited<ReturnType<typeof world>>, more: { expiresAt?: Date } = {}) =>
+    prisma.formLink.create({ data: { tokenHash: hashFormToken(TOKEN), kind: "PROSPECT_DETAILS", contactId: w.contact.id, masterListingId: w.ad.id, prospectOutreachId: w.p.id, expiresAt: new Date(Date.now() + 86_400_000), ...more } });
+  const answers = (areaId: string, more: Record<string, string> = {}) =>
+    sellerFormSchema.parse({ name: "Ali Raza", subType: "lower-portion", pricePkr: "16000000", sizeValue: "6", sizeUnit: "MARLA", localityId: areaId, bedrooms: "4", bathrooms: "3", parkingSpaces: "2", storeys: "2", yearBuilt: "2019", furnishing: "SEMI", possession: "yes", addressText: "Street 4", description: "Near the park.", agree: "yes", ...more });
+
+  it("shows what the ad says, takes the answers once, and makes a complete listing of them", async () => {
+    const w = await world({ status: "FORM_SENT" });
+    // the crawler couldn't match the ad's area: without the form this ad can't become a listing
+    await prisma.masterListing.update({ where: { id: w.ad.id }, data: { localityId: null, bedrooms: null } });
+    await expect(makeProspectListing(w.actor, w.p.id)).rejects.toMatchObject({ message: expect.stringContaining("Send the seller our form") });
+    const link = await sent(w);
+
+    expect(await openSellerForm(TOKEN, { seen: false })).toMatchObject({ state: "open", values: { subType: "house", pricePkr: "15000000", bedrooms: "", localityId: "" } });
+    expect((await prisma.formLink.findUniqueOrThrow({ where: { id: link.id } })).openedAt).toBeNull();
+    await openSellerForm(TOKEN, { seen: true });
+    expect((await prisma.formLink.findUniqueOrThrow({ where: { id: link.id } })).openedAt).not.toBeNull();
+
+    const prospectId = await submitSellerForm(TOKEN, answers(w.area.id));
+    await expect(submitSellerForm(TOKEN, answers(w.area.id))).rejects.toMatchObject({ status: 409 });
+    expect(await prisma.prospectOutreach.findUnique({ where: { id: w.p.id } })).toMatchObject({ status: "INTERESTED" });
+
+    await buildFromForm(prospectId);
+    const l = await prisma.listing.findFirstOrThrow({ where: { masterListingId: w.ad.id }, include: { customer: true } });
+    expect(l).toMatchObject({ status: "UNDER_REVIEW", title: "6 Marla house", category: "HOUSE", subType: "lower-portion", pricePkr: BigInt(16_000_000), localityId: w.area.id, bedrooms: 4, bathrooms: 3, parkingSpaces: 2, storeys: 2, yearBuilt: 2019, furnishing: "SEMI", possession: true, installments: null, floor: null, addressText: "Street 4" });
+    expect(l.customer.fullName).toBe("Ali Raza");
+    expect(await openSellerForm(TOKEN, { seen: true })).toEqual({ state: "sent" });
+  });
+
+  it("is closed when the link ended, isn't ours, or the seller asked us to stop", async () => {
+    const w = await world({ status: "FORM_SENT" });
+    await sent(w, { expiresAt: new Date(Date.now() - 1000) });
+    expect(await openSellerForm(TOKEN, { seen: true })).toEqual({ state: "gone" });
+    expect(await openSellerForm("not-a-real-token-at-all-000", { seen: true })).toEqual({ state: "gone" });
+    await expect(submitSellerForm(TOKEN, answers(w.area.id))).rejects.toMatchObject({ status: 409 });
+    await prisma.formLink.updateMany({ where: { prospectOutreachId: w.p.id }, data: { expiresAt: new Date(Date.now() + 86_400_000) } });
+    await prisma.contact.update({ where: { id: w.contact.id }, data: { dnc: true } });
+    expect(await openSellerForm(TOKEN, { seen: true })).toEqual({ state: "gone" });
+  });
+
+  it("is asked for once from Selection or the Replies inbox, and can be undone there", async () => {
+    const w = await world({ status: "REPLIED" });
+    const jobs = () => prisma.jobRequest.findMany({ where: { type: "SEND_MESSAGE", status: "PENDING" } });
+    const m = await prisma.message.create({ data: { contactId: w.contact.id, direction: "IN", channel: "WA_API", prospectOutreachId: w.p.id, body: "ji haan", status: "RECEIVED", needsReview: true, intent: "INTERESTED" } });
+    await decideReply(w.actor, m.id, "form");
+    expect((await jobs()).map((j) => j.payload)).toEqual([{ kind: "seller_form", prospectOutreachId: w.p.id, formUrl: expect.stringMatching(/^http.*\/f$/) }]);
+    expect(await prisma.prospectOutreach.findUnique({ where: { id: w.p.id } })).toMatchObject({ status: "INTERESTED" });
+    await sendSellerForm(w.actor, w.p.id);
+    expect(await jobs()).toHaveLength(1);
+    await undoReply(w.actor, m.id);
+    expect(await jobs()).toHaveLength(0);
+    expect(await prisma.prospectOutreach.findUnique({ where: { id: w.p.id } })).toMatchObject({ status: "REPLIED" });
+  });
+
+  it("lets staff set where a seller is, and takes back an invite that never went out", async () => {
+    const w = await world({ status: "SELECTED" });
+    await prisma.message.create({ data: { contactId: w.contact.id, direction: "OUT", channel: "WA_LINK", prospectOutreachId: w.p.id, body: "Salam", status: "PENDING_STAFF" } });
+    await setSellerState(w.actor, w.ad.id, "INTERESTED");
+    expect(await prisma.prospectOutreach.findUnique({ where: { id: w.p.id } })).toMatchObject({ status: "INTERESTED" });
+    expect(await prisma.message.count({ where: { prospectOutreachId: w.p.id } })).toBe(0);
+    await expect(setSellerState(w.actor, w.ad.id, "CONVERTED")).rejects.toMatchObject({ status: 409 });
   });
 });

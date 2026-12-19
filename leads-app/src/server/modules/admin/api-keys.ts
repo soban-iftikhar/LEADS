@@ -8,6 +8,7 @@ import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
 import { env } from "@/server/env";
 import { AppError, conflict, notFound } from "@/server/http/errors";
+import { forgetStoredKey } from "@/server/integrations/stored-key";
 import { audit } from "@/server/modules/audit/service";
 import { days, filterWhere, has, refSearch, when, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
@@ -15,7 +16,9 @@ import { tabCounts } from "./lists";
 
 /**
  * API keys (ADMIN_BUILD 6.9). Keys are sealed with SECRETS_ENC_KEY and only their last four
- * characters leave the server. "Test" calls the provider from here.
+ * characters leave the server. "Test" calls the provider from here, and so does saving a new key.
+ * Gemini's key is read from here by the site and the worker (DR-62); the other services still take
+ * theirs from the server's environment.
  */
 
 const STATUS: Record<string, { label: string; tone: PillTone }> = {
@@ -23,6 +26,8 @@ const STATUS: Record<string, { label: string; tone: PillTone }> = {
   EXPIRED: { label: "Expired", tone: "warn" },
   NOT_SET: { label: "Not set", tone: "neutral" },
 };
+/** Stored but never tried (a service we can't test from here). */
+const SAVED = { label: "Saved", tone: "neutral" } as const;
 
 const TEST_TIMEOUT_MS = 8000;
 
@@ -81,7 +86,7 @@ export async function listApiKeys(p: ListParams, take?: number): Promise<ListRes
           key: r.last4 ? `••••${r.last4}` : null,
           changed: formatDay(r.changedAt),
           tested: formatDay(r.lastTestedAt),
-          state: STATUS[r.status] ?? STATUS.NOT_SET!,
+          state: r.status === "CONNECTED" && !r.lastTestedAt ? SAVED : (STATUS[r.status] ?? STATUS.NOT_SET!),
         },
         action: r.last4 ? {} : null,
         // never the key itself: leaving the field empty keeps the current one
@@ -106,29 +111,35 @@ export async function apiKeyStats(): Promise<StatSet> {
 
 export type ApiKeyInput = { id?: string; service: string; label: string; purpose: string; key?: string };
 
-export async function saveApiKey(actor: AdminActor, input: ApiKeyInput): Promise<{ created: boolean }> {
+export async function saveApiKey(actor: AdminActor, input: ApiKeyInput): Promise<{ id: string; created: boolean }> {
   const key = input.key?.trim() ?? "";
-  const secret = key ? { keyEnc: seal(key, secretsKey()), last4: key.slice(-4), status: "CONNECTED", changedAt: new Date() } : {};
-  return prisma.$transaction(async (tx) => {
+  const secret = key ? { keyEnc: seal(key, secretsKey()), last4: key.slice(-4), status: "CONNECTED", changedAt: new Date(), lastTestedAt: null } : {};
+  const saved = await prisma.$transaction(async (tx) => {
     const clash = await tx.apiCredential.findFirst({ where: { service: input.service, ...(input.id ? { id: { not: input.id } } : {}) }, select: { id: true } });
     if (clash) throw conflict("That service already has a key. Edit it instead.", { service: "That service already has a key." });
     const data = { service: input.service, label: input.label, purpose: input.purpose, ...secret };
-    if (input.id) {
-      if (!(await tx.apiCredential.findUnique({ where: { id: input.id }, select: { id: true } }))) throw notFound("We couldn't find that key.");
-      await tx.apiCredential.update({ where: { id: input.id }, data });
-    } else await tx.apiCredential.create({ data });
+    let id = input.id;
+    if (id) {
+      if (!(await tx.apiCredential.findUnique({ where: { id }, select: { id: true } }))) throw notFound("We couldn't find that key.");
+      await tx.apiCredential.update({ where: { id }, data });
+    } else id = (await tx.apiCredential.create({ data, select: { id: true } })).id;
     await audit(tx, {
       actorId: actor.id,
       action: key ? "apikey.replaced" : "apikey.updated",
       entity: "apiCredential",
-      entityId: input.id ?? null,
+      entityId: id,
       after: { service: input.service, label: input.label },
       summary: key ? `Replaced ${input.label} key` : `Edited ${input.label}`,
       ip: actor.ip,
     });
-    return { created: !input.id };
+    return { id, created: !input.id };
   });
+  forgetStoredKey(input.service);
+  return saved;
 }
+
+/** Whether "Test" can try this service from here. */
+export const canTest = (service: string): boolean => service in TESTERS;
 
 /** Calls the provider with the stored key; the result updates the status. */
 export async function testApiKey(actor: AdminActor, id: string): Promise<{ ok: boolean; ms: number; detail: string }> {

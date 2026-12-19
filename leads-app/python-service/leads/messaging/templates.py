@@ -77,7 +77,7 @@ class ListingFacts:
     city: str
     description: str
     slug: str
-    status: str
+    live: bool  # approved, not blocked or deleted
 
     def for_ai(self, link: str | None) -> dict:
         return {
@@ -95,7 +95,8 @@ def listing_facts(conn: Connection, listing_id: str) -> ListingFacts | None:
     r = conn.execute(
         """SELECT l.id::text, l.title, l.category, l.sub_type, l.price_pkr, l.size_value, l.size_unit,
                   l.bedrooms, l.bathrooms, coalesce(loc.name, ''), coalesce(rg.name, ''),
-                  coalesce(l.description, ''), l.slug, l.status::text
+                  coalesce(l.description, ''), l.slug,
+                  l.status = 'APPROVED' AND l.blocked_at IS NULL AND l.archived_at IS NULL
            FROM app.listings l
            JOIN config.regions rg ON rg.id = l.region_id
            LEFT JOIN config.localities loc ON loc.id = l.locality_id
@@ -107,7 +108,7 @@ def listing_facts(conn: Connection, listing_id: str) -> ListingFacts | None:
 
 
 def listing_link(s: Settings, slug: str) -> str | None:
-    return f"{s.buyer_site_url.rstrip('/')}/property/{slug}" if s.buyer_site_url else None
+    return s.link_for_people(s.buyer_site_url, f"/property/{slug}")
 
 
 def buyer_values(f: ListingFacts, buyer_name: str | None, s: Settings) -> dict[str, str | None]:

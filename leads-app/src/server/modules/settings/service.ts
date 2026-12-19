@@ -1,10 +1,13 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { DEFAULT_THEME, themeProblems, type BrandTheme } from "@/lib/brand-theme";
 import { prisma } from "@/server/db";
 import { DEFAULT_QUALITY, type QualityRules } from "@/server/modules/listings/rules";
 
 export type StoredContent = Record<string, Record<string, Record<string, unknown>>>;
+
+const color = z.string().regex(/^#[0-9A-F]{6}$/);
 
 /**
  * Typed reads of `config.app_settings` (values an admin changes without a deploy). A missing or
@@ -58,6 +61,8 @@ const SETTINGS = {
   },
   // texts of the public sites that staff changed: page > section > field (lib/site-content); the rest shows its original
   "site.content": { schema: z.record(z.string(), z.record(z.string(), z.record(z.string(), z.unknown()))), fallback: {} as StoredContent },
+  // the two colours of every site and the panel (lib/brand-theme); a pair that would break a page counts as malformed
+  "site.theme": { schema: z.object({ primary: color, secondary: color }).refine((t) => !Object.keys(themeProblems(t)).length), fallback: DEFAULT_THEME as BrandTheme },
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;

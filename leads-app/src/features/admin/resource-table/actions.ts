@@ -46,6 +46,15 @@ export const toggleRecords = adminAction(selection.extend({ on: z.boolean() }), 
   return n ? done(`Set to ${(i.on ? config.toggle?.on : config.toggle?.off) ?? "saved"}`, { undo: true }) : failed("Nothing changed. Reload the page and try again.");
 });
 
+/** The status dropdown of lists whose records move through more than on and off. */
+export const moveRecord = adminAction(z.object({ resource, id: z.uuid(), to: z.string().min(1).max(30), note: z.string().trim().max(300).default("") }), (i) => permOf(adminResource(i.resource).config, "move"), async (i, actor) => {
+  const { move } = adminResource(i.resource);
+  if (!move) throw notFound();
+  const message = await move(actor, i.id, i.to, i.note);
+  refreshAdminViews();
+  return done(message);
+});
+
 /** The parts of View that have no column: long text, photos, links. */
 export const recordDetailsAction = adminAction<typeof one, RecordDetails>(one, (i) => adminResource(i.resource).view, async (i) => done("", { data: (await adminResource(i.resource).details?.(i.id)) ?? {} }));
 

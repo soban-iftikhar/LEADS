@@ -3,14 +3,17 @@
 import { z } from "zod";
 import { done, failed } from "@/lib/admin/action-result";
 import { adminAction } from "@/server/modules/admin/action";
-import { saveApiKey, testApiKey } from "@/server/modules/admin/api-keys";
+import { canTest, saveApiKey, testApiKey } from "@/server/modules/admin/api-keys";
 import { refreshAdminViews } from "@/server/modules/admin/refresh";
 import { apiKeySchema } from "./schema";
 
 export const saveApiKeyAction = adminAction(apiKeySchema, "settings:update", async (input, actor) => {
   const r = await saveApiKey(actor, input);
+  // a new key is tried at once, so the status says what the provider said
+  const tried = input.key && canTest(input.service) ? await testApiKey(actor, r.id) : null;
   refreshAdminViews();
-  return done(r.created ? "Key added" : input.key ? "Key replaced" : "Saved");
+  const what = r.created ? "Key added" : input.key ? "Key replaced" : "Saved";
+  return done(tried ? `${what} · ${tried.ok ? "connected" : `the provider ${tried.detail}`}` : what);
 });
 
 /** Test: one key at a time (the row button). */

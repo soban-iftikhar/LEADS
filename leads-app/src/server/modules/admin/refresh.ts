@@ -1,5 +1,6 @@
 import "server-only";
 import { revalidatePath, revalidateTag } from "next/cache";
+import { THEME_TAG } from "@/server/modules/site/theme";
 
 /** Cache tags of the dashboard aggregates (unstable_cache in their queries). */
 export const ADMIN_TAGS = { overview: "admin:overview", market: "admin:market" } as const;
@@ -16,4 +17,10 @@ export function refreshAdminViews(): void {
 /** After a text, blog or contact detail changed: every page of the buyer and seller sites re-reads. */
 export function refreshWebsite(): void {
   revalidatePath("/", "layout");
+}
+
+/** After the theme changed: the stored colours and every page of every site. */
+export function refreshTheme(): void {
+  revalidateTag(THEME_TAG, { expire: 0 });
+  refreshWebsite();
 }

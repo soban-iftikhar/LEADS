@@ -8,7 +8,7 @@ import { useId, type Ref } from "react";
  * pose "float": the corner button and the chat header. pose "desk": leaning on a ledge with both paws,
  * the lower half hidden behind it (GharPerch), whose right paw lifts to wave hello.
  */
-const INK = "#17150F";
+const INK = "var(--mark)";
 const BODY = "#FFFFFF";
 const SHADE = "#B9C8FF";
 const BLUSH = "#FF7A6B";

@@ -38,7 +38,7 @@
 .app-ui .c-info{background:var(--err-soft);color:var(--err)}
 .app-ui .c-rej{background:transparent;color:var(--ink-3);border-color:var(--line-2);text-decoration:line-through}
 .app-ui .c-draft{background:transparent;color:var(--ink-3);border:1px dashed var(--line-2)}
-.app-ui .c-sold{background:var(--ink);color:var(--m)}
+.app-ui .c-sold{background:var(--ink);color:var(--m-on-ink)}
 .app-ui .c-lost{background:transparent;color:var(--ink-3);border-color:var(--line-2)}
 .app-ui .av{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex:none;background:var(--surface-2);color:var(--ink)}
 .app-ui .av.y{background:var(--m);color:var(--on-m)}
@@ -97,7 +97,7 @@
 .app-ui .pic.house .pp,.app-ui .pic.plot .ph{display:none}
 .app-ui .pic.hot{background:var(--m-soft)}
 .app-ui .pic.hot .rf,.app-ui .pic.hot .fg{fill:var(--m)}
-:root[data-theme="dark"] .app-ui .pic.hot .wn{fill:#FFE58A}
+:root[data-theme="dark"] .app-ui .pic.hot .wn{fill:var(--glow)}
 .app-ui .rise{}
 @keyframes ap-rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 .app-ui .d1{animation-delay:80ms}
@@ -140,8 +140,7 @@
 .app-ui .tabsm a.on .ic{color:var(--m-str)}
 .app-ui .bot{bottom:84px!important}
 }
-.app-ui .ghar{display:block;width:100%;height:100%;overflow:visible;--bot-face:#FFF3C4;--bot-eye:#17150F}
-:root[data-theme="dark"] .app-ui .ghar{--bot-face:#FFE58A}
+.app-ui .ghar{display:block;width:100%;height:100%;overflow:visible}
 .app-ui .ghar .eye{transform-box:fill-box;transform-origin:center;animation:ap-blink 4.6s infinite}
 @keyframes ap-blink{0%,45%,49%,100%{transform:scaleY(1)}47%{transform:scaleY(.1)}}
 .app-ui .ghar .look{transition:transform 180ms ease-out}
@@ -158,7 +157,7 @@
 @keyframes ap-gPing{0%{opacity:.9;transform:scale(.4)}100%{opacity:0;transform:scale(2.4)}}
 .app-ui .ghar .cup{transform-box:fill-box;transform-origin:center}
 .app-ui .ghar .mic{fill:var(--m)}
-:root[data-theme="dark"] .app-ui .ghar .pin-h{fill:#FFE58A}
+:root[data-theme="dark"] .app-ui .ghar .pin-h{fill:var(--glow)}
 .app-ui .g-happy .eo,.app-ui .bot-btn:hover .eo{opacity:0}
 .app-ui .g-happy .eh,.app-ui .bot-btn:hover .eh{opacity:1}
 .app-ui .bot-btn:hover .cup{animation:ap-cupW 500ms ease-in-out 2}
@@ -170,7 +169,7 @@
 .app-ui .g-talk .smk:nth-child(3){animation-delay:.9s}
 @keyframes ap-smoke{0%{opacity:0;transform:translate(0,4px) scale(.4)}25%{opacity:.7}100%{opacity:0;transform:translate(-6px,-16px) scale(1.3)}}
 .app-ui .g-talk .mic{animation:ap-micB 480ms ease-in-out infinite alternate}
-@keyframes ap-micB{to{fill:#FFE58A}}
+@keyframes ap-micB{to{fill:var(--glow)}}
 .app-ui .g-shy .eo,.app-ui .g-sleep .eo{opacity:0}
 .app-ui .g-shy .ec,.app-ui .g-sleep .ec{opacity:1}
 .app-ui .g-shy .look{transform:none!important}
@@ -198,8 +197,8 @@
 @keyframes ap-chatIn{from{opacity:0;transform:translateY(30px) scale(.7)}to{opacity:1;transform:none}}
 .app-ui .chat-h{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 10px;background:var(--m);color:var(--on-m)}
 .app-ui .chat-h .mini{width:50px;height:50px;flex:none}
-.app-ui .chat-h .mini .ghar{--bot-line:#17150F;--bot-body:#FFFFFF}
-.app-ui .chat-h .x{margin-left:auto;width:36px;height:36px;border-radius:50%;border:0;background:rgba(23,21,15,.1);color:var(--on-m);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.app-ui .chat-h .mini .ghar{--bot-line:var(--mark);--bot-body:#FFFFFF}
+.app-ui .chat-h .x{margin-left:auto;width:36px;height:36px;border-radius:50%;border:0;background:color-mix(in srgb,var(--on-m) 10%,transparent);color:var(--on-m);cursor:pointer;display:flex;align-items:center;justify-content:center}
 .app-ui .chat-b{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
 .app-ui .msg{max-width:84%;padding:10px 13px;font-size:14.5px;line-height:1.45;animation:ap-msgIn 380ms cubic-bezier(.34,1.56,.64,1) both}
 .app-ui .msg.bot-m{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:4px 16px 16px 16px}
@@ -342,9 +341,8 @@
 .app-ui .hrow .v small{font-size:13px;color:var(--ink-3);font-weight:600}
 .app-ui .callc{background:var(--m);color:var(--on-m);border-color:var(--m);padding:22px;gap:14px}
 .app-ui .callc .big{font:900 56px/1 var(--font-sans),sans-serif;letter-spacing:-.06em}
-.app-ui .callc .cl{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:4px;background:rgba(255,255,255,.35);cursor:pointer;transition:background-color 150ms}
-:root[data-theme="dark"] .app-ui .callc .cl{background:rgba(0,0,0,.12)}
-.app-ui .callc .cl:hover{background:rgba(255,255,255,.6)}
+.app-ui .callc .cl{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:4px;background:var(--m-veil);cursor:pointer;transition:background-color 150ms}
+.app-ui .callc .cl:hover{background:var(--m-veil-h)}
 .app-ui .callc .cl .av{width:32px;height:32px;font-size:11px;background:var(--on-m);color:var(--m)}
 .app-ui .callc .cl b{font-size:14px}
 .app-ui .callc .cl small{display:block;font-size:12px;opacity:.75}
@@ -412,7 +410,7 @@ html[data-rail="col"] .app-ui .shell .ri .pip.has{opacity:1;transform:none}
 .app-ui .tip b{font:700 11px var(--font-mono),monospace;margin-left:6px;padding:0 5px;border-radius:2px;background:var(--m);color:var(--on-m)}
 html[data-rail="col"] .app-ui .shell .ri:hover .tip,html[data-rail="col"] .app-ui .shell .ri:focus-visible .tip,html[data-rail="col"] .app-ui .shell .radd:hover .tip{opacity:1;transform:translate(0,-50%)}
 .app-ui .rsep{height:1px;background:var(--rail-sep);margin:10px 4px}
-.app-ui .radd{display:flex;align-items:center;gap:14px;height:46px;padding:0 13px;border-radius:6px;background:var(--rail-add);color:var(--m);font:700 14.5px var(--font-sans),sans-serif;white-space:nowrap;position:relative;cursor:pointer;border:0;width:100%}
+.app-ui .radd{display:flex;align-items:center;gap:14px;height:46px;padding:0 13px;border-radius:6px;background:var(--rail-add);color:var(--m-on-dark);font:700 14.5px var(--font-sans),sans-serif;white-space:nowrap;position:relative;cursor:pointer;border:0;width:100%}
 .app-ui .radd:hover{background:var(--rail-add-h)}
 .app-ui .rfoot{margin-top:auto;display:flex;flex-direction:column;gap:4px}
 .app-ui .rme{display:flex;align-items:center;gap:12px;padding:8px 6px;border-radius:6px;white-space:nowrap;cursor:pointer;position:relative}

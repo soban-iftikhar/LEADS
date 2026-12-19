@@ -1,8 +1,9 @@
 """Campaign agent (DR-14, SPEC_00 5.3): finds buyers for a paid package and messages them in batches.
 
 start()  CAMPAIGN_START job: a payment was confirmed, an admin started a campaign by hand, or resumed one.
-tick()   every 15 minutes: per running campaign, end it when its package is full or closed, pick more
-         people when the queue runs low, and queue the next batch of messages.
+tick()   every 15 minutes: close full packages, start the campaigns that should be running and aren't,
+         then per running campaign: end it when its package is full or closed, pick more people when
+         the queue runs low, and queue the next batch of messages.
 
 Messages are written outside database transactions (Gemini can take seconds) and stored inside
 short ones, through the outbox, which checks do-not-contact and the monthly cap.
@@ -23,6 +24,7 @@ from leads.jobs.errors import JobSkipped
 from leads.messaging import outbox, templates
 from leads.messaging.channel import MessageChannel, channel_for
 from leads.messaging.rules import in_quiet_hours
+from leads.messaging.wa_link import WaLinkChannel
 from leads.settings import get_settings
 
 log = logging.getLogger(__name__)
@@ -56,7 +58,7 @@ def _state(conn: Connection, campaign_id: str) -> CampaignState | None:
            JOIN app.orders o ON o.id = cp.order_id
            JOIN app.listings l ON l.id = cp.listing_id
            JOIN app.users u ON u.id = l.customer_id
-           WHERE cp.id = %s""", (campaign_id,)).fetchone()
+           WHERE cp.id = %s AND cp.archived_at IS NULL""", (campaign_id,)).fetchone()
     if not r:
         return None
     return CampaignState(r[0], r[1], r[2], r[3], matching.MatchParams.from_json(r[4]), r[5], r[6], r[7], r[8], r[9], r[10], r[11])
@@ -208,14 +210,16 @@ SKIP_STATUS = {outbox.Outcome.DNC: "SKIPPED_DNC", outbox.Outcome.CAP: "SKIPPED_C
 def send_batch(pool: ConnectionPool, c: CampaignState, cfg: appsettings.Outreach, ch: MessageChannel,
                generate: ai.Generate | None, now: datetime) -> dict:
     with pool.connection() as conn:
+        template = templates.pick(conn, "BUYER_CAMPAIGN", cloud=ch.automatic)
+        if not template and ch.automatic:
+            # Meta approved none yet: a person sends these from the send queue, as with invites and follow-ups
+            template, ch = templates.pick(conn, "BUYER_CAMPAIGN", cloud=False), WaLinkChannel()
+        if not template:
+            log.warning("campaign %s: no active BUYER_CAMPAIGN template, nothing sent", c.id)
+            return {"queued": 0, "skipped": "no usable template"}
         room = get_settings().outreach_daily_send_limit - outbox.started_today(conn, ch.name, now)
         if room <= 0:
             return {"queued": 0, "limit": "daily send limit reached"}
-        template = templates.pick(conn, "BUYER_CAMPAIGN", cloud=ch.automatic)
-        if not template:
-            log.warning("campaign %s: no active%s BUYER_CAMPAIGN template, nothing sent", c.id,
-                        " Meta-approved" if ch.automatic else "")
-            return {"queued": 0, "skipped": "no usable template"}
         facts = templates.listing_facts(conn, c.listing_id)
         picked = conn.execute(
             """SELECT t.id::text, t.contact_id::text, ct.name FROM app.campaign_targets t
@@ -255,7 +259,46 @@ def send_batch(pool: ConnectionPool, c: CampaignState, cfg: appsettings.Outreach
 
 # --- every 15 minutes ----------------------------------------------------------------------------
 
+def settle(pool: ConnectionPool, now: datetime) -> int:
+    """Ends every full package, also one that staff filled by hand or whose campaign is paused, and the
+    campaigns left behind by a package that ended elsewhere (a sold listing). Returns packages ended."""
+    with pool.connection() as conn, conn.transaction():
+        full = conn.execute("SELECT id::text FROM app.orders WHERE status = 'ACTIVE' AND delivered_count >= lead_count").fetchall()
+        ended = sum(1 for (order_id,) in full if finish_order(conn, order_id, now))
+        for (order_id,) in conn.execute(
+                """SELECT cp.order_id::text FROM app.campaigns cp JOIN app.orders o ON o.id = cp.order_id
+                   WHERE cp.status <> 'DONE' AND o.status IN ('COMPLETED', 'EXPIRED', 'CANCELLED')""").fetchall():
+            stop_campaign(conn, order_id, now)
+    return ended
+
+
+def start_missing(pool: ConnectionPool, now: datetime) -> int:
+    """Starts the campaign of every running package that has none (DR-62): its listing was in review,
+    paused or blocked when the package was paid, and is live now."""
+    with pool.connection() as conn:
+        orders = [r[0] for r in conn.execute(
+            """SELECT o.id::text FROM app.orders o
+               JOIN app.listings l ON l.id = o.listing_id JOIN app.users u ON u.id = l.customer_id
+               LEFT JOIN app.campaigns cp ON cp.order_id = o.id
+               WHERE o.status = 'ACTIVE' AND o.archived_at IS NULL AND o.delivered_count < o.lead_count
+                 AND o.window_starts_at <= %(now)s AND o.window_ends_at > %(now)s
+                 AND l.status = 'APPROVED' AND l.blocked_at IS NULL AND l.archived_at IS NULL AND u.status = 'ACTIVE'
+                 AND (cp.id IS NULL OR (cp.status = 'PLANNED' AND cp.archived_at IS NULL))
+               ORDER BY o.window_starts_at""", {"now": now}).fetchall()]
+    started = 0
+    for order_id in orders:
+        try:
+            start(pool, {"orderId": order_id}, now)
+            started += 1
+        except JobSkipped as e:
+            log.info("order %s: campaign not started: %s", order_id, e)
+        except Exception:  # noqa: BLE001 - one broken order must not stop the others
+            log.exception("order %s: campaign start failed", order_id)
+    return started
+
+
 def tick(pool: ConnectionPool, now: datetime) -> dict:
+    ended, started = settle(pool, now), start_missing(pool, now)
     with pool.connection() as conn:
         ids = [r[0] for r in conn.execute(
             "SELECT id::text FROM app.campaigns WHERE status = 'RUNNING' AND archived_at IS NULL ORDER BY started_at").fetchall()]
@@ -265,7 +308,7 @@ def tick(pool: ConnectionPool, now: datetime) -> dict:
             results.append(run(pool, campaign_id, now))
         except Exception:  # noqa: BLE001 - one broken campaign must not stop the others
             log.exception("campaign %s round failed", campaign_id)
-    return {"campaigns": len(ids), "queued": sum(r.get("queued", 0) for r in results)}
+    return {"campaigns": len(ids), "started": started, "ended": ended, "queued": sum(r.get("queued", 0) for r in results)}
 
 
 NO_REPLY_HOURS = 72

@@ -1,4 +1,4 @@
-/** One question of Website Settings > Questions. The accordion and the FAQPage JSON-LD read the same list. */
+/** One question of Website > Buyer site > Questions. The accordion and the FAQPage JSON-LD read the same list. */
 export type Faq = { topic: string; q: string; a: string };
 
 export function faqLd(faqs: Faq[]) {

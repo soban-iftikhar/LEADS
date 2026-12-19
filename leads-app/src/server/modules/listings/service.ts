@@ -10,6 +10,7 @@ import { suggestDescription, type DescriptionSuggestion } from "@/server/integra
 import { mediaStore } from "@/server/integrations/media";
 import { activeRegionById, localityInRegion } from "@/server/modules/catalog/service";
 import { notifyUser } from "@/server/modules/notifications/service";
+import { endOrder } from "@/server/modules/orders/service";
 import { setting } from "@/server/modules/settings/service";
 import { LISTING_FROM_FILTER, type ListingFilter } from "@/lib/labels";
 import type { DocumentKind, ListingCard, ListingCategory, ListingCounts, ListingDetail, SizeUnit } from "@/types/api";
@@ -25,6 +26,8 @@ import { prepareDocument, preparePhoto, safeFileName } from "./uploads";
 export type Owner = { id: string; kind: CustomerKind; phoneVerified: boolean; /** Our team working on the customer's listing: allowed in any status, and it needs no second review. */ staff?: true };
 
 const DAY = 86_400_000;
+/** A customer's listings as they see them: not removed by them, not deleted by our team. */
+const MINE = { status: { not: "ARCHIVED" }, archivedAt: null } satisfies Prisma.ListingWhereInput;
 const MAX_PHOTOS = 30;
 const COMPLETE_REQUIRED: readonly ListingStatus[] = ["UNDER_REVIEW", "APPROVED", "PAUSED", "SOLD"];
 
@@ -103,7 +106,7 @@ function toDetail(l: DetailRow, owner: Owner, rules: QualityRules): ListingDetai
 }
 
 async function ownListingRow(ownerId: string, id: string, db: Prisma.TransactionClient = prisma) {
-  const l = await db.listing.findFirst({ where: { id, customerId: ownerId, status: { not: "ARCHIVED" } }, include: { locality: { select: { name: true } } } });
+  const l = await db.listing.findFirst({ where: { id, customerId: ownerId, ...MINE }, include: { locality: { select: { name: true } } } });
   if (!l) throw notFound("We couldn't find that listing.");
   return l;
 }
@@ -114,7 +117,7 @@ const canEdit = (l: { status: ListingStatus; publishedAt: Date | null }) => EDIT
 // ---------------------------------------------------------------- reads
 
 export async function listMyListings(owner: Owner, q: { status?: ListingFilter; page: number; pageSize: number }) {
-  const where: Prisma.ListingWhereInput = { customerId: owner.id, status: { not: "ARCHIVED" } };
+  const where: Prisma.ListingWhereInput = { customerId: owner.id, ...MINE };
   const filtered: Prisma.ListingWhereInput = q.status ? { ...where, status: LISTING_FROM_FILTER[q.status] } : where;
   const [rows, total, grouped, rules] = await Promise.all([
     prisma.listing.findMany({ where: filtered, include: cardInclude, orderBy: { createdAt: "asc" }, skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
@@ -137,12 +140,12 @@ export async function listMyListings(owner: Owner, q: { status?: ListingFilter; 
 }
 
 export async function getMyListing(owner: Owner, id: string): Promise<ListingDetail> {
-  const [l, rules] = await Promise.all([prisma.listing.findFirst({ where: { id, customerId: owner.id, status: { not: "ARCHIVED" } }, include: detailInclude }), setting("listings.quality")]);
+  const [l, rules] = await Promise.all([prisma.listing.findFirst({ where: { id, customerId: owner.id, ...MINE }, include: detailInclude }), setting("listings.quality")]);
   if (!l) throw notFound("We couldn't find that listing.");
   return toDetail(l, owner, rules);
 }
 
-export const countMyListings = (ownerId: string) => prisma.listing.count({ where: { customerId: ownerId, status: { not: "ARCHIVED" } } });
+export const countMyListings = (ownerId: string) => prisma.listing.count({ where: { customerId: ownerId, ...MINE } });
 
 // ---------------------------------------------------------------- writes
 
@@ -271,13 +274,7 @@ export async function applyOwnerAction(owner: Owner, id: string, action: OwnerAc
 /** A sold listing ends its packages now. Undelivered leads on the running one become cashback (DR-11). */
 async function closeOrdersForSoldListing(tx: Prisma.TransactionClient, listingId: string, now: Date) {
   const active = await tx.order.findMany({ where: { listingId, status: "ACTIVE" } });
-  for (const o of active) {
-    const missing = Math.max(0, o.leadCount - o.deliveredCount);
-    await tx.order.update({ where: { id: o.id }, data: { status: missing > 0 ? "EXPIRED" : "COMPLETED", windowEndsAt: now } });
-    if (missing > 0) await tx.cashback.create({ data: { orderId: o.id, undeliveredCount: missing, amountPkr: o.pricePerLeadPkr * BigInt(missing) } });
-  }
-  // a package that hasn't started yet must not start a campaign later
-  await tx.jobRequest.deleteMany({ where: { status: "PENDING", dedupeKey: { in: active.map((o) => `campaign-start:${o.id}`) } } });
+  for (const o of active) await endOrder(tx, o, now);
   await tx.order.updateMany({ where: { listingId, status: "PENDING_PAYMENT" }, data: { status: "CANCELLED" } });
 }
 

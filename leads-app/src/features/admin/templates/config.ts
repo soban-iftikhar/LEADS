@@ -5,8 +5,6 @@ const PURPOSES = [
   { value: "BUYER_CAMPAIGN", label: "Buyer outreach" },
   { value: "PROSPECT_SELLER", label: "Seller invite" },
   { value: "FOLLOW_UP", label: "Follow-up" },
-  { value: "FORM_LINK", label: "Form link" },
-  { value: "LEAD_DELIVERED", label: "Customer" },
 ];
 const META = [
   { value: "PENDING", label: "Pending" },
@@ -45,8 +43,8 @@ export const templatesConfig: ResourceConfig = {
     { key: "key", label: "Name", kind: "text", required: true, hint: "Lowercase, like buyer_first_touch" },
     { key: "purpose", label: "Used for", kind: "select", options: PURPOSES },
     { key: "language", label: "Language", kind: "select", options: LANGUAGES },
-    { key: "body", label: "Message", kind: "textarea", required: true, hint: "Placeholders in double braces: {{buyer_name}}, {{listing_title}}" },
-    { key: "waTemplateName", label: "Cloud API template name", kind: "text" },
+    { key: "body", label: "Message", kind: "textarea", required: true, hint: "Filled in for each person: {{buyer_name}}, {{listing_title}}, {{area}}, {{city}}, {{price}}, {{size}} and {{link}}. A seller invite has {{seller_name}} instead of {{buyer_name}}, and no {{size}} or {{link}}" },
+    { key: "waTemplateName", label: "Cloud API template name", kind: "text", hint: "The name it has in WhatsApp Manager. The Cloud API only sends templates Meta approved" },
     { key: "metaStatus", label: "Meta status", kind: "select", options: META },
   ],
   addLabel: "New template",

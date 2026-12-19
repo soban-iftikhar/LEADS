@@ -30,6 +30,7 @@ export const sendQueueConfig: ResourceConfig = {
         { value: "answer", label: "Answer" },
         { value: "follow_up", label: "Follow-up" },
         { value: "invite", label: "Seller invite" },
+        { value: "live", label: "Message to a seller" },
       ],
     },
   ],

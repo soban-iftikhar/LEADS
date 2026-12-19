@@ -1,7 +1,7 @@
 import "server-only";
-import { Prisma, type CampaignStatus, type Channel } from "@prisma/client";
+import { Prisma, type CampaignStatus, type Channel, type TargetStatus } from "@prisma/client";
 import { listingRef } from "@/features/buyer/format";
-import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type Row, type StatSet } from "@/lib/admin/resource";
+import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet } from "@/lib/admin/resource";
 import { formatDay } from "@/lib/format";
 import type { Option } from "@/lib/options";
 import { orderFor } from "@/lib/sort";
@@ -9,6 +9,7 @@ import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
 import { conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
+import { SENT } from "@/server/modules/messaging/rules";
 import { days, filterWhere, has, oneOf, refSearch, when, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
 import { CUSTOMER, customerHas, customerName, onOff, tabCounts } from "./lists";
@@ -56,7 +57,7 @@ type Counts = { campaign_id: string; sent: number; replies: number; channel: Cha
 async function messageCounts(ids: string[]): Promise<Map<string, Counts>> {
   if (!ids.length) return new Map();
   const rows = await prisma.$queryRaw<Counts[]>(Prisma.sql`
-    SELECT t.campaign_id, count(*) FILTER (WHERE m.direction = 'OUT')::int AS sent,
+    SELECT t.campaign_id, count(*) FILTER (WHERE m.direction = 'OUT' AND m.status::text IN (${Prisma.join(SENT)}))::int AS sent,
            count(*) FILTER (WHERE m.direction = 'IN')::int AS replies, max(m.channel::text) AS channel
     FROM app.messages m JOIN app.campaign_targets t ON t.id = m.campaign_target_id
     WHERE t.campaign_id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
@@ -79,14 +80,14 @@ export async function listCampaigns(p: ListParams, take?: number): Promise<ListR
         archivedAt: true,
         matchParams: true,
         listing: { select: { id: true, title: true, locality: { select: { name: true } }, customer: CUSTOMER } },
-        order: { select: { _count: { select: { leads: true } } } },
+        order: { select: { _count: { select: { leads: { where: notArchived() } } } } },
         _count: { select: { targets: true } },
       },
     }),
     prisma.campaign.count({ where: where(p) }),
     tabCounts(["all", ...Object.keys(TABS), "archived"], (t) => prisma.campaign.count({ where: where(p, t) })),
   ]);
-  const msgs = await messageCounts(rows.map((r) => r.id));
+  const [msgs, refused] = await Promise.all([messageCounts(rows.map((r) => r.id)), startErrors(rows.filter((r) => r.status === "PLANNED").map((r) => r.orderId))]);
   return {
     total,
     counts,
@@ -109,7 +110,7 @@ export async function listCampaigns(p: ListParams, take?: number): Promise<ListR
           leads: r.order._count.leads,
           started: formatDay(r.startedAt),
           ended: formatDay(r.endedAt),
-          status: PILL[r.status],
+          status: refused.has(r.orderId) ? { label: "Didn't start", tone: "warn" } : PILL[r.status],
         },
         // planned and finished campaigns can't be switched
         toggle: r.status === "RUNNING" || r.status === "PAUSED" ? { on: r.status === "RUNNING", confirm: { title: "Pause this campaign?", text: "No more messages go out for this property until you set it to Running again.", label: "Pause" } } : undefined,
@@ -118,6 +119,69 @@ export async function listCampaigns(p: ListParams, take?: number): Promise<ListR
       };
     }),
   };
+}
+
+/** Why the last start of a planned campaign was refused ("The listing is not live"), by order. */
+async function startErrors(orderIds: string[]): Promise<Map<string, string>> {
+  const jobs = await Promise.all(
+    orderIds.map((orderId) => prisma.jobRequest.findFirst({ where: { type: "CAMPAIGN_START", payload: { path: ["orderId"], equals: orderId } }, orderBy: { createdAt: "desc" }, select: { status: true, error: true } })),
+  );
+  return new Map(orderIds.flatMap((id, i) => (jobs[i]?.status === "FAILED" ? [[id, jobs[i].error ?? "The worker couldn't start it."] as const] : [])));
+}
+
+const PEOPLE: [string, TargetStatus[]][] = [
+  ["Waiting for their message", ["QUEUED"]],
+  ["Messaged, no answer yet", ["SENT"]],
+  ["Replied", ["REPLIED", "INTERESTED", "FORM_SENT", "FORM_SUBMITTED"]],
+  ["Became leads", ["CONVERTED"]],
+  ["Not interested", ["NOT_INTERESTED"]],
+  ["No reply", ["NO_REPLY"]],
+  ["Asked us to stop", ["STOPPED", "SKIPPED_DNC"]],
+  ["Skipped: enough messages this month", ["SKIPPED_CAP"]],
+];
+const WORKER_STALE_MS = 5 * 60_000;
+
+/** Who the campaign reached, and what is in its way when nothing goes out. */
+export async function campaignDetails(id: string): Promise<RecordDetails> {
+  const c = await prisma.campaign.findUnique({
+    where: { id },
+    select: { status: true, orderId: true, matchParams: true, listing: { select: { status: true, blockedAt: true, archivedAt: true, customer: { select: { status: true } } } }, order: { select: { leadCount: true, deliveredCount: true, windowEndsAt: true } } },
+  });
+  if (!c) throw notFound("We couldn't find that campaign.");
+  const [groups, failed, errors, templates, beat] = await Promise.all([
+    prisma.campaignTarget.groupBy({ by: ["status"], where: { campaignId: id }, _count: true }),
+    prisma.message.count({ where: { campaignTarget: { campaignId: id }, direction: "OUT", status: "FAILED" } }),
+    startErrors([c.orderId]),
+    prisma.messageTemplate.count({ where: { ...notArchived(), active: true, purpose: "BUYER_CAMPAIGN" } }),
+    prisma.heartbeat.findUnique({ where: { service: "beat" }, select: { beatAt: true } }),
+  ]);
+  const open = c.status === "PLANNED" || c.status === "RUNNING";
+  const held = !open
+    ? null
+    : c.listing.status !== "APPROVED" || c.listing.blockedAt || c.listing.archivedAt
+      ? "The listing isn't live"
+      : c.listing.customer.status !== "ACTIVE"
+        ? "The customer's account isn't active"
+        : !templates
+          ? "There is no active Buyer outreach template"
+          : !beat || Date.now() - beat.beatAt.getTime() > WORKER_STALE_MS
+            ? "The outreach worker isn't running"
+            : c.status === "PLANNED"
+              ? (errors.get(c.orderId) ?? null)
+              : null;
+  const m = matchValues(c.matchParams);
+  const lines: [string, string | null][] = [
+    ["On hold", held],
+    ["Leads delivered", `${c.order.deliveredCount} of ${c.order.leadCount}`],
+    ["Package ends", formatDay(c.order.windowEndsAt)],
+    ["Looks for", `Owners of ${m.sameType === "yes" ? "the same type" : "similar properties"}, price within ${m.priceWindow}%, within ${m.radiusKm} km`],
+    ...PEOPLE.map(([label, statuses]): [string, string | null] => {
+      const n = groups.filter((g) => statuses.includes(g.status)).reduce((a, g) => a + g._count, 0);
+      return [label, n ? String(n) : null];
+    }),
+    ["Couldn't be reached", failed ? String(failed) : null],
+  ];
+  return { lines: lines.flatMap(([label, value]) => (value ? [{ label, value }] : [])) };
 }
 
 export async function campaignStats(): Promise<StatSet> {
@@ -129,7 +193,7 @@ export async function campaignStats(): Promise<StatSet> {
     n({ status: "DONE" }),
     n({ status: "RUNNING" }),
     n({ status: "PAUSED" }),
-    prisma.message.count({ where: { direction: "OUT", ...inCampaign } }),
+    prisma.message.count({ where: { direction: "OUT", status: { in: SENT }, ...inCampaign } }),
     prisma.message.count({ where: { direction: "IN", ...inCampaign } }),
     prisma.lead.count({ where: { ...notArchived(), source: { in: ["CAMPAIGN_REPLY", "CAMPAIGN_FORM"] } } }),
     prisma.campaignTarget.count(),

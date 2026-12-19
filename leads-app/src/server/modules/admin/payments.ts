@@ -1,6 +1,6 @@
 import "server-only";
 import type { PaymentStatus, Prisma } from "@prisma/client";
-import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type Row, type StatSet } from "@/lib/admin/resource";
+import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type Row, type StatSet, type StatusMove } from "@/lib/admin/resource";
 import { formatDay, formatPkr } from "@/lib/format";
 import { byLabel } from "@/lib/options";
 import { orderFor } from "@/lib/sort";
@@ -9,6 +9,7 @@ import { archiveScope, notArchived } from "@/server/db/soft-delete";
 import { badInput, conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
 import { awaitTransfer } from "@/server/modules/orders/payments";
+import { dropUnstarted } from "@/server/modules/orders/service";
 import { days, filterWhere, has, range, refSearch, when, type FilterMap } from "./filters";
 import { confirmPaymentAsAdmin } from "./service";
 import type { AdminActor } from "./guard";
@@ -95,6 +96,7 @@ export async function listPayments(p: ListParams, take?: number): Promise<ListRe
           r.status === "PENDING" && r.order.status === "PENDING_PAYMENT"
             ? { confirm: { title: "Confirm this payment?", text: `Only if the money is in the account${r.providerRef ? ` (reference ${r.providerRef})` : ""}. The package starts and the customer is told.`, label: "Confirm" } }
             : null,
+        moves: PAYMENT_MOVES[r.status],
         values: { reference: r.providerRef ?? "" },
       }),
     ),
@@ -144,6 +146,42 @@ export async function methodOptions() {
 export async function confirmPayments(actor: AdminActor, ids: string[]): Promise<number> {
   for (const id of ids) await confirmPaymentAsAdmin(actor, id);
   return ids.length;
+}
+
+// ---------------------------------------------------------------- status by hand (DR-64)
+
+const PAYMENT_MOVES: Partial<Record<PaymentStatus, StatusMove[]>> = {
+  PENDING: [
+    { value: "SUCCEEDED", label: "Paid", text: "Only if the money is in the account. The package starts and the customer is told." },
+    { value: "FAILED", label: "Failed", text: "The money never came. The order stays open, so the customer can still pay." },
+  ],
+  FAILED: [{ value: "PENDING", label: "Pending", text: "We wait for this money again." }],
+  SUCCEEDED: [{ value: "REFUNDED", label: "Refunded", text: "Only after you sent the money back. The package is cancelled, its campaign stops and cashback not yet paid is dropped. This can't be undone." }],
+};
+
+export async function setPaymentState(actor: AdminActor, id: string, to: string): Promise<string> {
+  const p = await prisma.payment.findFirst({ where: { id, ...notArchived() }, select: { status: true, orderId: true, order: { select: { status: true, cashback: { select: { status: true } } } } } });
+  if (!p) throw notFound("We couldn't find that payment.");
+  const move = PAYMENT_MOVES[p.status]?.find((m) => m.value === to);
+  if (!move) throw conflict("This payment can't be set to that from where it is now.");
+  if (to === "SUCCEEDED") {
+    await confirmPaymentAsAdmin(actor, id);
+    return "Payment confirmed · the package has started";
+  }
+  if (to === "PENDING" && p.order.status !== "PENDING_PAYMENT") throw conflict("Its order isn't waiting for payment any more.");
+  if (to === "REFUNDED" && p.order.cashback?.status === "PAID") throw conflict("Cashback for this package was already paid out, so it can't be refunded in full.");
+  return prisma.$transaction(async (tx) => {
+    if (to === "PENDING" && (await tx.payment.findFirst({ where: { orderId: p.orderId, status: "PENDING" }, select: { id: true } }))) throw conflict("Another payment for this order is already pending.");
+    const { count } = await tx.payment.updateMany({ where: { id, status: p.status }, data: { status: to as PaymentStatus } });
+    if (!count) throw conflict("Someone changed this payment a moment ago. Reload the page and try again.");
+    if (to === "REFUNDED") {
+      await tx.order.update({ where: { id: p.orderId }, data: { status: "CANCELLED" } });
+      await tx.cashback.deleteMany({ where: { orderId: p.orderId, status: "PENDING" } });
+      await dropUnstarted(tx, p.orderId);
+    }
+    await audit(tx, { actorId: actor.id, action: "payment.updated", entity: "payment", entityId: id, before: { status: p.status }, after: { status: to }, summary: `Payment set to ${move.label}`, ip: actor.ip });
+    return to === "REFUNDED" ? "Payment refunded · the package is cancelled" : `Payment set to ${move.label}`;
+  });
 }
 
 /** The bank's reference is the only part of a payment staff type in. */

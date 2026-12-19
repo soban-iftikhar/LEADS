@@ -5,6 +5,9 @@
    Source of truth for colours, type, spacing, radii and shadows.
    Imported once from app/globals.css.
    Theme switch: set data-theme="dark" on <html>. Default is light.
+   Admins can change the yellow and the black (Website > Theme): src/lib/brand-theme.ts then writes
+   new values over these names. So use the tokens, never the colours, and when a value here changes,
+   change it there too (its test compares the two).
 
    HARD RULES
    - No red and no pink anywhere. Errors use --err (burnt amber/brown).
@@ -23,14 +26,15 @@
   --surface-2: #ECECE7;   /* subtle fills, table hover, quiet chips */
   --line: #DEDED7;        /* dividers, card borders */
   --line-2: #C8C8BF;      /* input borders, stronger dividers */
-  --edge: color-mix(in srgb, #F2C230 55%, #DEDED7); /* edges of cards, boxes, menus and dialogs: the signature yellow */
-  --dots: rgba(23, 21, 15, .06); /* page dot grid */
+  --edge: color-mix(in srgb, var(--m) 55%, var(--line)); /* edges of cards, boxes, menus and dialogs: the signature yellow */
+  --dots: color-mix(in srgb, var(--ink) 6%, transparent); /* page dot grid */
 
   /* text */
   --ink: #17150F;         /* primary text */
   --ink-2: #45423A;       /* secondary text */
   --ink-3: #625F55;       /* muted text, labels (AA on --bg) */
-  --hard: #17150F;        /* outlines on illustrations */
+  --mark: #17150F;        /* the brand black itself, the same in both themes: drawings, text on white boxes */
+  --hard: var(--mark);    /* outlines on illustrations */
 
   /* brand: signboard yellow */
   --m: #F2C230;           /* fill: primary buttons, active tab underline, "New" chip */
@@ -41,6 +45,11 @@
   --m-tint: #F6DE8A;      /* selection outline glow */
   --m-mid: #D9A919;
   --on-m: #17150F;        /* text on --m */
+  --m-on-dark: #F2C230;   /* yellow TEXT and icons on --panel and the rail */
+  --m-on-ink: #F2C230;    /* yellow TEXT on --ink (toasts) */
+  --m-veil: rgba(255, 255, 255, .35);  /* row inside a yellow card, and its hover */
+  --m-veil-h: rgba(255, 255, 255, .6);
+  --glow: #FFE58A;        /* lit windows, lamp, the bot's lights */
 
   /* status */
   --err: #9A4510;         /* errors, "Needs info", "Reported" — never red */
@@ -64,9 +73,9 @@
 
   /* bot (Ghar) */
   --bot-body: #FFFFFF;
-  --bot-line: #17150F;
+  --bot-line: var(--mark);
   --bot-face: #FFF3C4;
-  --bot-eye: #17150F;
+  --bot-eye: var(--mark);
 
   /* elevation */
   --shadow: 0 1px 2px rgba(23, 21, 15, .05), 0 10px 30px rgba(23, 21, 15, .08);
@@ -99,8 +108,8 @@
   --surface-2: #22201C;
   --line: #2E2B26;
   --line-2: #3D3A33;
-  --edge: color-mix(in srgb, #F2C230 42%, #121110);
-  --dots: rgba(242, 194, 48, .07);
+  --edge: color-mix(in srgb, var(--m) 42%, var(--bg));
+  --dots: color-mix(in srgb, var(--m) 7%, transparent);
 
   --ink: #F2EFE6;
   --ink-2: #C9C4B6;
@@ -115,6 +124,8 @@
   --m-tint: #4A3D12;
   --m-mid: #B88E14;
   --on-m: #121110;
+  --m-on-ink: #85690D;
+  --m-veil: rgba(0, 0, 0, .12);
 
   --err: #F2A266;
   --err-soft: #2E2014;
@@ -135,8 +146,8 @@
 
   --bot-body: #2C2A25;
   --bot-line: #F2EFE6;
-  --bot-face: #FFE58A;
-  --bot-eye: #17150F;
+  --bot-face: var(--glow);
+  --bot-eye: var(--mark);
 
   --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 30px rgba(0, 0, 0, .45);
   --shadow-2: 0 28px 60px -22px rgba(0, 0, 0, .8);
@@ -178,7 +189,7 @@
   --mosque: #2B3324; --tyre: #080706;
 }
 
-/* scene props: stars/moon, the four street cars, and the moving van (canvas reads these) */
+/* scene props: stars/moon, the four street cars */
 :root,
 [data-theme="light"] {
   --star: #F5E6B8;
@@ -186,16 +197,6 @@
   --car-b-top: #3B3933; --car-b-side: #27251F; --car-b-front: #1E1C17; --car-b-light: #F0A35E;
   --car-c-top: #F4CF5C; --car-c-side: #D9AE2E; --car-c-front: #BF9520; --car-c-light: #FFF4C8;
   --car-d-top: #CFCFC6; --car-d-side: #B8B8AE; --car-d-front: #88887E; --car-d-light: #F0A35E;
-  --van-road: #E2E2DA; --van-lane: #FAFAF8; --van-post: #B8B8AE; --van-node: #FFFFFF; --van-node-line: #B8B8AE;
-  --van-done: #17150F; --van-done-txt: #F2C230; --van-txt: #625F55; --van-body: #F2C230; --van-body-2: #17150F;
-  --van-cab: #E5B21A; --van-glass: #A9C2D1; --van-tyre: #1E1C17; --van-hub: #C8C8BF; --van-mark: #17150F;
-  --van-puff: 98, 95, 85; --van-lamp: #F2D27A;
-}
-[data-theme="dark"] {
-  --van-road: #23211D; --van-lane: #3D3A33; --van-post: #3D3A33; --van-node: #1A1916; --van-node-line: #4A463E;
-  --van-done: #F2C230; --van-done-txt: #121110; --van-txt: #9D988B; --van-body: #F2C230; --van-body-2: #B88E14;
-  --van-cab: #FFD44D; --van-glass: #3F4A50; --van-tyre: #080706; --van-hub: #9D988B; --van-mark: #121110;
-  --van-puff: 242, 239, 230;
 }
 
 /* app rail (design/screens/ag-*.html: .lp --rail-*). The rail stays dark in both themes. */
@@ -206,8 +207,8 @@
   --rail-mute: #8A8578;  /* account kind, secondary text */
   --rail-head: #F2EFE6;  /* logo word, account name */
   --rail-hover: rgba(242, 239, 230, .07);
-  --rail-add: rgba(242, 194, 48, .12); /* "Add listing" row */
-  --rail-add-h: rgba(242, 194, 48, .22);
+  --rail-add: color-mix(in srgb, var(--m) 12%, transparent); /* "Add listing" row */
+  --rail-add-h: color-mix(in srgb, var(--m) 22%, transparent);
   --rail-sep: rgba(242, 239, 230, .08);
 }
 [data-theme="dark"] {
@@ -223,7 +224,7 @@
   --info: #365670;
   --info-soft: #E2EAF1;
   --grey: #B5B0A4;
-  --focus: #17150F;
+  --focus: var(--ink);
   --lift: 0 18px 40px -18px rgba(23, 21, 15, .35);
   --c1: #E3AE17; --c2: #1D1B16; --c3: #365670; --c4: #3F6B2E;
   --c5: #C27A2C; --c6: #6B5BA8; --c7: #2E8C83; --c8: #A39E92;
@@ -232,7 +233,7 @@
   --info: #9DB6CC;
   --info-soft: #232D36;
   --grey: #5E5A52;
-  --focus: #F5CF5A;
+  --focus: var(--m-ink);
   --lift: 0 18px 40px -18px rgba(0, 0, 0, .7);
   --c2: #E8E5DD; --c3: #9DB6CC; --c4: #9DBB83; --c6: #B3A6E0; --c8: #7E796E;
 }

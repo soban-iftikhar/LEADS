@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { CHAT_LIMITS, type ChatTurn } from "@/lib/chatbot";
-import { answerFor, DOORS, GREETINGS, QUICK_CHIPS, splitFollowUps, type GharArea } from "./ghar-faq";
+import { CHAT_LIMITS, isChatTopic, type ChatTopic, type ChatTurn } from "@/lib/chatbot";
+import { siteUrl } from "@/lib/sites";
+import { answerFor, DOORS, GREETINGS, QUICK_CHIPS, splitFollowUps, TOPIC_CHIPS, type GharArea } from "./ghar-faq";
 import { GharPerch } from "./GharPerch";
 import { GharSvg } from "./GharSvg";
 
@@ -73,14 +74,14 @@ type Props = {
 };
 
 /** Streams a reply from /api/chatbot, calling `onText` with the full text so far. Resolves false when AI is unavailable. */
-async function askAi(area: GharArea, history: ChatTurn[], onText: (t: string) => void): Promise<boolean> {
+async function askAi(area: GharArea, topic: ChatTopic | undefined, history: ChatTurn[], onText: (t: string) => void): Promise<boolean> {
   if (area === "admin") return false;
   try {
     const res = await fetch("/api/chatbot", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify({ area, messages: history.slice(-CHAT_LIMITS.historyMessages) }),
+      body: JSON.stringify({ area, topic, messages: history.slice(-CHAT_LIMITS.historyMessages) }),
     });
     if (!res.ok || !res.body) return false;
     const reader = res.body.getReader();
@@ -109,6 +110,8 @@ export function Ghar({ area, cities, answer, tagline = "LEADS helper · replies 
   const [dotSeen, setDotSeen] = useState(false);
   /** The buyer home has him perched on a section (GharPerch), so the corner button steps aside. */
   const [away, setAway] = useState(false);
+  /** The section of the landing page being read (ScrollMotion says which). */
+  const [topic, setTopic] = useState<ChatTopic>();
 
   const looks = useRef<(SVGGElement | null)[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -119,6 +122,7 @@ export function Ghar({ area, cities, answer, tagline = "LEADS helper · replies 
   const moodRef = useRef(mood);
   const shyRef = useRef(shy);
   const shySaid = useRef(false);
+  const askRef = useRef<(text: string) => void>(() => {});
   useEffect(() => {
     openRef.current = open;
     moodRef.current = mood;
@@ -251,14 +255,22 @@ export function Ghar({ area, cities, answer, tagline = "LEADS helper · replies 
 
   // The perched Ghar opens this same chat, and hides while it is open.
   useEffect(() => {
-    const onOpen = () => {
+    const onOpen = (e: Event) => {
       if (!openRef.current) setChat(true);
+      const question = (e as CustomEvent<string | undefined>).detail;
+      if (question) askRef.current(question);
     };
+    const onTopic = (e: Event) => {
+      const next = (e as CustomEvent<string>).detail;
+      if (isChatTopic(next)) setTopic(next);
+    };
+    window.addEventListener("ghar-topic", onTopic);
     const onPerch = (e: Event) => setAway(Boolean((e as CustomEvent<boolean>).detail));
     window.addEventListener("ghar-open", onOpen);
     window.addEventListener("ghar-perch", onPerch);
     return () => {
       window.removeEventListener("ghar-open", onOpen);
+      window.removeEventListener("ghar-topic", onTopic);
       window.removeEventListener("ghar-perch", onPerch);
     };
   }, [setChat]);
@@ -284,7 +296,7 @@ export function Ghar({ area, cities, answer, tagline = "LEADS helper · replies 
     const history: ChatTurn[] = [...msgs.filter((m, i) => i > 0 || m.from === "me").map((m): ChatTurn => ({ role: m.from === "me" ? "user" : "model", text: m.text })), { role: "user", text: q.slice(0, CHAT_LIMITS.messageChars) }];
     let started = false;
     const tool = MARLA_ASK.test(q) ? "marla" : undefined;
-    askAi(area, history, (t) => {
+    askAi(area, topic, history, (t) => {
       const { body, follow } = splitFollowUps(t);
       const msg: Msg = { from: "bot", text: body, follow, tool };
       if (!started) {
@@ -305,12 +317,20 @@ export function Ghar({ area, cities, answer, tagline = "LEADS helper · replies 
     });
   };
 
+  useEffect(() => {
+    askRef.current = ask;
+  });
+
   const send = (e: FormEvent) => {
     e.preventDefault();
     const v = inputRef.current?.value ?? "";
     if (inputRef.current) inputRef.current.value = "";
     ask(v);
   };
+
+  const first = msgs.length === 1 && DOORS[area].length > 0;
+  const follow = !typing && !speaking ? msgs[msgs.length - 1].follow : undefined;
+  const chips = first ? (topic ? TOPIC_CHIPS[topic] : []) : follow?.length ? follow : QUICK_CHIPS[area].slice(0, 4);
 
   const gharCls = typing || speaking ? "g-talk" : shy ? "g-shy" : mood ? `g-${mood}` : "";
   const unread = !dotSeen && !open ? "unread" : "";
@@ -365,12 +385,17 @@ export function Ghar({ area, cities, answer, tagline = "LEADS helper · replies 
             )}
           </div>
           <div className="chips">
-            {(msgs.length === 1 && DOORS[area].length > 0 ? [] : !typing && !speaking && msgs[msgs.length - 1].follow?.length ? msgs[msgs.length - 1].follow! : QUICK_CHIPS[area].slice(0, 4)).map((label) => (
+            {chips.map((label) => (
               <button key={label} type="button" className="qc" onClick={() => ask(label)}>
                 {label}
               </button>
             ))}
           </div>
+          {area === "marketing" && msgs.length > 2 && (
+            <a className="gx-start" href={siteUrl("panel", "/signup")}>
+              Ready? List your property, it&apos;s free
+            </a>
+          )}
           <form className="chat-f" onSubmit={send}>
             <input ref={inputRef} type="text" placeholder={GREETINGS[area].placeholder} aria-label="Message Ghar" autoComplete="off" />
             <button type="submit" aria-label="Send">
@@ -381,7 +406,8 @@ export function Ghar({ area, cities, answer, tagline = "LEADS helper · replies 
           </form>
         </div>
       )}
-      {bubble && !open && !away && (
+      {/* the street story needs the corner of the screen for its own text */}
+      {bubble && !open && !away && topic !== "how" && (
         <div className="bot-say" role="status">
           {bubble}
         </div>

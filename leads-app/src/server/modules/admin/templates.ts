@@ -7,6 +7,7 @@ import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
 import { conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
+import { SENT } from "@/server/modules/messaging/rules";
 import { filterWhere, has, oneOf, refSearch, when, yesNo, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
 import { onOff, tabCounts } from "./lists";
@@ -20,6 +21,8 @@ export const PURPOSE: Record<TemplatePurpose, string> = {
   FORM_LINK: "Form link",
   LEAD_DELIVERED: "Customer",
 };
+/** What the outreach worker sends templates for. */
+const SENDABLE: TemplatePurpose[] = ["BUYER_CAMPAIGN", "PROSPECT_SELLER", "FOLLOW_UP"];
 const META: Record<string, { label: string; tone: PillTone }> = {
   APPROVED: { label: "Approved", tone: "ok" },
   PENDING: { label: "Pending", tone: "info" },
@@ -57,7 +60,7 @@ export async function listTemplates(p: ListParams, take?: number): Promise<ListR
     prisma.messageTemplate.count({ where: where(p) }),
     tabCounts(["all", "approved", "pending", "rejected", "archived"], (t) => prisma.messageTemplate.count({ where: where(p, t) })),
   ]);
-  const sent = await prisma.message.groupBy({ by: ["templateId"], where: { templateId: { in: rows.map((r) => r.id) }, direction: "OUT" }, _count: { _all: true } });
+  const sent = await prisma.message.groupBy({ by: ["templateId"], where: { templateId: { in: rows.map((r) => r.id) }, direction: "OUT", status: { in: SENT } }, _count: { _all: true } });
   return {
     total,
     counts,
@@ -95,11 +98,12 @@ export async function templateStats(): Promise<StatSet> {
     n({ metaStatus: "APPROVED" }),
     n({ metaStatus: "PENDING" }),
     n({ metaStatus: "REJECTED" }),
-    prisma.message.count({ where: { templateId: { not: null }, direction: "OUT" } }),
+    prisma.message.count({ where: { templateId: { not: null }, direction: "OUT", status: { in: SENT } } }),
   ]);
   return {
     total: { label: "Total templates", value: on + off, icon: "doc" },
-    types: (Object.keys(PURPOSE) as TemplatePurpose[]).map((p) => ({ label: PURPOSE[p], value: purposes.find((x) => x.purpose === p)?._count ?? 0, icon: PURPOSE_ICON[p] })),
+    // Form link and Customer have no sender yet, so they only show when a template of theirs exists
+    types: (Object.keys(PURPOSE) as TemplatePurpose[]).filter((p) => SENDABLE.includes(p) || purposes.some((x) => x.purpose === p)).map((p) => ({ label: PURPOSE[p], value: purposes.find((x) => x.purpose === p)?._count ?? 0, icon: PURPOSE_ICON[p] })),
     ends: onOff(on, off),
     more: [
       { label: "Approved by Meta", value: approved, icon: "shield", tone: "ok" },

@@ -4,13 +4,16 @@ import dns from "node:dns/promises";
 import { Prisma, type ProspectStatus } from "@prisma/client";
 import { SIZE_UNIT } from "@/lib/labels";
 import { formatPkr } from "@/lib/format";
-import { typesForForm } from "@/lib/property-types";
+import { propertyType, typesForForm } from "@/lib/property-types";
 import { prisma } from "@/server/db";
 import { conflict, notFound } from "@/server/http/errors";
 import { draftFromAd } from "@/server/integrations/gemini";
 import { mediaStore } from "@/server/integrations/media";
 import { audit } from "@/server/modules/audit/service";
 import { unusableHash } from "@/server/modules/auth/service";
+import { factLines } from "@/server/modules/forms/rules";
+import type { SellerAnswers } from "@/server/modules/forms/schema";
+import { factsFor } from "@/server/modules/listings/facts";
 import { listingSlug } from "@/server/modules/listings/service";
 import { listingTitle, toSqft } from "@/server/modules/listings/rules";
 import { preparePhoto } from "@/server/modules/listings/uploads";
@@ -24,7 +27,8 @@ import { portalFilter } from "./options";
 /**
  * A seller who said yes to our invite gets their portal ad on LEADS (DR-59). Gemini rewrites the
  * ad's text and picks the property type; price, size, area and rooms come from the ad itself; its
- * photos are copied to our store. The listing goes to the Review queue under the seller's own
+ * photos are copied to our store. A seller who filled in our form (DR-63) corrects and completes the
+ * ad: their answers win. The listing goes to the Review queue under the seller's own
  * account (made from their number when they have none), so nothing is shown before staff approve it.
  */
 
@@ -52,7 +56,15 @@ function refusal(p: { status: ProspectStatus; convertedListingId: string | null;
   return null;
 }
 
-export async function makeProspectListing(actor: AdminActor, prospectId: string, opts: { messageId?: string } = {}): Promise<MadeListing> {
+/** The seller's newest answers to our form, if they sent it. */
+async function answersOf(prospectId: string): Promise<SellerAnswers | null> {
+  const s = await prisma.formSubmission.findFirst({ where: { formLink: { prospectOutreachId: prospectId } }, orderBy: { createdAt: "desc" }, select: { data: true } });
+  // written by submitSellerForm, already checked there
+  return (s?.data as SellerAnswers | undefined) ?? null;
+}
+
+/** `actor` is null when the seller's own form makes the listing. */
+export async function makeProspectListing(actor: AdminActor | null, prospectId: string, opts: { messageId?: string } = {}): Promise<MadeListing> {
   const p = await prisma.prospectOutreach.findUnique({
     where: { id: prospectId },
     select: {
@@ -76,6 +88,8 @@ export async function makeProspectListing(actor: AdminActor, prospectId: string,
           locationText: true,
           bedrooms: true,
           bathrooms: true,
+          builtYear: true,
+          isFurnished: true,
           amenities: true,
           sellerName: true,
           agencyName: true,
@@ -94,39 +108,56 @@ export async function makeProspectListing(actor: AdminActor, prospectId: string,
   if (no) throw conflict(no);
 
   const ad = p.masterListing;
-  const kind = adType(ad.category, `${ad.title} ${ad.description ?? ""}`);
+  const told = await answersOf(p.id);
+  const picked = told && propertyType(told.subType);
+  const kind = picked ? { form: picked.form, type: picked.slug } : adType(ad.category, `${ad.title} ${ad.description ?? ""}`);
   if (!kind) throw conflict("We don't list this kind of property.");
-  const size = adSize(Number(ad.sizeValue), ad.sizeUnit, Number(ad.sizeSqft));
-  if (!size) throw conflict("The ad doesn't say how big the property is.");
-  if (ad.pricePkr <= BigInt(0)) throw conflict("The ad has no price.");
-  const region = ad.regionId ? await prisma.region.findFirst({ where: { id: ad.regionId, active: true }, select: { id: true, name: true } }) : null;
-  if (!region) throw conflict("We don't list properties in this ad's city yet.");
-  const area = ad.localityId ? await prisma.locality.findFirst({ where: { id: ad.localityId, regionId: region.id }, select: { id: true, name: true } }) : null;
+  const size = told ? { value: Number(told.sizeValue), unit: told.sizeUnit } : adSize(Number(ad.sizeValue), ad.sizeUnit, Number(ad.sizeSqft));
+  if (!size) throw conflict("The ad doesn't say how big the property is. Send the seller our form to ask.");
+  const pricePkr = told ? BigInt(told.pricePkr) : ad.pricePkr;
+  if (pricePkr <= BigInt(0)) throw conflict("The ad has no price. Send the seller our form to ask.");
+  const localityId = told?.localityId ?? ad.localityId;
   // a listing in review needs its area (also a CHECK in the database)
-  if (!area) throw conflict(`We couldn't match the ad's area (${ad.locationText}) to our list of areas. Add this listing by hand under Listings.`);
+  const area = localityId ? await prisma.locality.findFirst({ where: { id: localityId, ...(told || !ad.regionId ? {} : { regionId: ad.regionId }) }, select: { id: true, name: true, region: { select: { id: true, name: true, active: true } } } }) : null;
+  if (!area) throw conflict(`We couldn't match the ad's area (${ad.locationText}) to our list of areas. Send the seller our form: they pick the area there.`);
+  const region = area.region;
+  if (!region.active) throw conflict("We don't list properties in this ad's city yet.");
 
   // Gemini and the photos take seconds, so they happen before the transaction
+  const words = [ad.description, told?.description].filter(Boolean).join("\n\n");
   const draft = await draftFromAd({
     title: ad.title,
-    description: ad.description ?? "",
+    description: words,
     form: kind.form,
     types: typesForForm(kind.form).map((t) => t.slug),
     city: region.name,
     area: area.name,
     size: `${size.value} ${SIZE_UNIT[size.unit] ?? size.unit}`,
-    price: formatPkr(ad.pricePkr),
-    bedrooms: ad.bedrooms,
-    bathrooms: ad.bathrooms,
-    features: ad.amenities,
+    price: formatPkr(pricePkr),
+    bedrooms: told ? told.bedrooms : ad.bedrooms,
+    bathrooms: told ? told.bathrooms : ad.bathrooms,
+    features: [...ad.amenities, ...(told ? factLines(told) : [])],
   });
-  const description = cleanAdText(draft?.description || ad.description || "");
+  const facts = factsFor(
+    kind.form,
+    told ?? {
+      bedrooms: ad.bedrooms ?? draft?.bedrooms ?? null,
+      bathrooms: ad.bathrooms ?? draft?.bathrooms ?? null,
+      yearBuilt: ad.builtYear,
+      furnishing: ad.isFurnished ? "FURNISHED" : null,
+      isCorner: draft?.corner === true,
+      isParkFacing: draft?.parkFacing === true,
+    },
+  );
+  const description = cleanAdText(draft?.description || words);
   const listingId = crypto.randomUUID();
   const photos = await copyPhotos(photoUrls(ad.imageUrls, ad.url, MAX_PHOTOS), listingId);
   const passwordHash = await unusableHash();
-  const person = sellerName(p.contact.name, ad.sellerName, ad.agencyName);
+  const person = sellerName(told?.name, p.contact.name, ad.sellerName, ad.agencyName);
   const shown = ad.isAgency ? sellerName(ad.agencyName, person) : person;
   const title = listingTitle(kind.form, size.value, size.unit);
-  const homes = kind.form === "HOUSE" || kind.form === "FLAT";
+  // the portal's pin is where the portal put the ad, so it goes when the seller picks another area
+  const pin = localityId === ad.localityId || !ad.localityId;
   const portal = (await portalFilter()).find((o) => o.value === ad.platform)?.label ?? ad.platform;
 
   try {
@@ -145,21 +176,19 @@ export async function makeProspectListing(actor: AdminActor, prospectId: string,
           title,
           description: description || null,
           category: kind.form,
-          subType: pickType(kind.form, kind.type, draft?.type),
+          subType: told ? kind.type : pickType(kind.form, kind.type, draft?.type),
           purpose: ad.purpose === "rent" ? "RENT" : "SALE",
-          pricePkr: ad.pricePkr,
+          pricePkr,
           sizeValue: new Prisma.Decimal(size.value),
           sizeUnit: size.unit,
           sizeSqft: new Prisma.Decimal(toSqft(size.value, size.unit)),
           regionId: region.id,
           localityId: area.id,
-          lat: ad.latitude,
-          lng: ad.longitude,
-          bedrooms: homes ? (ad.bedrooms ?? draft?.bedrooms ?? null) : null,
-          bathrooms: homes ? (ad.bathrooms ?? draft?.bathrooms ?? null) : null,
+          addressText: told?.addressText || null,
+          lat: pin ? ad.latitude : null,
+          lng: pin ? ad.longitude : null,
+          ...facts,
           amenities: [],
-          isCorner: draft?.corner === true,
-          isParkFacing: draft?.parkFacing === true,
           status: "UNDER_REVIEW",
         },
       });
@@ -171,13 +200,13 @@ export async function makeProspectListing(actor: AdminActor, prospectId: string,
       if (opts.messageId) await tx.message.updateMany({ where: { id: opts.messageId, needsReview: true }, data: { needsReview: false, intent: "INTERESTED" } });
       await notifyUser(tx, account.id, "LISTING_IN_REVIEW", { listingId, listingTitle: title, localityName: area.name });
       await audit(tx, {
-        actorId: actor.id,
+        actorId: actor?.id ?? null,
         action: "prospect.converted",
         entity: "listing",
         entityId: listingId,
-        after: { prospectId: p.id, masterListingId: ad.id, customerId: account.id, newAccount: account.made, photos: photos.length, ai: !!draft },
-        summary: `Made ${title} in ${area.name} from ${person}'s ${portal} ad`,
-        ip: actor.ip,
+        after: { prospectId: p.id, masterListingId: ad.id, customerId: account.id, newAccount: account.made, photos: photos.length, ai: !!draft, form: !!told },
+        summary: `Made ${title} in ${area.name} from ${person}'s ${portal} ad${told ? " and their form" : ""}`,
+        ip: actor?.ip,
       });
       return { listingId, title, photos: photos.length, newAccount: account.made, ai: !!draft };
     });

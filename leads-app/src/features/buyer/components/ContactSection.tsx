@@ -5,7 +5,7 @@ import { TOPICS } from "@/server/modules/buyer/schema";
 import { officeDetails, siteContent } from "@/server/modules/site/content";
 import { SupportForm } from "./SupportForm";
 
-/** Contact form at the end of the home page: Website Settings > Home Page > CTA, with the office from Header. */
+/** Contact form at the end of the home page: Website > Buyer site > Home Page > CTA, with the office from Header. */
 export async function ContactSection() {
   const [c, { cta, chat }] = await Promise.all([officeDetails(), siteContent("home")]);
   return (

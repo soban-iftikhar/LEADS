@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Side } from "@/server/modules/admin/duplicates";
 import { PhotoSlider } from "./PhotoSlider";
 
-/** One ad: its photos, what it says, and where it lives. */
+/** One ad: its photos and what it says. */
 function Ad({ s, position, onMove }: { s: Side; position?: number; onMove?: (i: number) => void }) {
   return (
     <section className="dv-ad" aria-label={`${s.portal} ad`}>
@@ -13,11 +13,6 @@ function Ad({ s, position, onMove }: { s: Side; position?: number; onMove?: (i: 
         <span className={`dv-portal p-${s.platform}`}>{s.portal}</span>
         <b>{s.title}</b>
         {s.description && <p>{s.description}</p>}
-        {s.host && (
-          <a href={s.url} target="_blank" rel="noopener noreferrer">
-            Open ad on {s.host} ↗
-          </a>
-        )}
       </div>
     </section>
   );

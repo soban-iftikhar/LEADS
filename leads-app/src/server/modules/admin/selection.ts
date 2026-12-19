@@ -1,14 +1,14 @@
 import "server-only";
 import type { IconName } from "@/components/ui/icons";
 import type { Prisma, ProspectStatus } from "@prisma/client";
-import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet } from "@/lib/admin/resource";
+import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet, type StatusMove } from "@/lib/admin/resource";
 import { MARLA_SQFT } from "@/lib/admin/market";
 import { formatDay } from "@/lib/format";
 import { byLabel } from "@/lib/options";
 import { orderFor } from "@/lib/sort";
 import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
-import { notFound } from "@/server/http/errors";
+import { conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
 import { INT_MAX, days, filterWhere, has, range, refSearch, when, yesNo, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
@@ -146,6 +146,7 @@ export async function listSelection(p: ListParams, take?: number): Promise<ListR
           status: invited ? PROSPECT[invited.status] : { label: "New", tone: "info" },
         },
         action: invited ? null : {},
+        moves: invited ? sellerMoves(invited.status) : undefined,
         meta: invited && canMakeListing(invited.status) ? { prospect: invited.id } : undefined,
       };
     }),
@@ -208,10 +209,31 @@ export async function scrapedTypes() {
   return byLabel(rows.map((r) => ({ value: r.category, label: cap(r.category) })));
 }
 
-/** Invite the sellers of the picked properties. Returns how many were invited and skipped. */
-export async function inviteSellers(actor: AdminActor, ids: string[]): Promise<{ invited: number; noNumber: number }> {
-  const picked = await prisma.masterListing.findMany({ where: { id: { in: ids }, ...notArchived(), prospectOutreach: null }, select: { id: true, contactId: true, title: true } });
-  const withNumber = picked.filter((p): p is typeof p & { contactId: string } => !!p.contactId);
+/** Our message to them is waiting to go or unanswered. */
+const PENDING_INVITE: ProspectStatus[] = ["SELECTED", "CONTACTED"];
+
+/**
+ * Invite the sellers of the picked properties. A seller gets one invite at a time, however many ads
+ * they have (DR-62); someone who asked us to stop gets none. Returns how many were invited and skipped.
+ */
+export async function inviteSellers(actor: AdminActor, ids: string[]): Promise<{ invited: number; noNumber: number; stopped: number; waiting: number }> {
+  const picked = await prisma.masterListing.findMany({
+    where: { id: { in: ids }, ...notArchived(), prospectOutreach: null },
+    orderBy: { score: { rankScore: "desc" } },
+    select: { id: true, contactId: true, title: true, contact: { select: { dnc: true, archivedAt: true, prospectOutreach: { where: { status: { in: PENDING_INVITE } }, take: 1, select: { id: true } } } } },
+  });
+  const skipped = { noNumber: 0, stopped: 0, waiting: 0 };
+  const taken = new Set<string>();
+  const withNumber: { id: string; contactId: string; title: string }[] = [];
+  for (const { id, contactId, title, contact } of picked) {
+    if (!contactId || !contact) skipped.noNumber++;
+    else if (contact.dnc || contact.archivedAt) skipped.stopped++;
+    else if (contact.prospectOutreach.length || taken.has(contactId)) skipped.waiting++;
+    else {
+      taken.add(contactId);
+      withNumber.push({ id, contactId, title });
+    }
+  }
   await prisma.$transaction(async (tx) => {
     for (const p of withNumber) {
       const po = await tx.prospectOutreach.create({ data: { masterListingId: p.id, contactId: p.contactId, selectedById: actor.id } });
@@ -228,7 +250,35 @@ export async function inviteSellers(actor: AdminActor, ids: string[]): Promise<{
         ip: actor.ip,
       });
   });
-  return { invited: withNumber.length, noNumber: picked.length - withNumber.length };
+  return { invited: withNumber.length, ...skipped };
+}
+
+// ---------------------------------------------------------------- status by hand (DR-64)
+
+/** What our team can learn on a call or in their own WhatsApp. Listed comes from Make listing, Stopped from Contacts. */
+const BY_HAND: ProspectStatus[] = ["CONTACTED", "REPLIED", "INTERESTED", "DECLINED", "NO_REPLY"];
+const FINAL: ProspectStatus[] = ["CONVERTED", "STOPPED"];
+
+const sellerMoves = (now: ProspectStatus): StatusMove[] =>
+  FINAL.includes(now)
+    ? []
+    : BY_HAND.filter((s) => s !== now).map((value) => ({ value, label: PROSPECT[value].label, ...(now === "SELECTED" ? { text: "Our invite hasn't gone out yet, so it is taken back." } : {}) }));
+
+/** Where an invited seller is, set by a person. `id` is the property's. */
+export async function setSellerState(actor: AdminActor, id: string, to: string): Promise<string> {
+  return prisma.$transaction(async (tx) => {
+    const p = await tx.prospectOutreach.findUnique({ where: { masterListingId: id }, select: { id: true, status: true, masterListing: { select: { title: true } } } });
+    if (!p) throw notFound("This property's seller isn't invited yet.");
+    const move = sellerMoves(p.status).find((m) => m.value === to);
+    if (!move) throw conflict(p.status === "CONVERTED" ? "This seller's listing is already made." : "This seller can't be set to that from where they are now.");
+    const status = move.value as ProspectStatus;
+    const { count } = await tx.prospectOutreach.updateMany({ where: { id: p.id, status: p.status }, data: { status } });
+    if (!count) throw conflict("Someone changed this seller a moment ago. Reload the page and try again.");
+    // an invite nobody sent yet would only confuse someone we already spoke to
+    if (p.status === "SELECTED" || status === "DECLINED") await tx.message.deleteMany({ where: { prospectOutreachId: p.id, direction: "OUT", status: { in: ["QUEUED", "PENDING_STAFF"] } } });
+    await audit(tx, { actorId: actor.id, action: "prospect.updated", entity: "masterListing", entityId: id, before: { status: p.status }, after: { status }, summary: `Seller of ${p.masterListing.title} set to ${move.label}`, ip: actor.ip });
+    return `Seller set to ${move.label}`;
+  });
 }
 
 /** For the numbers per filter. */

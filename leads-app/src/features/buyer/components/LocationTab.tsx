@@ -77,7 +77,7 @@ export function LocationTab({ listingId, address, lat, lng, exact, near }: { lis
   const layers = useMemo<PlaceLayer[]>(
     () => [
       ...KINDS.filter((k) => on.has(k.key)).map((k) => ({ ...k, places: places[k.key] ?? [] })),
-      ...(search ? [{ key: "search", label: search.label, icon: "star" as const, color: "#141413", places: search.places }] : []),
+      ...(search ? [{ key: "search", label: search.label, icon: "star" as const, color: "var(--b-mark)", places: search.places }] : []),
     ],
     [on, places, search],
   );

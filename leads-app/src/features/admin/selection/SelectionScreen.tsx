@@ -8,36 +8,59 @@ import { useToast } from "@/components/ui/Toast";
 import type { Row } from "@/lib/admin/resource";
 import { ResourceTable } from "@/features/admin/resource-table/ResourceTable";
 import { RowButton } from "@/features/admin/resource-table/RowButton";
-import { inviteProperties, makeListingAction } from "./actions";
+import { inviteProperties, makeListingAction, sendFormAction } from "./actions";
 
 type Props = Omit<ComponentProps<typeof ResourceTable>, "review" | "rowAction" | "rowExtras">;
 
-/** Selection: invite sellers, and make the listing of one who said yes (DR-59). */
+const NO_RIGHT = "you don't have this permission";
+
+/** Selection: invite sellers, then send one who said yes our form (DR-63) or make their listing at once (DR-59). */
 export function SelectionScreen(list: Props) {
-  const [making, setMaking] = useState<Row | null>(null);
+  const [asking, setAsking] = useState<{ row: Row; what: "form" | "listing" } | null>(null);
   return (
     <>
       <ResourceTable
         {...list}
         rowAction={inviteProperties}
         rowExtras={(row) =>
-          row.meta?.prospect ? <RowButton icon="house" label="Make listing" off={!list.can.run && "you don't have this permission"} onClick={() => setMaking(row)} /> : null
+          row.meta?.prospect ? (
+            <>
+              <RowButton icon="doc" label="Send form" off={!list.can.run && NO_RIGHT} onClick={() => setAsking({ row, what: "form" })} />
+              <RowButton icon="house" label="Make listing" off={!list.can.run && NO_RIGHT} onClick={() => setAsking({ row, what: "listing" })} />
+            </>
+          ) : null
         }
       />
-      {making?.meta?.prospect && <MakeListingDialog row={making} prospectId={making.meta.prospect} onClose={() => setMaking(null)} />}
+      {asking?.row.meta?.prospect && <SellerDialog row={asking.row} what={asking.what} prospectId={asking.row.meta.prospect} onClose={() => setAsking(null)} />}
     </>
   );
 }
 
-function MakeListingDialog({ row, prospectId, onClose }: { row: Row; prospectId: string; onClose: () => void }) {
+const ASK = {
+  form: {
+    title: "Send them the form?",
+    button: "Send form",
+    text: (ad: string) => `The seller of “${ad}” gets a WhatsApp link to a short form with what their ad left out, like beds or parking. When they send it, their listing is made and goes to the Review queue.`,
+    run: sendFormAction,
+  },
+  listing: {
+    title: "Make their listing?",
+    button: "Make listing",
+    text: (ad: string) => `Only when the seller agreed to be listed. AI writes the listing from their ad “${ad}”, its photos are copied, and it goes to the Review queue under the seller's account. This takes a few seconds.`,
+    run: makeListingAction,
+  },
+};
+
+function SellerDialog({ row, what, prospectId, onClose }: { row: Row; what: keyof typeof ASK; prospectId: string; onClose: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
+  const ask = ASK[what];
   const title = typeof row.cells.title === "string" ? row.cells.title : "this property";
 
-  const make = () =>
+  const go = () =>
     start(async () => {
-      const r = await makeListingAction({ prospectId });
+      const r = await ask.run({ prospectId });
       toast(r.ok ? r.message : r.error);
       if (!r.ok) return;
       onClose();
@@ -46,21 +69,21 @@ function MakeListingDialog({ row, prospectId, onClose }: { row: Row; prospectId:
 
   return (
     <Modal
-      title="Make their listing?"
+      title={ask.title}
       onClose={pending ? () => {} : onClose}
       footer={
         <>
           <Button onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button variant="primary" loading={pending} onClick={make}>
-            Make listing
+          <Button variant="primary" loading={pending} onClick={go}>
+            {ask.button}
           </Button>
         </>
       }
     >
       <p className="muted" style={{ margin: 0 }}>
-        Only when the seller agreed to be listed. AI writes the listing from their ad “{title}”, its photos are copied, and it goes to the Review queue under the seller&apos;s account. This takes a few seconds.
+        {ask.text(title)}
       </p>
     </Modal>
   );

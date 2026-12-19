@@ -56,8 +56,8 @@ describe("listings", () => {
     expect(await prisma.listing.findUnique({ where: { id: l.id } })).toMatchObject({ title: "10 Marla house", pricePkr: BigInt(2_000_000), bedrooms: 3, bathrooms: null, status: "APPROVED" });
     await saveListing(me, { ...input, state: "PAUSED" });
     expect((await prisma.listing.findUnique({ where: { id: l.id } }))!.status).toBe("PAUSED");
-    await expect(saveListing(me, { ...input, state: "REJECTED" })).rejects.toMatchObject({ errors: { state: expect.any(String) } });
-    expect(await prisma.auditLog.count({ where: { action: "listing.updated", entityId: l.id } })).toBe(2);
+    await expect(saveListing(me, { ...input, state: "REJECTED" })).rejects.toMatchObject({ errors: { stateNote: expect.any(String) } });
+    expect(await prisma.auditLog.count({ where: { action: "listing.updated", entityId: l.id } })).toBe(3);
   });
 
   it("adds one for a customer, approves it and sells it a package", async () => {

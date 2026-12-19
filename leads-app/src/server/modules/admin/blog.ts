@@ -16,7 +16,7 @@ import { filterWhere, has, oneOf, refSearch, when, type FilterMap } from "./filt
 import type { AdminActor } from "./guard";
 import { onOff, startOfMonth, tabCounts } from "./lists";
 
-/** Articles of the buyer site (Website > Blog, DR-50, DR-55), app.blog_posts. */
+/** Articles of the buyer site (Blog in the admin, DR-50, DR-55, DR-65), app.blog_posts. */
 
 const FILTERS: FilterMap<Prisma.BlogPostWhereInput> = { category: (v) => when(oneOf(v, BLOG_CATEGORIES), (category) => ({ category })) };
 
@@ -128,7 +128,7 @@ export async function saveArticle(actor: AdminActor, { id, publishDate, publishT
     const before = id ? await tx.blogPost.findFirst({ where: { id, ...notArchived() }, select: { published: true, publishedAt: true } }) : null;
     if (id && !before) throw notFound("We couldn't find that blog.");
     if (await tx.blogPost.findFirst({ where: { slug: input.slug, ...(id ? { id: { not: id } } : {}) }, select: { id: true } })) throw conflict("Another blog has this slug.", { slug: "Another blog has this slug" });
-    const state = publishState({ now, at: karachiTime(publishDate, publishTime), ticked: publishNow, before, mayPublish: can(actor.grants, "website", "publish") });
+    const state = publishState({ now, at: karachiTime(publishDate, publishTime), ticked: publishNow, before, mayPublish: can(actor.grants, "blog", "publish") });
     if (!state) throw badInput({ publishDate: "Choose a later date, or tick Publish immediately" });
     const data = { ...input, focusKeywords: [...new Set(input.focusKeywords)], body: cleanHtml(input.body), ...state };
     const row = id ? await tx.blogPost.update({ where: { id }, data, select: { id: true } }) : await tx.blogPost.create({ data, select: { id: true } });

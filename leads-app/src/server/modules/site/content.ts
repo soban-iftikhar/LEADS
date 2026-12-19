@@ -6,7 +6,7 @@ import { NETWORKS, SITE, type SiteContent, type SitePageKey } from "@/lib/site-c
 import { setting, type StoredContent } from "@/server/modules/settings/service";
 
 /**
- * The texts of the public sites (Website Settings, DR-55): what staff saved, or the text in
+ * The texts of the public sites (Website in the admin, DR-55, DR-65): what staff saved, or the text in
  * lib/site-content where they changed nothing. A saved value that no longer passes its check falls
  * back too, so content can't take a page down.
  */

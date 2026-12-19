@@ -7,7 +7,7 @@
 .adm .mbar .tg2{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:var(--m-ink);white-space:nowrap}
 .adm .mbar .tg2 svg{transition:transform .35s cubic-bezier(.32,.72,0,1)}
 .adm .mbar .tg2.open svg{transform:rotate(180deg)}
-.adm .ncount{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;padding:0 7px;margin-right:10px;border-radius:3px;background:var(--m);color:#17150F;font:700 12px var(--font-mono);vertical-align:1px}
+.adm .ncount{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;padding:0 7px;margin-right:10px;border-radius:3px;background:var(--m);color:var(--on-m);font:700 12px var(--font-mono);vertical-align:1px}
 .adm .mg-w{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s cubic-bezier(.32,.72,0,1)}
 .adm .mg-w.open{grid-template-rows:1fr}
 .adm .mg-w>div{overflow:hidden}
@@ -18,8 +18,8 @@
 .adm .ny b{font-size:30px;font-weight:800;letter-spacing:-.04em;line-height:1.15}
 .adm .ny .t{font-size:14px;font-weight:600}
 .adm .ny small{font-size:12.5px;color:var(--ink-3)}
-.adm .ny.hot{background:var(--m);border-color:var(--m);color:#17150F}
-.adm .ny.hot small{color:rgba(23,21,15,.7)}
+.adm .ny.hot{background:var(--m);border-color:var(--m);color:var(--on-m)}
+.adm .ny.hot small{color:color-mix(in srgb,var(--on-m) 70%,transparent)}
 .adm .ny .arw{position:absolute;top:20px;right:18px;transition:transform .2s}
 .adm .ny:hover .arw{transform:translateX(3px)}
 .adm .mgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--line);border-top:1px solid var(--line)}

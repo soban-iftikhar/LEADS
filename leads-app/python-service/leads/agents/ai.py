@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 
+from leads.apikeys import stored_key
 from leads.settings import get_settings
 
 log = logging.getLogger(__name__)
@@ -48,11 +49,16 @@ def _sdk_generate(api_key: str, model: str) -> Generate:
     return generate
 
 
-@lru_cache
+@lru_cache(maxsize=4)
+def _client(api_key: str, model: str) -> Generate:
+    return _sdk_generate(api_key, model)
+
+
 def default_generate() -> Generate | None:
-    """The configured Gemini model, or None when GEMINI_API_KEY is not set."""
+    """The configured Gemini model: the key saved in Settings > API keys, else GEMINI_API_KEY. None without either."""
     s = get_settings()
-    return _sdk_generate(s.gemini_api_key, s.gemini_model) if s.gemini_api_key else None
+    key = stored_key("gemini") or s.gemini_api_key
+    return _client(key, s.gemini_model) if key else None
 
 
 def model_name() -> str:
@@ -87,7 +93,8 @@ AUDIENCES = {
     "buyer": ("a possible buyer of this property", "mention the price and area, and end by asking if they are interested. "
               "Include the link if one is given."),
     "seller": ("the owner who advertised this property on a property portal",
-               "say we can find serious buyers for it on LEADS, and end by asking if they would like to hear more. "
+               "say we can find serious buyers for it on LEADS, and keep the sentence that says what happens if they "
+               "agree: we put this property on LEADS with the details and photos of their ad. End by asking for a yes. "
                "Don't mention any fee or promise a sale."),
 }
 

@@ -6,6 +6,7 @@
 @import "../src/styles/extras.css";
 @import "../src/styles/admin.css";
 @import "../src/styles/ghar-chat.css";
+@import "../src/styles/landing.css";
 
 @theme inline {
   --color-bg: var(--bg);
@@ -54,15 +55,15 @@ body {
 .dd li{display:flex;align-items:center;gap:10px;min-height:38px;padding:8px 12px;border-radius:9px;cursor:pointer;user-select:none}
 .dd .dd-l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dd li[data-active]{background:var(--m-soft,#fbf1cf)}
-.dd li[aria-selected="true"]{font-weight:650;background:var(--m,#f2c230);color:#17150f}
+.dd li[aria-selected="true"]{font-weight:650;background:var(--m,#f2c230);color:var(--on-m)}
 .dd li[aria-selected="true"][data-active]{background:var(--m-h,#e5b21a)}
-.dd .dd-ck{flex:none;color:#17150f}
+.dd .dd-ck{flex:none;color:var(--on-m)}
 .dd li[aria-disabled="true"]{opacity:.45;cursor:default}
 [data-site="buyer"] .dd{background:var(--b-bg);color:var(--b-ink);border-color:var(--b-line);border-radius:var(--b-r-md);font-family:var(--font-poppins,inherit),sans-serif;font-size:14px}
 [data-site="buyer"] .dd li[data-active]{background:var(--b-ys)}
-[data-site="buyer"] .dd li[aria-selected="true"]{background:var(--b-y);color:#141413}
+[data-site="buyer"] .dd li[aria-selected="true"]{background:var(--b-y);color:var(--b-on-y)}
 [data-site="buyer"] .dd li[aria-selected="true"][data-active]{background:var(--b-yh)}
-[data-site="buyer"] .dd .dd-ck{color:#141413}
+[data-site="buyer"] .dd .dd-ck{color:var(--b-on-y)}
 @keyframes dd-in{from{opacity:0;transform:translateY(-4px) scale(.98)}}
 .dd.up{animation-name:dd-in-up}
 @keyframes dd-in-up{from{opacity:0;transform:translateY(4px) scale(.98)}}
@@ -79,7 +80,7 @@ body {
 .lamp .glow{opacity:0;transition:opacity 700ms}
 .lamp .hint{opacity:0;transition:opacity 300ms}
 .lamp:hover .hint,.lamp:focus-visible .hint{opacity:1}
-:root[data-theme="dark"] .lamp .bulb{fill:#FFE58A;stroke:var(--m,#F2C230)}
+:root[data-theme="dark"] .lamp .bulb{fill:var(--glow);stroke:var(--m)}
 :root[data-theme="dark"] .lamp .glow{opacity:1}
 .lamp:focus-visible{outline:none}
 .lamp:focus-visible .bead{stroke:var(--m);stroke-width:3}
@@ -93,7 +94,7 @@ body {
    same with --b-edge in buyer.css. */
 .app-ui .card,.app-ui .modal,.app-ui .sec,.app-ui .chat,.app-ui .acct-menu,.app-ui .combo-list,.app-ui .docbox,.app-ui .acard,
 .adm .card,.adm .dialog,.adm .modal,.adm .err-state,
-.mkt .card,.mkt .tray,.mkt .toast,.mkt .chat,
+.mkt .card,.mkt .chat,
 .auth-ui .fcard,.auth-ui .facts,.auth-ui .chat,
 .dd{border-color:var(--edge)}
 

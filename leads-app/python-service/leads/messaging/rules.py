@@ -75,8 +75,13 @@ def placeholders(body: str) -> list[str]:
 
 
 def render(body: str, values: dict[str, str | None]) -> str:
-    """Fills {{placeholders}}; a missing value leaves no gap ("Hello {{buyer_name}}!" -> "Hello!")."""
-    text = _PLACEHOLDER.sub(lambda m: str(values.get(m.group(1)) or ""), body)
+    """Fills {{placeholders}}; a missing value leaves no gap ("Hello {{buyer_name}}!" -> "Hello!"), and a
+    line that held nothing else (the link) goes with it."""
+    def fill(line: str) -> str:
+        return _PLACEHOLDER.sub(lambda m: str(values.get(m.group(1)) or ""), line)
+
+    lines = [(line, fill(line)) for line in body.split("\n")]
+    text = "\n".join(filled for line, filled in lines if filled.strip() or not line.strip())
     text = re.sub(r"[ \t]+([,.!?])", r"\1", text)  # "Hello !" -> "Hello!"
     text = re.sub(r"([,])(?=[,.!?])", "", text)  # "Hello,!" -> "Hello!"
     return re.sub(r"[ \t]{2,}", " ", text).strip()

@@ -2,15 +2,16 @@ import "server-only";
 import type { IconName } from "@/components/ui/icons";
 import type { Prisma, ReportStatus } from "@prisma/client";
 import { listingRef } from "@/features/buyer/format";
-import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet } from "@/lib/admin/resource";
+import { pageWindow, shortRef, type ListParams, type ListResult, type PillTone, type RecordDetails, type Row, type StatSet, type StatusMove } from "@/lib/admin/resource";
 import { formatDateTime, formatDay, maskPhone } from "@/lib/format";
 import { REPORT_REASONS } from "@/lib/labels";
 import { orderFor } from "@/lib/sort";
 import { revealPhone } from "@/server/crypto/phone";
 import { prisma } from "@/server/db";
 import { archiveScope, notArchived } from "@/server/db/soft-delete";
-import { conflict, notFound } from "@/server/http/errors";
+import { badInput, conflict, notFound } from "@/server/http/errors";
 import { audit } from "@/server/modules/audit/service";
+import { spoken } from "@/server/modules/messaging/rules";
 import { notifyUser } from "@/server/modules/notifications/service";
 import { days, filterWhere, has, oneOf, refSearch, when, type FilterMap } from "./filters";
 import type { AdminActor } from "./guard";
@@ -97,6 +98,7 @@ export async function listReports(p: ListParams, take?: number): Promise<ListRes
           status: PILL[r.status],
         },
         action: r.status === "OPEN" ? {} : null,
+        moves: REPORT_MOVES[r.status],
       };
     }),
   };
@@ -129,7 +131,7 @@ export async function reportDetails(id: string): Promise<RecordDetails> {
   const r = await prisma.leadReport.findUnique({ where: { id }, select: { details: true, lead: { select: { source: true, contactId: true, listingId: true, note: true } } } });
   if (!r) throw notFound("We couldn't find that report.");
   const messages = await prisma.message.findMany({
-    where: { contactId: r.lead.contactId, campaignTarget: { campaign: { listingId: r.lead.listingId } } },
+    where: { contactId: r.lead.contactId, campaignTarget: { campaign: { listingId: r.lead.listingId } }, ...spoken },
     orderBy: { createdAt: "asc" },
     take: 30,
     select: { direction: true, body: true, createdAt: true },
@@ -142,11 +144,29 @@ export async function reportDetails(id: string): Promise<RecordDetails> {
   };
 }
 
+const ACCEPT: StatusMove = { value: "UPHELD", label: "Accepted", text: "The lead stops counting toward the package, so the customer gets another one. They are told." };
+/** A rejected report can still be accepted when the customer turns out to be right; an accepted one stays. */
+const REPORT_MOVES: Partial<Record<ReportStatus, StatusMove[]>> = {
+  OPEN: [ACCEPT, { value: "REJECTED", label: "Rejected", text: "The lead stays in the package. The customer is told.", ask: "Why is it rejected?" }],
+  REJECTED: [ACCEPT],
+};
+
+/** The status dropdown of the reports list. */
+export async function setReportState(actor: AdminActor, id: string, to: string, note: string): Promise<string> {
+  const r = await prisma.leadReport.findFirst({ where: { id, ...notArchived() }, select: { status: true } });
+  if (!r) throw notFound("We couldn't find that report.");
+  const move = REPORT_MOVES[r.status]?.find((m) => m.value === to);
+  if (!move) throw conflict("This report can't be set to that from where it is now.");
+  if (move.ask && note.length < 3) throw badInput({ note: "Write a short reason" });
+  const buyer = await decideReport(actor, id, to === "UPHELD", note, r.status);
+  return to === "UPHELD" ? `Report accepted · ${buyer} no longer counts` : `Report rejected · ${buyer} stays in the package`;
+}
+
 /** Accepting: the lead stops counting toward the order, so the customer gets another one. Rejecting: the lead stays theirs. */
-export async function decideReport(actor: AdminActor, id: string, accept: boolean, note: string): Promise<string> {
+export async function decideReport(actor: AdminActor, id: string, accept: boolean, note: string, from: ReportStatus = "OPEN"): Promise<string> {
   return prisma.$transaction(async (tx) => {
-    // only an open report: two people deciding at once is one decision
-    const { count } = await tx.leadReport.updateMany({ where: { id, status: "OPEN", ...notArchived() }, data: { status: accept ? "UPHELD" : "REJECTED", decidedById: actor.id, decidedAt: new Date(), decisionNote: note || null } });
+    // only from the status it was seen in: two people deciding at once is one decision
+    const { count } = await tx.leadReport.updateMany({ where: { id, status: from, ...notArchived() }, data: { status: accept ? "UPHELD" : "REJECTED", decidedById: actor.id, decidedAt: new Date(), decisionNote: note || null } });
     if (!count) throw conflict("That report was already decided.");
     const { leadId, lead } = await tx.leadReport.findUniqueOrThrow({ where: { id }, select: { leadId: true, lead: { select: { buyerName: true, customerId: true, orderId: true, countsTowardOrder: true } } } });
     await tx.lead.update({ where: { id: leadId }, data: accept ? { status: "REPORT_UPHELD", countsTowardOrder: false } : { status: "REPORT_REJECTED" } });
@@ -166,7 +186,7 @@ export async function decideReport(actor: AdminActor, id: string, accept: boolea
  * A package that ended full owes one lead again. While its window is open it reopens and its
  * campaign carries on; after the window that lead is paid back with the rest (DR-11).
  */
-async function returnLeadToPackage(tx: Prisma.TransactionClient, orderId: string, actorId: string): Promise<void> {
+export async function returnLeadToPackage(tx: Prisma.TransactionClient, orderId: string, actorId: string): Promise<void> {
   const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true, windowEndsAt: true, pricePerLeadPkr: true, campaign: { select: { id: true, status: true } }, cashback: { select: { status: true } } } });
   if (o.status !== "COMPLETED" && o.status !== "EXPIRED") return; // still running: its campaign simply finds one more
   if (o.windowEndsAt && o.windowEndsAt > new Date()) {

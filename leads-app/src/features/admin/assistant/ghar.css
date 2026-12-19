@@ -1,6 +1,5 @@
 /* Ghar in the admin: the customer app's rules under .adm (same keyframes), squared to the admin design */
-.adm .ghar{display:block;width:100%;height:100%;overflow:visible;--bot-face:#FFF3C4;--bot-eye:#17150F}
-:root[data-theme="dark"] .adm .ghar{--bot-face:#FFE58A}
+.adm .ghar{display:block;width:100%;height:100%;overflow:visible}
 .adm .ghar .eye{transform-box:fill-box;transform-origin:center;animation:ap-blink 4.6s infinite}
 @keyframes ap-blink{0%,45%,49%,100%{transform:scaleY(1)}47%{transform:scaleY(.1)}}
 .adm .ghar .look{transition:transform 180ms ease-out}
@@ -17,7 +16,7 @@
 @keyframes ap-gPing{0%{opacity:.9;transform:scale(.4)}100%{opacity:0;transform:scale(2.4)}}
 .adm .ghar .cup{transform-box:fill-box;transform-origin:center}
 .adm .ghar .mic{fill:var(--m)}
-:root[data-theme="dark"] .adm .ghar .pin-h{fill:#FFE58A}
+:root[data-theme="dark"] .adm .ghar .pin-h{fill:var(--glow)}
 .adm .g-happy .eo,.adm .bot-btn:hover .eo{opacity:0}
 .adm .g-happy .eh,.adm .bot-btn:hover .eh{opacity:1}
 .adm .bot-btn:hover .cup{animation:ap-cupW 500ms ease-in-out 2}
@@ -29,7 +28,7 @@
 .adm .g-talk .smk:nth-child(3){animation-delay:.9s}
 @keyframes ap-smoke{0%{opacity:0;transform:translate(0,4px) scale(.4)}25%{opacity:.7}100%{opacity:0;transform:translate(-6px,-16px) scale(1.3)}}
 .adm .g-talk .mic{animation:ap-micB 480ms ease-in-out infinite alternate}
-@keyframes ap-micB{to{fill:#FFE58A}}
+@keyframes ap-micB{to{fill:var(--glow)}}
 .adm .g-shy .eo,.adm .g-sleep .eo{opacity:0}
 .adm .g-shy .ec,.adm .g-sleep .ec{opacity:1}
 .adm .g-shy .look{transform:none!important}
@@ -57,8 +56,8 @@
 @keyframes ap-chatIn{from{opacity:0;transform:translateY(30px) scale(.7)}to{opacity:1;transform:none}}
 .adm .chat-h{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 10px;background:var(--m);color:var(--on-m)}
 .adm .chat-h .mini{width:50px;height:50px;flex:none}
-.adm .chat-h .mini .ghar{--bot-line:#17150F;--bot-body:#FFFFFF}
-.adm .chat-h .x{margin-left:auto;width:36px;height:36px;border-radius:50%;border:0;background:rgba(23,21,15,.1);color:var(--on-m);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.adm .chat-h .mini .ghar{--bot-line:var(--mark);--bot-body:#FFFFFF}
+.adm .chat-h .x{margin-left:auto;width:36px;height:36px;border-radius:50%;border:0;background:color-mix(in srgb,var(--on-m) 10%,transparent);color:var(--on-m);cursor:pointer;display:flex;align-items:center;justify-content:center}
 .adm .chat-b{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
 .adm .msg{max-width:84%;padding:10px 13px;font-size:14.5px;line-height:1.45;animation:ap-msgIn 380ms cubic-bezier(.34,1.56,.64,1) both}
 .adm .msg.bot-m{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:4px 16px 16px 16px}
@@ -78,8 +77,8 @@
 .adm .chat-f button{width:46px;height:46px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform 300ms cubic-bezier(.34,1.56,.64,1)}
 .adm .chat-f button:hover{transform:rotate(-20deg) scale(1.06)}
 .adm .chat{border-radius:8px;width:min(380px,calc(100vw - 24px))}
-.adm .chat-h{background:var(--m);color:#17150F}
-.adm .chat-h .x{border-radius:4px;background:rgba(23,21,15,.1);color:#17150F}
+.adm .chat-h{background:var(--m);color:var(--on-m)}
+.adm .chat-h .x{border-radius:4px;background:color-mix(in srgb,var(--on-m) 10%,transparent);color:var(--on-m)}
 .adm .msg{border-radius:10px;white-space:pre-line}
 .adm .msg.me-m{background:var(--ink);color:var(--bg);font-weight:500}
 .adm .msg .go{display:block;margin-top:8px;color:var(--m-ink);font-size:13px;font-weight:700}

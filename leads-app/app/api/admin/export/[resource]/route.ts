@@ -7,6 +7,7 @@ import { actorOf, mayInConsole } from "@/server/access";
 import { forbidden, notFound } from "@/server/http/errors";
 import { route } from "@/server/http/route";
 import { tablePdf } from "@/server/modules/admin/export-pdf";
+import { siteTheme } from "@/server/modules/site/theme";
 
 type Resource = ReturnType<typeof adminResource>;
 
@@ -77,6 +78,7 @@ async function pdf(resource: Resource, params: ListParams, columns: Column[]): P
   const shown = rows.slice(0, PDF_MAX_ROWS);
   const used = await filtersUsed(resource, params);
   return tablePdf({
+    theme: await siteTheme(),
     title: resource.config.title,
     lines: [
       ...(used ? [used] : []),

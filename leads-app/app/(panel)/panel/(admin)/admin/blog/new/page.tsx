@@ -7,8 +7,8 @@ import { requireStaffPage } from "@/server/access";
 export const metadata: Metadata = { title: "Add Blog" };
 
 export default async function AddBlogPage() {
-  const { grants } = await requireStaffPage("website:create", "/admin/website/blog/new");
-  const mayPublish = can(grants, "website", "publish");
+  const { grants } = await requireStaffPage("blog:create", "/admin/blog/new");
+  const mayPublish = can(grants, "blog", "publish");
   return (
     <BlogForm
       state="new"

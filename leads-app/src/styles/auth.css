@@ -79,8 +79,7 @@
 @keyframes au-doneIn{from{transform:scale(0) rotate(-120deg)}to{transform:none}}
 .auth-ui .next{display:flex;gap:14px;align-items:center;padding:16px;border-radius:18px;background:var(--surface);border:1px solid var(--line);margin-top:26px}
 .auth-ui .next .n{width:42px;height:42px;border-radius:13px;background:var(--m-soft);color:var(--m-ink);display:flex;align-items:center;justify-content:center;font:700 15px var(--font-mono),monospace;flex:none}
-.auth-ui .ghar{display:block;width:100%;height:100%;overflow:visible;--bot-face:#FFF3C4;--bot-eye:#17150F}
-:root[data-theme="dark"] .auth-ui .ghar{--bot-face:#FFE58A}
+.auth-ui .ghar{display:block;width:100%;height:100%;overflow:visible}
 .auth-ui .ghar .eye{transform-box:fill-box;transform-origin:center;animation:au-blink 4.6s infinite}
 @keyframes au-blink{0%,45%,49%,100%{transform:scaleY(1)}47%{transform:scaleY(.1)}}
 .auth-ui .ghar .look{transition:transform 180ms ease-out}
@@ -97,7 +96,7 @@
 @keyframes au-gPing{0%{opacity:.9;transform:scale(.4)}100%{opacity:0;transform:scale(2.4)}}
 .auth-ui .ghar .cup{transform-box:fill-box;transform-origin:center}
 .auth-ui .ghar .mic{fill:var(--m)}
-:root[data-theme="dark"] .auth-ui .ghar .pin-h{fill:#FFE58A}
+:root[data-theme="dark"] .auth-ui .ghar .pin-h{fill:var(--glow)}
 .auth-ui .g-happy .eo,.auth-ui .bot-btn:hover .eo{opacity:0}
 .auth-ui .g-happy .eh,.auth-ui .bot-btn:hover .eh{opacity:1}
 .auth-ui .bot-btn:hover .cup{animation:au-cupW 500ms ease-in-out 2}
@@ -109,7 +108,7 @@
 .auth-ui .g-talk .smk:nth-child(3){animation-delay:.9s}
 @keyframes au-smoke{0%{opacity:0;transform:translate(0,4px) scale(.4)}25%{opacity:.7}100%{opacity:0;transform:translate(-6px,-16px) scale(1.3)}}
 .auth-ui .g-talk .mic{animation:au-micB 480ms ease-in-out infinite alternate}
-@keyframes au-micB{to{fill:#FFE58A}}
+@keyframes au-micB{to{fill:var(--glow)}}
 .auth-ui .g-shy .eo,.auth-ui .g-sleep .eo{opacity:0}
 .auth-ui .g-shy .ec,.auth-ui .g-sleep .ec{opacity:1}
 .auth-ui .g-shy .look{transform:none!important}
@@ -137,8 +136,8 @@
 @keyframes au-chatIn{from{opacity:0;transform:translateY(30px) scale(.7)}to{opacity:1;transform:none}}
 .auth-ui .chat-h{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 10px;background:var(--m);color:var(--on-m)}
 .auth-ui .chat-h .mini{width:50px;height:50px;flex:none}
-.auth-ui .chat-h .mini .ghar{--bot-line:#17150F;--bot-body:#FFFFFF}
-.auth-ui .chat-h .x{margin-left:auto;width:36px;height:36px;border-radius:50%;border:0;background:rgba(23,21,15,.1);color:var(--on-m);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.auth-ui .chat-h .mini .ghar{--bot-line:var(--mark);--bot-body:#FFFFFF}
+.auth-ui .chat-h .x{margin-left:auto;width:36px;height:36px;border-radius:50%;border:0;background:color-mix(in srgb,var(--on-m) 10%,transparent);color:var(--on-m);cursor:pointer;display:flex;align-items:center;justify-content:center}
 .auth-ui .chat-b{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
 .auth-ui .msg{max-width:84%;padding:10px 13px;font-size:14.5px;line-height:1.45;animation:au-msgIn 380ms cubic-bezier(.34,1.56,.64,1) both}
 .auth-ui .msg.bot-m{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:4px 16px 16px 16px}

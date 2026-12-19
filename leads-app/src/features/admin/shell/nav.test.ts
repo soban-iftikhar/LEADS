@@ -19,11 +19,14 @@ describe("admin nav", () => {
     expect(crumbFor("/admin/crawlers/sources")).toEqual({ group: "Crawlers", page: "Sources" });
   });
 
-  it("has eleven groups with unique links", () => {
-    expect(ADMIN_NAV).toHaveLength(11);
+  it("has twelve groups with unique links", () => {
+    expect(ADMIN_NAV).toHaveLength(12);
     const hrefs = ADMIN_NAV.flatMap((g) => g.items.map((i) => i.href));
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(29); // Outreach > Send queue joined with the outreach worker
+    expect(hrefs).toHaveLength(31);
+    // blogs on their own; the website right above the settings
+    expect(ADMIN_NAV.slice(-2).map((g) => g.label)).toEqual(["Website", "Settings"]);
+    expect(activeItem("/admin/blog/new")?.item.label).toBe("All blogs");
   });
 
   it("shows only the modules a person may view", () => {

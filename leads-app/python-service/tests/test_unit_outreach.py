@@ -11,6 +11,7 @@ from leads.jobs import tasks as jobs
 from leads.messaging import rules, templates, wa_cloud
 from leads.messaging.channel import SendError, TemplateCall, channel_for
 from leads.messaging.wa_link import WaLinkChannel
+from leads.settings import get_settings
 
 pytestmark = pytest.mark.unit
 
@@ -293,3 +294,59 @@ def test_every_routed_job_has_a_handler_and_a_known_queue():
     assert set(jobs.QUEUES) == set(jobs.handlers())
     assert set(jobs.QUEUES.values()) <= {"agents", "messaging"}
     assert "CRAWL_MANUAL" in jobs.HANDLED
+
+
+# --- default templates (scripts/seed_config.py) ------------------------------------------------
+
+BUYER_VALUES = {"buyer_name", "listing_title", "price", "area", "city", "size", "link"}
+KNOWN_VALUES = {"BUYER_CAMPAIGN": BUYER_VALUES, "FOLLOW_UP": BUYER_VALUES,
+                "PROSPECT_SELLER": {"seller_name", "buyer_name", "listing_title", "price", "area", "city"}}
+
+
+def test_default_templates_can_be_filled():
+    from leads.messaging.rules import placeholders, render
+    from scripts.seed_config import TEMPLATES
+
+    assert {(p, lang) for _, p, lang, _ in TEMPLATES} == {(p, lang) for p in KNOWN_VALUES for lang in ("ROMAN_UR", "EN")}
+    for key, purpose, _, body in TEMPLATES:
+        assert set(placeholders(body)) <= KNOWN_VALUES[purpose], key
+        assert len(body) <= 1024 and "STOP" in body, key
+        bare = render(body, {})  # no name and no site address: still reads as a sentence
+        assert "{{" not in bare and " !" not in bare and "\n\n" not in bare, key
+
+
+def test_which_cloud_api_refusals_are_tried_again():
+    import requests
+
+    from leads.messaging.channel import SendError
+    from leads.messaging.wa_cloud import WaCloudChannel
+
+    def outcome(result):
+        def post(*a, **k):
+            if isinstance(result, Exception):
+                raise result
+            return type("R", (), {"status_code": result, "text": "no", "json": lambda self: {}})()
+        ch = WaCloudChannel("t", "1", session=type("S", (), {"post": staticmethod(post)})())
+        try:
+            ch.send("03001234567", "hi", None)
+        except SendError as e:
+            return e.fatal, e.retry
+
+    assert outcome(401) == (True, False)
+    assert outcome(400) == (False, False)
+    assert outcome(429) == (False, True) and outcome(503) == (False, True)
+    assert outcome(requests.ConnectionError()) == (False, True)
+    assert outcome(requests.ReadTimeout()) == (False, False)  # it may have gone out
+
+
+
+@pytest.mark.parametrize(("base", "database", "link"), [
+    ("https://leads.example/", "postgresql://u:p@db.example:5432/x", "https://leads.example/property/a"),
+    ("http://leads.localhost:3000", "postgresql://u:p@localhost:5432/x", "http://leads.localhost:3000/property/a"),
+    # a laptop's worker on the live database: nobody else could open that link
+    ("http://leads.localhost:3000", "postgresql://u:p@db.example:5432/x", None),
+    (None, "postgresql://u:p@localhost:5432/x", None),
+])
+def test_links_in_messages_open_for_the_person_who_gets_them(base, database, link):
+    s = get_settings().model_copy(update={"buyer_site_url": base, "database_url": database})
+    assert templates.listing_link(s, "a") == link

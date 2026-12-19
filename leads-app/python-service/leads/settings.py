@@ -3,6 +3,7 @@
 import base64
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -18,6 +19,11 @@ def _b64_bytes(value: str, name: str, min_len: int, exact: bool = False) -> str:
     if (exact and len(raw) != min_len) or len(raw) < min_len:
         raise ValueError(f"{name} must decode to {'exactly' if exact else 'at least'} {min_len} bytes")
     return value
+
+
+def _is_local(url: str) -> bool:
+    host = urlsplit(url).hostname or ""
+    return host in ("localhost", "127.0.0.1") or host.endswith(".localhost")
 
 
 class Settings(BaseSettings):
@@ -68,6 +74,8 @@ class Settings(BaseSettings):
 
     phone_hash_pepper: str
     phone_enc_key: str
+    # Opens the API keys saved in the admin panel (Settings > API keys); the web app's value.
+    secrets_enc_key: str | None = None
 
     olx_access_token: str | None = None
     olx_id_token: str | None = None
@@ -93,6 +101,9 @@ class Settings(BaseSettings):
 
     # Buyer site address (NEXT_PUBLIC_BUYER_URL on the web side), for property links in messages.
     buyer_site_url: str | None = Field(default=None, validation_alias=AliasChoices("BUYER_SITE_URL", "NEXT_PUBLIC_BUYER_URL"))
+    # Panel address (NEXT_PUBLIC_PANEL_URL on the web side). Set it and a seller who says yes gets our
+    # form at once; unset, a person sends it from the Replies inbox or Selection.
+    panel_site_url: str | None = Field(default=None, validation_alias=AliasChoices("PANEL_SITE_URL", "NEXT_PUBLIC_PANEL_URL"))
     # Most outreach messages one channel may start a day (SPEC_00 3.6).
     outreach_daily_send_limit: int = Field(default=250, ge=1, le=10_000)
 
@@ -106,6 +117,13 @@ class Settings(BaseSettings):
     db_pool_min: int = 1
     db_pool_max: int = 4
     write_batch_size: int = 100
+
+    def link_for_people(self, base: str | None, path: str) -> str | None:
+        """A link for a message to a real person, or None when it isn't set or would only open on this
+        computer: a worker on a laptop against the live database must never send a localhost address."""
+        if not base or (_is_local(base) and not _is_local(self.database_url)):
+            return None
+        return f"{base.rstrip('/')}{path}"
 
     @field_validator("phone_hash_pepper")
     @classmethod

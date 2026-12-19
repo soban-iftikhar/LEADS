@@ -272,6 +272,7 @@ export async function listBuyerVisits(p: ListParams, take?: number): Promise<Lis
           note: v.note,
           status: VISIT_PILL[v.status] ?? null,
         },
+        moves: VISIT_STATUSES.filter((s) => s !== v.status).map((value) => ({ value, label: VISIT_PILL[value]!.label })),
         values: { status: v.status },
       };
     }),
@@ -309,6 +310,14 @@ export async function editVisit(actor: AdminActor, id: string, status: (typeof V
     if (!count) throw notFound("We couldn't find that visit.");
     await audit(tx, { actorId: actor.id, action: "visit.updated", entity: "visitRequest", entityId: id, after: { status }, summary: `Visit set to ${VISIT_PILL[status]!.label}`, ip: actor.ip });
   });
+}
+
+/** The status dropdown of the visits list. */
+export async function setVisitState(actor: AdminActor, id: string, to: string): Promise<string> {
+  const status = VISIT_STATUSES.find((s) => s === to);
+  if (!status) throw notFound("A visit has no such status.");
+  await editVisit(actor, id, status);
+  return `Visit set to ${VISIT_PILL[status]!.label}`;
 }
 
 export async function deleteVisits(actor: AdminActor, ids: string[]): Promise<number> {

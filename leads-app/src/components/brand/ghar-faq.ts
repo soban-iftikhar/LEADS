@@ -2,6 +2,8 @@
 // claims to forward a chat: there is no inbox behind it. The AI assistant (phase 2) replaces
 // answerFor() with a call to the backend.
 
+import type { ChatTopic } from "@/lib/chatbot";
+
 export type GharArea = "marketing" | "auth" | "app" | "admin" | "buyer";
 
 type Rule = [RegExp, string];
@@ -11,13 +13,19 @@ const CITY_RULE = /area|city|islamabad|rawalpindi|pindi|dha|bahria|g-1|b-17/;
 
 const RULES: Record<GharArea, Rule[]> = {
   marketing: [
-    [/salam|^hi|hello|hey|aoa/, "Walaikum salam! Ask me about pricing, leads, or how we find buyers."],
-    [/what is a lead|lead kya|^lead|leads\b.*mean/, 'A lead is a real person who got our WhatsApp about your property and replied "interested". No yes, no charge.'],
-    [/price|cost|kitna|fee|pay|package|how much/, "Listing is free. You buy a package of leads: 25, 100 or 250 buyers. Prices are in the Pricing section."],
-    [/60|money back|refund|cashback|miss|don.?t come|nahi/, "Every package runs 60 days. Any lead we miss comes back to you as money."],
-    [/fake|bad|wrong|report|spam/, "Report it from your inbox. If we agree, that lead goes back into your package."],
+    [/salam|^(hi|hey)\b|hello|aoa/, "Walaikum salam! What are you selling: a house, a plot, a flat or a shop? Or ask me about pricing and how we find buyers."],
+    [/fake|bad lead|wrong|report|spam|useless/, "Report it from your inbox. If we agree, that lead goes back into your package."],
+    [/60|money back|refund|cashback|miss|don.?t come|nahi/, "If we deliver fewer leads than you bought, every missing lead is refunded at the price you paid for it. The calculator under Pricing shows the amount."],
+    [/my number|my phone|safe|privacy|private|data/, "We store your number encrypted. Buyers see it on your listing only after they verify their own phone."],
+    [/same (buyer|lead)|resell|other seller|shared/, "No. Each lead goes to one seller and we never sell it again."],
+    [/which package|how many leads|right package/, "For a first try on one property, the smallest package is fine. A bigger one brings more interested buyers for the same listing. Compare them in the Pricing section."],
+    [/price|cost|kitna|fee|pay|package|how much|free/, "Listing is free. You only pay for a package of leads, and the Pricing section shows each one with its price per lead."],
+    [/portal|zameen|olx|different|why leads/, "On a portal you wait for anyone to call. We message likely buyers first and send you only the ones who say they are interested. You can keep your portal ads too."],
+    [/find buyers|find people|how do you|how does|kaise|who do you/, "We look for people likely to buy, mostly owners selling similar homes nearby, and send them a short WhatsApp about your property. Whoever says yes comes to you."],
+    [/what is a lead|lead kya|in a lead|what do i get|^lead/, 'A lead is a real person who got our WhatsApp about your property and replied "interested". You get their name, number and reply. No yes, no charge.'],
+    [/start|sign ?up|account|list my|begin|shuru|need to list/, 'Press "List your property", make a free account, verify your WhatsApp and add the price, size, location and photos. We review it, then it goes live.'],
+    [/agency|agencies|agent|many|multiple/, "One account holds all your listings, and one inbox holds every lead, tagged by property. Each package belongs to one listing."],
     [/human|person|call|whatsapp|team|talk|insaan/, TALK_TO_PERSON],
-    [/agency|agent|many|multiple/, "Agencies get one account for all listings, and one inbox with every lead tagged by property."],
   ],
   auth: [
     [/salam|^hi|hello|hey|aoa/, "Walaikum salam! Ask me about logging in, codes, or account types."],
@@ -56,7 +64,7 @@ export function answerFor(area: GharArea, question: string, cities: string[] = [
 }
 
 export const QUICK_CHIPS: Record<GharArea, string[]> = {
-  marketing: ["What is a lead?", "How much does it cost?", "How do you find buyers?", "What if leads don't come?", "Is my number safe?", "Talk to a person"],
+  marketing: ["How do you find buyers?", "How much does it cost?", "What if leads don't come?", "How do I start?"],
   auth: ["Forgot password", "Didn't get the code", "Owner or agency?", "Why verify WhatsApp?", "Talk to a person"],
   app: ["How do I report a lead?", "When do leads arrive?", "How does cashback work?", "How do I get more leads?", "Talk to a person"],
   buyer: ["What is a marla?", "What papers should I check?", "How do I contact a seller?", "Is it free for buyers?", "Which areas do you cover?"],
@@ -68,7 +76,7 @@ export const GREETINGS: Record<
   { hello: string; placeholder: string; bubble: { text: string; ms: number; delay: number } | null }
 > = {
   marketing: {
-    hello: "Salam! I'm Ghar. Ask me anything about selling with LEADS.",
+    hello: "Salam! I'm Ghar. Tell me what you're selling, or pick a question.",
     placeholder: "Ask about selling…",
     bubble: { text: "Salam! Selling a property? I can help.", ms: 6000, delay: 2600 },
   },
@@ -82,6 +90,18 @@ export const GREETINGS: Record<
   app: { hello: "Salam! I'm Ghar. Ask me about your leads, listings or package.", placeholder: "Ask me anything…", bubble: null },
   // admin: chat only, never an unprompted tip or reminder
   admin: { hello: "Hi! I'm Ghar. Ask me about leads, areas, customers or anything stuck.", placeholder: "Type a question", bubble: null },
+};
+
+/** On the seller landing page: questions that fit the section being read. */
+export const TOPIC_CHIPS: Record<ChatTopic, string[]> = {
+  start: ["How do I start?", "Why LEADS and not a portal?"],
+  how: ["How do you find buyers?", "What do I need to list?"],
+  problem: ["Why LEADS and not a portal?", "How do you find buyers?"],
+  lead: ["What do I get in a lead?", "What if a lead is fake?"],
+  pricing: ["Which package is right for me?", "Is listing free?"],
+  promise: ["How does the refund work?", "What if leads don't come?"],
+  agencies: ["Can an agency list many properties?", "Is each package for one listing?"],
+  questions: ["Will other sellers get the same buyer?", "Is my number safe?"],
 };
 
 /** Splits a streamed reply into the answer and the follow-up questions the model appends after ">>". */

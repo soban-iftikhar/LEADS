@@ -31,11 +31,13 @@ class SendResult:
 
 
 class SendError(Exception):
-    """The provider refused the message. `fatal`: every later send will fail too (bad token)."""
+    """The provider refused the message. `fatal`: every later send will fail too (bad token).
+    `retry`: nothing is wrong with the message, the provider just can't take it now."""
 
-    def __init__(self, message: str, fatal: bool = False):
+    def __init__(self, message: str, fatal: bool = False, retry: bool = False):
         super().__init__(message)
         self.fatal = fatal
+        self.retry = retry
 
 
 class MessageChannel(Protocol):

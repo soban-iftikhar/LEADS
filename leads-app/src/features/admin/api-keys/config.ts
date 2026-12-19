@@ -39,7 +39,7 @@ export const apiKeysConfig: ResourceConfig = {
     },
     { key: "label", label: "Service", kind: "text", required: true },
     { key: "purpose", label: "Used for", kind: "text", required: true },
-    { key: "key", label: "Key", kind: "text", hint: "Stored encrypted; only the last 4 characters are shown. Leave empty to keep the current key." },
+    { key: "key", label: "Key", kind: "text", hint: "Stored encrypted; only the last 4 characters are shown. Leave empty to keep the current key. The Gemini key is used from here; the other services use the keys in the server's environment." },
   ],
   addLabel: "Add key",
   filters: [

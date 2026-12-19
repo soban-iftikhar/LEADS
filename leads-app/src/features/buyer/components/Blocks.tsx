@@ -5,7 +5,7 @@ import type { IconName } from "@/components/ui/icons";
 
 // Small building blocks every buyer page shares, so headings, strips and bands look the same everywhere.
 
-/** Website Settings > Home Page > Why LEADS; the icon is one of the names offered there. */
+/** Website > Buyer site > Home Page > Why LEADS; the icon is one of the names offered there. */
 type Reason = { icon: string; title: string; text: string };
 
 export function TrustStrip({ items, label }: { items: Reason[]; label: string }) {

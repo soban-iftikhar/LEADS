@@ -5,6 +5,11 @@ import { approveUser, listUsers, rejectUser, saveUser, saveUserPermissions, setU
 import { parseListParams } from "@/lib/admin/resource";
 import { insertUser, resetIdentity } from "./db";
 
+// an agency's office phone is stored sealed
+vi.hoisted(() => {
+  process.env.PHONE_HASH_PEPPER = Buffer.alloc(32, 1).toString("base64");
+  process.env.PHONE_ENC_KEY = Buffer.alloc(32, 2).toString("base64");
+});
 vi.mock("@/server/modules/auth/delivery", () => ({ notify: () => {}, deliverSecret: async () => {} }));
 
 // DR-47 and DR-48 against the real database: approval, permissions and the hidden super admin.
@@ -75,7 +80,7 @@ describe("editing", () => {
     const made = await saveUser(me, { kind: "AGENT", name: "Old Name", email: "old@test.leads" });
     const u = await prisma.user.update({ where: { email: made!.email }, data: { emailVerifiedAt: new Date() } });
     expect(u.source).toBe("ADMIN");
-    await saveUser(me, { id: u.id, kind: "AGENCY", name: "New Name", email: "New@test.leads", agencyName: "New Homes" });
+    await saveUser(me, { id: u.id, kind: "AGENCY", name: "New Name", email: "New@test.leads", agencyName: "New Homes", officeAddress: "Office 1, Blue Area", officePhone: "0511234567" });
     expect(await prisma.user.findUniqueOrThrow({ where: { id: u.id }, include: { customer: true } })).toMatchObject({ kind: "AGENCY", fullName: "New Name", email: "new@test.leads", emailVerifiedAt: null, customer: { displayName: "New Homes", contactPerson: "New Name" } });
     await expect(saveUser(me, { id: u.id, kind: "STAFF", name: "New Name" })).rejects.toMatchObject({ errors: { kind: expect.any(String) } });
   });

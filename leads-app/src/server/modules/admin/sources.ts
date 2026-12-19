@@ -81,12 +81,12 @@ export async function setSourcesOn(actor: AdminActor, ids: string[], on: boolean
 export async function runNow(actor: AdminActor, ids: string[]): Promise<number> {
   const portals = await prisma.portal.findMany({ where: { id: { in: ids }, active: true }, select: { slug: true, name: true } });
   if (!portals.length) return 0;
-  // one pending manual crawl at a time: a second click within the minute is the same job
-  const minute = new Date().toISOString().slice(0, 16);
+  // a second click on the same sources within the minute is the same job
+  const dedupeKey = `crawl-manual:${portals.map((p) => p.slug).sort().join(",")}:${new Date().toISOString().slice(0, 16)}`;
   await prisma.$transaction(async (tx) => {
     await tx.jobRequest.upsert({
-      where: { dedupeKey: `crawl-manual:${minute}` },
-      create: { type: "CRAWL_MANUAL", payload: { portals: portals.map((p) => p.slug), requestedFrom: "admin" }, requestedById: actor.id, dedupeKey: `crawl-manual:${minute}` },
+      where: { dedupeKey },
+      create: { type: "CRAWL_MANUAL", payload: { portals: portals.map((p) => p.slug), requestedFrom: "admin" }, requestedById: actor.id, dedupeKey },
       update: {},
     });
     await audit(tx, { actorId: actor.id, action: "crawl.requested", entity: "portal", entityId: ids.length === 1 ? ids[0] : null, summary: `Started a crawl · ${portals.map((p) => p.name).join(", ")}`, ip: actor.ip });
